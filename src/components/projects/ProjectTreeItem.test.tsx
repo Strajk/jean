@@ -167,4 +167,23 @@ describe('ProjectTreeItem', () => {
       name: 'jean-app',
     })
   })
+
+  // [STRAJK FORK] Verifies the fixed-position project-icon toggle button from
+  // the expand/collapse-all customization: clicking the avatar toggles the
+  // project's expansion without altering the current selection.
+  it('toggles expansion from the fixed-position project icon without changing selection', async () => {
+    const user = userEvent.setup()
+    render(<ProjectTreeItem project={project} />)
+
+    await user.click(
+      screen.getByRole('button', {
+        name: /collapse jean from project icon/i,
+      })
+    )
+
+    expect(
+      useProjectsStore.getState().expandedProjectIds.has('project-1')
+    ).toBe(false)
+    expect(useProjectsStore.getState().selectedProjectId).toBe('project-1')
+  })
 })
