@@ -95,6 +95,7 @@ interface UIState {
   viewingFilePath: string | null
   rightSidebarVisible: boolean
   commandPaletteOpen: boolean
+  sessionPaletteOpen: boolean
   preferencesOpen: boolean
   preferencesPane: PreferencePane | null
   commitModalOpen: boolean
@@ -214,6 +215,7 @@ interface UIState {
   setRightSidebarVisible: (visible: boolean) => void
   toggleCommandPalette: () => void
   setCommandPaletteOpen: (open: boolean) => void
+  setSessionPaletteOpen: (open: boolean) => void
   togglePreferences: () => void
   setPreferencesOpen: (open: boolean) => void
   openPreferencesPane: (pane: PreferencePane) => void
@@ -347,6 +349,7 @@ export const useUIStore = create<UIState>()(
       viewingFilePath: null,
       rightSidebarVisible: false,
       commandPaletteOpen: false,
+      sessionPaletteOpen: false,
       preferencesOpen: false,
       preferencesPane: null,
       commitModalOpen: false,
@@ -534,6 +537,9 @@ export const useUIStore = create<UIState>()(
           undefined,
           'setCommandPaletteOpen'
         ),
+
+      setSessionPaletteOpen: open =>
+        set({ sessionPaletteOpen: open }, undefined, 'setSessionPaletteOpen'),
 
       togglePreferences: () =>
         set(
