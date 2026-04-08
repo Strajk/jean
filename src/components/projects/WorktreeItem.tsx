@@ -923,6 +923,13 @@ export function WorktreeItem({
                             >
                               {card.session.name || 'Untitled'}
                             </span>
+                            {card.label && (
+                              <div
+                                className="ml-auto h-2 w-2 shrink-0 rounded-full"
+                                style={{ backgroundColor: card.label.color }}
+                                title={card.label.name}
+                              />
+                            )}
                           </button>
                         )
                       })}
@@ -964,6 +971,13 @@ export function WorktreeItem({
                       >
                         {card.session.name || 'Untitled'}
                       </span>
+                      {card.label && (
+                        <div
+                          className="ml-auto h-2 w-2 shrink-0 rounded-full"
+                          style={{ backgroundColor: card.label.color }}
+                          title={card.label.name}
+                        />
+                      )}
                     </button>
                   )
                 })}
