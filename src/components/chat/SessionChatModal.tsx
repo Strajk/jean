@@ -759,6 +759,11 @@ export function SessionChatModal({
   }, [isOpen, worktreeId, worktreePath])
 
   // Keep Code Review first, then show the most recently updated sessions.
+  // [STRAJK FORK] The tab bar deliberately ignores sidebar_group_by_status.
+  // Upstream made tabs recency-only (206dcf02, dropping STATUS_PRIORITY and
+  // drag-reorder), so a pref-gated status-priority tab order would have to
+  // resurrect a comparator upstream deleted. The pref governs sidebar and
+  // canvas grouping only.
   const sortedCards = useMemo(() => {
     return sortSessionCardsForTabs(cards)
   }, [cards])

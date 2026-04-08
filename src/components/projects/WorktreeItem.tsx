@@ -51,6 +51,7 @@ import {
   TooltipTrigger,
   TooltipContent,
 } from '@/components/ui/tooltip'
+import { usePreferences } from '@/services/preferences'
 
 interface WorktreeItemProps {
   worktree: Worktree
@@ -336,15 +337,30 @@ export function WorktreeItem({
 
   const storeState = useCanvasStoreState()
 
+  const { data: preferences } = usePreferences()
+  const groupByStatus = preferences?.sidebar_group_by_status ?? true
+
   // Card data is only rendered by the expanded session list, so skip the
-  // O(sessions × messages) computation entirely for collapsed rows.
-  const sessionGroups = useMemo(() => {
+  // O(sessions × messages) computation entirely for collapsed rows. Both the
+  // grouped and flat views derive from this single memo.
+  const allCards = useMemo(() => {
     if (!isExpanded) return []
     const sessions = sessionsData?.sessions ?? []
-    return groupCardsByStatus(
-      sessions.map(s => computeSessionCardData(s, storeState))
-    )
+    return sessions.map(s => computeSessionCardData(s, storeState))
   }, [isExpanded, sessionsData?.sessions, storeState])
+
+  const sessionGroups = useMemo(() => {
+    if (!isExpanded || !groupByStatus) return []
+    return groupCardsByStatus(allCards)
+  }, [isExpanded, groupByStatus, allCards])
+
+  // Flat chronological list (sorted by created_at, oldest first)
+  const flatCards = useMemo(() => {
+    if (!isExpanded || groupByStatus) return []
+    return [...allCards].sort(
+      (a, b) => a.session.created_at - b.session.created_at
+    )
+  }, [isExpanded, groupByStatus, allCards])
 
   const handleChevronClick = useCallback(
     (e: React.MouseEvent) => {
@@ -850,32 +866,70 @@ export function WorktreeItem({
         </div>
       </WorktreeContextMenu>
 
-      {/* Expandable session list grouped by status */}
-      {isExpanded && sessionGroups.length > 0 && (
-        <div
-          className={cn(
-            'border-l border-border/40 py-0.5',
-            'ml-4'
-          )}
-        >
-          {sessionGroups.map(group => {
-            const groupConfig = statusConfig[group.indicatorStatus]
-            return (
-              <div key={group.key}>
-                <div className="flex items-center gap-1.5 pl-3 py-0.5 text-[10px] uppercase tracking-wide text-muted-foreground">
-                  <StatusIndicator
-                    status={groupConfig.indicatorStatus}
-                    variant={groupConfig.indicatorVariant}
-                    shape={groupConfig.indicatorShape}
-                    label={group.title}
-                    className="h-1.5 w-1.5 shrink-0"
-                  />
-                  <span>{group.title}</span>
-                  <span className="text-muted-foreground/60">
-                    {group.cards.length}
-                  </span>
-                </div>
-                {group.cards.map(card => {
+      {/* Expandable session list — grouped by status or flat chronological */}
+      {isExpanded &&
+        (groupByStatus ? sessionGroups.length > 0 : flatCards.length > 0) && (
+          <div className={cn('border-l border-border/40 py-0.5', 'ml-4')}>
+            {groupByStatus
+              ? sessionGroups.map(group => {
+                  const groupConfig = statusConfig[group.indicatorStatus]
+                  return (
+                    <div key={group.key}>
+                      <div className="flex items-center gap-1.5 pl-3 py-0.5 text-[10px] uppercase tracking-wide text-muted-foreground">
+                        <StatusIndicator
+                          status={groupConfig.indicatorStatus}
+                          variant={groupConfig.indicatorVariant}
+                          shape={groupConfig.indicatorShape}
+                          label={group.title}
+                          className="h-1.5 w-1.5 shrink-0"
+                        />
+                        <span>{group.title}</span>
+                        <span className="text-muted-foreground/60">
+                          {group.cards.length}
+                        </span>
+                      </div>
+                      {group.cards.map(card => {
+                        const config = statusConfig[card.status]
+                        return (
+                          <button
+                            type="button"
+                            key={card.session.id}
+                            className={cn(
+                              'flex w-full items-center gap-1.5 pl-5 py-1 cursor-pointer text-sm truncate text-left',
+                              activeSessionId === card.session.id && isSelected
+                                ? 'text-foreground bg-primary/10 font-medium'
+                                : activeSessionId === card.session.id
+                                  ? 'text-foreground/80 hover:text-foreground hover:bg-accent/50'
+                                  : 'text-muted-foreground hover:text-foreground hover:bg-accent/50'
+                            )}
+                            onClick={e => {
+                              e.stopPropagation()
+                              handleSessionSelect(card.session.id)
+                            }}
+                            {...middleClickClose(() =>
+                              handleSessionMiddleClose(card.session)
+                            )}
+                          >
+                            <StatusIndicator
+                              status={config.indicatorStatus}
+                              variant={config.indicatorVariant}
+                              shape={config.indicatorShape}
+                              label={config.label}
+                              className="h-1.5 w-1.5 shrink-0"
+                            />
+                            <span
+                              className="truncate text-xs"
+                              title={`${config.label}: ${card.session.name || 'Untitled'}`}
+                            >
+                              {card.session.name || 'Untitled'}
+                            </span>
+                          </button>
+                        )
+                      })}
+                    </div>
+                  )
+                })
+              : flatCards.map(card => {
                   const config = statusConfig[card.status]
                   return (
                     <button
@@ -913,11 +967,8 @@ export function WorktreeItem({
                     </button>
                   )
                 })}
-              </div>
-            )
-          })}
-        </div>
-      )}
+          </div>
+        )}
 
       <CloseWorktreeDialog
         open={!!closeConfirm}
