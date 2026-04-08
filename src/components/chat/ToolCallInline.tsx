@@ -454,7 +454,9 @@ export function ToolCallInline({
             ) : null}
             <span className="ml-auto flex min-w-0 flex-1 items-center justify-end">
               {isStreaming && isIncomplete ? (
-                <Loader2 className="h-3 w-3 animate-spin text-muted-foreground/50" />
+                <span title="Running">
+                  <Loader2 className="h-3 w-3 animate-spin text-muted-foreground/50" />
+                </span>
               ) : (
                 <ChevronRight
                   className={cn(
@@ -697,7 +699,7 @@ export function StackedGroup({
             {summary}
           </span>
           {isStreaming && isIncomplete ? (
-            <Loader2 className="ml-auto h-3 w-3 shrink-0 animate-spin text-muted-foreground/50" />
+            <span title="Running"><Loader2 className="ml-auto h-3 w-3 shrink-0 animate-spin text-muted-foreground/50" /></span>
           ) : (
             <ChevronRight
               className={cn(

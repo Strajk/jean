@@ -20,7 +20,7 @@ interface StatusIndicatorProps {
   status: IndicatorStatus
   variant?: IndicatorVariant
   shape?: IndicatorShape
-  /** Accessible name describing the status (also used as title fallback). */
+  /** Accessible name describing the status (also used as the title fallback). */
   label?: string
   className?: string
 }
@@ -64,6 +64,41 @@ function shapeClasses(shape: IndicatorShape): string {
   }
 }
 
+// Default hover/accessible description so every indicator is self-describing
+// even when a caller does not pass an explicit label (xx-indicator-hover-titles).
+function getDefaultTitle(
+  status: IndicatorStatus,
+  variant: IndicatorVariant
+): string {
+  if (status === 'running') {
+    if (variant === 'destructive') return 'Running (yolo mode)'
+    if (variant === 'loading') return 'Loading'
+    return 'Running'
+  }
+  switch (status) {
+    case 'waiting':
+      return 'Waiting for input'
+    case 'plan_approval':
+      return 'Plan ready for approval'
+    case 'input_required':
+      return 'Input required'
+    case 'permission':
+      return 'Permission required'
+    case 'review':
+      return 'Ready for review'
+    case 'completed':
+      return 'Completed'
+    case 'cancelled':
+      return 'Cancelled'
+    case 'crashed':
+      return 'Crashed'
+    case 'scheduled':
+      return 'Scheduled'
+    default:
+      return 'Idle'
+  }
+}
+
 export function StatusIndicator({
   status,
   variant = 'default',
@@ -73,7 +108,7 @@ export function StatusIndicator({
 }: StatusIndicatorProps) {
   const resolvedShape = resolveShape(status, shape)
   const shapeClass = shapeClasses(resolvedShape)
-  const title = label
+  const title = label ?? getDefaultTitle(status, variant)
 
   // Running state: CSS border spinner (shape still communicates meaning without color)
   if (status === 'running') {
@@ -87,7 +122,7 @@ export function StatusIndicator({
     return (
       <span
         role="img"
-        aria-label={label}
+        aria-label={title}
         title={title}
         className={cn(
           'shrink-0 block animate-spin border-2 border-transparent motion-reduce:animate-none',
@@ -129,7 +164,7 @@ export function StatusIndicator({
   return (
     <span
       role="img"
-      aria-label={label}
+      aria-label={title}
       title={title}
       className={cn(
         'shrink-0 block',

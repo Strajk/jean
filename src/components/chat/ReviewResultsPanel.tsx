@@ -723,18 +723,22 @@ export function ReviewResultsPanel({
                             ) : (
                               <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" />
                             )}
-                            <SeverityIcon
-                              className={cn(
-                                'size-3.5 shrink-0',
-                                severityConfig.color
-                              )}
-                            />
+                            <span title={severityConfig.label}>
+                              <SeverityIcon
+                                className={cn(
+                                  'size-3.5 shrink-0',
+                                  severityConfig.color
+                                )}
+                              />
+                            </span>
                             <p className="min-w-0 flex-1 truncate text-sm text-foreground">
                               {finding.title}
                             </p>
                             <SeverityBadge severity={finding.severity} />
                             {isFixed && (
-                              <CheckCircle2 className="size-3.5 shrink-0 text-green-500" />
+                              <span title="Fixed">
+                                <CheckCircle2 className="size-3.5 shrink-0 text-green-500" />
+                              </span>
                             )}
                           </div>
                           <div className="mt-1 flex min-w-0 items-center gap-2 pl-5 text-xs">
