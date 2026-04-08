@@ -48,6 +48,12 @@ export type KeybindingAction =
   | 'search_chat'
   | 'toggle_zen_mode'
   | 'clear_session_context'
+  | 'switch_model_haiku'
+  | 'switch_model_sonnet'
+  | 'switch_model_opus'
+  | 'switch_mode_plan'
+  | 'switch_mode_build'
+  | 'switch_mode_yolo'
 
 // Shortcut string format: "mod+key" where mod is cmd/ctrl
 // Examples: "mod+l", "mod+shift+p", "mod+1"
@@ -112,6 +118,12 @@ export const DEFAULT_KEYBINDINGS: KeybindingsMap = {
   search_chat: 'mod+f',
   toggle_zen_mode: 'mod+shift+z',
   clear_session_context: 'mod+shift+k',
+  switch_model_haiku: 'mod+semicolon',
+  switch_model_sonnet: 'mod+quote',
+  switch_model_opus: 'mod+backslash',
+  switch_mode_plan: 'mod+ctrl+semicolon',
+  switch_mode_build: 'mod+ctrl+quote',
+  switch_mode_yolo: 'mod+ctrl+backslash',
 }
 
 // UI definitions for the settings pane
@@ -435,6 +447,48 @@ export const KEYBINDING_DEFINITIONS: KeybindingDefinition[] = [
     default_shortcut: 'mod+f',
     category: 'chat',
   },
+  {
+    action: 'switch_model_haiku',
+    label: 'Switch to Haiku',
+    description: 'Switch model to Haiku',
+    default_shortcut: 'mod+semicolon',
+    category: 'chat',
+  },
+  {
+    action: 'switch_model_sonnet',
+    label: 'Switch to Sonnet',
+    description: 'Switch model to Sonnet',
+    default_shortcut: 'mod+quote',
+    category: 'chat',
+  },
+  {
+    action: 'switch_model_opus',
+    label: 'Switch to Opus',
+    description: 'Switch model to Opus',
+    default_shortcut: 'mod+backslash',
+    category: 'chat',
+  },
+  {
+    action: 'switch_mode_plan',
+    label: 'Switch to Plan',
+    description: 'Switch execution mode to Plan',
+    default_shortcut: 'mod+ctrl+semicolon',
+    category: 'chat',
+  },
+  {
+    action: 'switch_mode_build',
+    label: 'Switch to Build',
+    description: 'Switch execution mode to Build',
+    default_shortcut: 'mod+ctrl+quote',
+    category: 'chat',
+  },
+  {
+    action: 'switch_mode_yolo',
+    label: 'Switch to Yolo',
+    description: 'Switch execution mode to Yolo',
+    default_shortcut: 'mod+ctrl+backslash',
+    category: 'chat',
+  },
 ]
 
 // Helper to convert shortcut string to display format
@@ -455,6 +509,8 @@ export function formatShortcutDisplay(
       switch (part) {
         case 'mod':
           return useMacCtrl ? '⌃' : isClientMacOS ? '⌘' : 'Ctrl'
+        case 'ctrl':
+          return isClientMacOS ? '⌃' : 'Ctrl'
         case 'shift':
           return isClientMacOS ? '⇧' : 'Shift'
         case 'alt':
@@ -483,6 +539,12 @@ export function formatShortcutDisplay(
           return 'Esc'
         case 'backquote':
           return '`'
+        case 'semicolon':
+          return ';'
+        case 'quote':
+          return "'"
+        case 'backslash':
+          return '\\'
         default:
           return part.toUpperCase()
       }
@@ -519,6 +581,10 @@ export function eventToShortcutString(e: KeyboardEvent): ShortcutString | null {
 
   const parts: string[] = []
   if (isModKeyEvent(e)) parts.push('mod')
+  // On macOS, Cmd and Ctrl are separate physical keys. When both are held,
+  // emit mod+ctrl so we can distinguish Cmd+; (switch model) from
+  // Ctrl+Cmd+; (switch mode). b6330f13.
+  if (isClientMacOS && e.metaKey && e.ctrlKey) parts.push('ctrl')
   if (e.shiftKey) parts.push('shift')
   if (e.altKey) parts.push('alt')
 
