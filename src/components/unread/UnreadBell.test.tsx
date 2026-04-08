@@ -122,7 +122,16 @@ function renderWithQueryClient(children: ReactNode) {
 async function openDropdown() {
   const user = userEvent.setup()
   renderWithQueryClient(<UnreadBell title="Jean" />)
-  await user.click(screen.getByRole('button', { name: /2 finished sessions/i }))
+  // On mobile the trigger drops the "finished sessions" label and shows only
+  // the count, so match the trigger by its count-only accessible name there.
+  const isMobile = (
+    globalThis as typeof globalThis & { __JEAN_TEST_IS_MOBILE__?: boolean }
+  ).__JEAN_TEST_IS_MOBILE__
+  await user.click(
+    screen.getByRole('button', {
+      name: isMobile ? '2' : /2 finished sessions/i,
+    })
+  )
   await screen.findByText('Session one')
   return user
 }
@@ -177,6 +186,41 @@ describe('UnreadBell', () => {
     })
     expect(screen.queryByText('Session two')).not.toBeInTheDocument()
     expect(screen.getByText('Session one')).toBeInTheDocument()
+  })
+
+  it('does not keep a session suppressed as read across popover reopen', async () => {
+    // Regression: optimisticallyReadIds was write-only and never cleared, so a
+    // session marked read in one open stayed filtered out of the open view even
+    // after it became unread again — making the open count drop below the
+    // closed `useUnreadCount` count and revert on close.
+    const user = await openDropdown()
+
+    // Mark session-2 read in this open interaction.
+    await user.keyboard('{ArrowDown}')
+    await user.keyboard('r')
+    await waitFor(() => {
+      expect(invokeMock).toHaveBeenCalledWith('set_session_last_opened', {
+        sessionId: 'session-2',
+      })
+    })
+    expect(screen.getByText('Session two').closest('button')).toHaveClass(
+      'opacity-50'
+    )
+
+    // Close, then reopen. session-2 is still unread in fresh data, so it must
+    // render as unread again (set cleared) — not stuck dimmed/read.
+    await user.keyboard('{Escape}')
+    await waitFor(() =>
+      expect(screen.queryByText('Session two')).not.toBeInTheDocument()
+    )
+
+    await user.click(
+      screen.getByRole('button', { name: /2 finished sessions/i })
+    )
+    await screen.findByText('Session two')
+    expect(screen.getByText('Session two').closest('button')).not.toHaveClass(
+      'opacity-50'
+    )
   })
 
   it('shows an R keyboard affordance on the focused unread row', async () => {
@@ -247,6 +291,19 @@ describe('UnreadBell', () => {
 
     expect(invokeMock).not.toHaveBeenCalled()
     expect(screen.getByText('Session one')).toBeInTheDocument()
+  })
+
+  it('shows only the count (no "finished sessions" label) on mobile', () => {
+    ;(
+      globalThis as typeof globalThis & { __JEAN_TEST_IS_MOBILE__?: boolean }
+    ).__JEAN_TEST_IS_MOBILE__ = true
+
+    renderWithQueryClient(<UnreadBell title="Jean" />)
+
+    expect(
+      screen.queryByText(/finished session/i)
+    ).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '2' })).toBeInTheDocument()
   })
 
   it('hides unread keyboard affordances on mobile', async () => {

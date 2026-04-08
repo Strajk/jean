@@ -323,6 +323,8 @@ interface UIState {
   zenMode: boolean
   toggleZenMode: () => void
   setZenMode: (enabled: boolean) => void
+  sessionHistoryOpen: boolean
+  setSessionHistoryOpen: (open: boolean) => void
 }
 
 /** Snapshot of chrome visibility restored when leaving zen mode. */
@@ -446,6 +448,7 @@ export const useUIStore = create<UIState>()(
           undefined,
           'setZenMode'
         ),
+      sessionHistoryOpen: false,
       toggleLeftSidebar: () =>
         set(
           state => ({ leftSidebarVisible: !state.leftSidebarVisible }),
@@ -1327,6 +1330,16 @@ export const useUIStore = create<UIState>()(
               : { githubDashboardOpen: open },
           undefined,
           'setGitHubDashboardOpen'
+        ),
+
+      setSessionHistoryOpen: (open: boolean) =>
+        set(
+          state =>
+            state.sessionHistoryOpen === open
+              ? state
+              : { sessionHistoryOpen: open },
+          undefined,
+          'setSessionHistoryOpen'
         ),
     }),
     {

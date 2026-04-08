@@ -1,13 +1,5 @@
 import { useState, useMemo, useCallback, useEffect, useRef } from 'react'
-import {
-  BellDot,
-  Loader2,
-  CheckCircle2,
-  AlertTriangle,
-  CirclePause,
-  HelpCircle,
-  FileText,
-} from 'lucide-react'
+import { BellDot, Loader2, CheckCircle2 } from 'lucide-react'
 import {
   Popover,
   PopoverTrigger,
@@ -27,120 +19,13 @@ import { formatShortcutDisplay } from '@/types/keybindings'
 import type { Session } from '@/types/chat'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { isNativeApp } from '@/lib/environment'
-import { isUnreadSession } from './unread-utils'
-
-function formatRelativeTime(timestamp: number): string {
-  const ms = timestamp < 1_000_000_000_000 ? timestamp * 1000 : timestamp
-  const diffMs = Date.now() - ms
-  if (diffMs < 0) return 'just now'
-  const minuteMs = 60_000
-  const hourMs = 60 * minuteMs
-  const dayMs = 24 * hourMs
-  if (diffMs < hourMs)
-    return `${Math.max(1, Math.floor(diffMs / minuteMs))}m ago`
-  if (diffMs < dayMs) return `${Math.floor(diffMs / hourMs)}h ago`
-  return `${Math.floor(diffMs / dayMs)}d ago`
-}
-
-interface UnreadItem {
-  session: Session
-  projectId: string
-  projectName: string
-  worktreeId: string
-  worktreeName: string
-  worktreePath: string
-}
-
-function getSessionStatus(session: Session) {
-  // Prefer specific actionable reasons over generic waiting (matches canvas)
-  const hasCodexPermission =
-    (session.pending_codex_permission_requests?.length ?? 0) > 0 ||
-    (session.pending_opencode_permission_requests?.length ?? 0) > 0 ||
-    (session.pending_permission_denials?.length ?? 0) > 0
-  const hasCodexCommand =
-    (session.pending_codex_command_approval_requests?.length ?? 0) > 0
-  const hasCodexUserInput =
-    (session.pending_codex_user_input_requests?.length ?? 0) > 0
-  const hasCodexMcp =
-    (session.pending_codex_mcp_elicitation_requests?.length ?? 0) > 0
-  const hasCodexTool =
-    (session.pending_codex_dynamic_tool_call_requests?.length ?? 0) > 0
-
-  if (hasCodexPermission) {
-    return {
-      icon: AlertTriangle,
-      label: 'Permission required',
-      className: 'text-yellow-500',
-    }
-  }
-  if (hasCodexCommand) {
-    return {
-      icon: AlertTriangle,
-      label: 'Command approval required',
-      className: 'text-yellow-500',
-    }
-  }
-  if (hasCodexTool) {
-    return {
-      icon: AlertTriangle,
-      label: 'Tool approval required',
-      className: 'text-yellow-500',
-    }
-  }
-  if (hasCodexMcp) {
-    return {
-      icon: HelpCircle,
-      label: 'MCP input required',
-      className: 'text-yellow-500',
-    }
-  }
-  if (hasCodexUserInput) {
-    return {
-      icon: HelpCircle,
-      label: 'Input required',
-      className: 'text-yellow-500',
-    }
-  }
-  if (session.waiting_for_input) {
-    const isPlan = session.waiting_for_input_type === 'plan'
-    return {
-      icon: isPlan ? FileText : HelpCircle,
-      label: isPlan ? 'Plan approval required' : 'Input required',
-      className: 'text-yellow-500',
-    }
-  }
-  if (session.scheduled_wakeup) {
-    return {
-      icon: CirclePause,
-      label: 'Scheduled',
-      className: 'text-cyan-500',
-    }
-  }
-  const config: Record<
-    string,
-    { icon: typeof CheckCircle2; label: string; className: string }
-  > = {
-    completed: {
-      icon: CheckCircle2,
-      label: 'Completed',
-      className: 'text-green-500',
-    },
-    cancelled: {
-      icon: CirclePause,
-      label: 'Cancelled',
-      className: 'text-muted-foreground',
-    },
-    crashed: {
-      icon: AlertTriangle,
-      label: 'Crashed',
-      className: 'text-destructive',
-    },
-  }
-  if (session.last_run_status && config[session.last_run_status]) {
-    return config[session.last_run_status]
-  }
-  return null
-}
+import {
+  type SessionListItem,
+  isUnread,
+  isActionable,
+  formatRelativeTime,
+  getSessionStatus,
+} from '@/lib/session-utils'
 
 interface UnreadBellProps {
   title: string
@@ -150,7 +35,9 @@ interface UnreadBellProps {
 export function UnreadBell({ title, hideTitle }: UnreadBellProps) {
   const [open, setOpen] = useState(false)
   const [focusedIndex, setFocusedIndex] = useState(-1)
-  const [snapshotItems, setSnapshotItems] = useState<UnreadItem[] | null>(null)
+  const [snapshotItems, setSnapshotItems] = useState<SessionListItem[] | null>(
+    null
+  )
   const contentRef = useRef<HTMLDivElement>(null)
   const isMobile = useIsMobile()
   const showDesktopKeyboardAffordances = isNativeApp() && !isMobile
@@ -160,6 +47,59 @@ export function UnreadBell({ title, hideTitle }: UnreadBellProps) {
   const animationEnabled =
     preferences?.finished_session_animation_enabled ?? true
   const { data: allSessions, isLoading } = useAllSessions(open)
+
+  // Split actionable sessions into unread (top, full opacity) and read (bottom, dimmed)
+  const { unreadItems, readItems } = useMemo(() => {
+    if (!allSessions) {
+      return {
+        unreadItems: [] as SessionListItem[],
+        readItems: [] as SessionListItem[],
+      }
+    }
+
+    const unread: SessionListItem[] = []
+    const read: SessionListItem[] = []
+    for (const entry of allSessions.entries) {
+      for (const session of entry.sessions) {
+        if (!isActionable(session)) continue
+        const item: SessionListItem = {
+          session,
+          projectId: entry.project_id,
+          projectName: entry.project_name,
+          worktreeId: entry.worktree_id,
+          worktreeName: entry.worktree_name,
+          worktreePath: entry.worktree_path,
+        }
+        if (isUnread(session)) {
+          unread.push(item)
+        } else {
+          read.push(item)
+        }
+      }
+    }
+
+    const byUpdated = (a: SessionListItem, b: SessionListItem) =>
+      b.session.updated_at - a.session.updated_at
+    return {
+      unreadItems: unread.sort(byUpdated),
+      readItems: read.sort(byUpdated),
+    }
+  }, [allSessions])
+
+  const liveItems = useMemo(
+    () => [...unreadItems, ...readItems],
+    [unreadItems, readItems]
+  )
+
+  // Items rendered inside the popover. While open, prefer the snapshot taken at
+  // open time so a queued prompt restarting a session (status flip → unread=false)
+  // does not yank items out from under the user mid-interaction.
+  const displayItems = open && snapshotItems ? snapshotItems : liveItems
+  const displayUnreadCount = useMemo(
+    () => displayItems.filter(item => isUnread(item.session)).length,
+    [displayItems]
+  )
+
   // Listen for command palette event to open the popover
   useEffect(() => {
     const handler = () => setOpen(true)
@@ -176,9 +116,9 @@ export function UnreadBell({ title, hideTitle }: UnreadBellProps) {
       // Snapshot fallback: if popover was opened via command palette / external
       // event (bypassing handleOpenChange), seed the snapshot here so subsequent
       // status flips can't drain the rendered list. No-op if already set.
-      setSnapshotItems(prev => prev ?? unreadItems)
+      setSnapshotItems(prev => prev ?? liveItems)
     }
-    // unreadItems intentionally omitted: snapshot only on open transition.
+    // liveItems intentionally omitted: snapshot only on open transition.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, queryClient])
 
@@ -190,9 +130,23 @@ export function UnreadBell({ title, hideTitle }: UnreadBellProps) {
     return () => window.removeEventListener('session-opened', handler)
   }, [queryClient])
 
-  // Clear snapshot when popover fully closes
+  // Clear snapshot AND optimistic-read ids when the popover fully closes.
+  //
+  // `optimisticallyReadIds` is write-only (nothing ever removes ids), so if it
+  // survives across opens it permanently desyncs the two count sources: the
+  // open view (`displayUnreadCount` + the unread/read split) subtracts the set,
+  // while the closed trigger count from `useUnreadCount` ignores it. A session
+  // that was read earlier but later regains activity (genuinely unread again)
+  // then stays suppressed only in the open view — header shows N, opening shows
+  // fewer items and a lower count, closing restores N. The set only needs to
+  // live for one open interaction (instant feedback before the ['all-sessions']
+  // cache reconciles via optimistic setQueryData + refetch-on-open), so scoping
+  // it to the open lifetime keeps both counts reading from the same cache.
   useEffect(() => {
-    if (!open) setSnapshotItems(null)
+    if (!open) {
+      setSnapshotItems(null)
+      setOptimisticallyReadIds(new Set())
+    }
   }, [open])
 
   // Prune deleted sessions from the open snapshot. A session removed from the
@@ -210,31 +164,6 @@ export function UnreadBell({ title, hideTitle }: UnreadBellProps) {
     // snapshotItems intentionally omitted to avoid a self-triggering loop.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [allSessions, open])
-
-  const unreadItems = useMemo((): UnreadItem[] => {
-    if (!allSessions) return []
-    const results: UnreadItem[] = []
-    for (const entry of allSessions.entries) {
-      for (const session of entry.sessions) {
-        if (isUnreadSession(session)) {
-          results.push({
-            session,
-            projectId: entry.project_id,
-            projectName: entry.project_name,
-            worktreeId: entry.worktree_id,
-            worktreeName: entry.worktree_name,
-            worktreePath: entry.worktree_path,
-          })
-        }
-      }
-    }
-    return results.sort((a, b) => b.session.updated_at - a.session.updated_at)
-  }, [allSessions])
-
-  // Items rendered inside the popover. While open, prefer the snapshot taken at
-  // open time so a queued prompt restarting a session (status flip → unread=false)
-  // does not yank items out from under the user mid-interaction.
-  const displayItems = open && snapshotItems ? snapshotItems : unreadItems
 
   const markSessionsReadOptimistically = useCallback(
     (sessionIds: string[]) => {
@@ -273,9 +202,7 @@ export function UnreadBell({ title, hideTitle }: UnreadBellProps) {
 
       try {
         if (ids.length === 1) {
-          await invoke('set_session_last_opened', {
-            sessionId: ids[0],
-          })
+          await invoke('set_session_last_opened', { sessionId: ids[0] })
         } else {
           await invoke('set_sessions_last_opened_bulk', { sessionIds: ids })
         }
@@ -292,12 +219,15 @@ export function UnreadBell({ title, hideTitle }: UnreadBellProps) {
   )
 
   const handleMarkAllRead = useCallback(async () => {
-    const ids = displayItems.map(item => item.session.id)
+    const ids = displayItems
+      .filter(item => isUnread(item.session))
+      .map(item => item.session.id)
     await markSessionsOpened(ids)
   }, [displayItems, markSessionsOpened])
 
   const handleMarkOneRead = useCallback(
-    async (item: UnreadItem) => {
+    async (item: SessionListItem) => {
+      if (!isUnread(item.session)) return
       await markSessionsOpened([item.session.id])
       // Adjust focus: stay at same index or move up if at end
       setFocusedIndex(i => {
@@ -310,7 +240,7 @@ export function UnreadBell({ title, hideTitle }: UnreadBellProps) {
   )
 
   const handleSelect = useCallback(
-    (item: UnreadItem) => {
+    (item: SessionListItem) => {
       const { selectedProjectId, selectProject } = useProjectsStore.getState()
       const { setActiveSession, clearActiveWorktree, setLastOpenedForProject } =
         useChatStore.getState()
@@ -333,7 +263,7 @@ export function UnreadBell({ title, hideTitle }: UnreadBellProps) {
         .markWorktreeForAutoOpenSession(item.worktreeId, item.session.id)
 
       // Mark read AFTER auto-open is queued so unreadCount->0 unmount can't race
-      // the modal-open path. Bell popover closes via the unreadCount===0 check.
+      // the modal-open path. Bell popover closes via setOpen(false) below.
       void markSessionsOpened([item.session.id])
       setOpen(false)
     },
@@ -342,7 +272,7 @@ export function UnreadBell({ title, hideTitle }: UnreadBellProps) {
 
   const handleTriggerClick = useCallback(
     (e: React.MouseEvent<HTMLButtonElement>) => {
-      // Single finished session: navigate directly. Captures session id at click
+      // Single unread session: navigate directly. Captures session id at click
       // time, immune to status flips that would otherwise drop unreadCount→0
       // and unmount the popover before the user can pick the item.
       const only = unreadItems.length === 1 ? unreadItems[0] : null
@@ -351,17 +281,17 @@ export function UnreadBell({ title, hideTitle }: UnreadBellProps) {
         handleSelect(only)
         return
       }
-      setSnapshotItems(unreadItems)
+      setSnapshotItems(liveItems)
     },
-    [unreadItems, handleSelect]
+    [unreadItems, liveItems, handleSelect]
   )
 
   const handleOpenChange = useCallback(
     (next: boolean) => {
-      if (next) setSnapshotItems(unreadItems)
+      if (next) setSnapshotItems(liveItems)
       setOpen(next)
     },
-    [unreadItems]
+    [liveItems]
   )
 
   const handleKeyDown = useCallback(
@@ -412,49 +342,54 @@ export function UnreadBell({ title, hideTitle }: UnreadBellProps) {
       ?.scrollIntoView({ block: 'nearest' })
   }, [focusedIndex])
 
-  // No unread → show normal title (or nothing if hideTitle).
-  // Keep trigger mounted while popover is open so a queued prompt restarting a
-  // session mid-interaction can't yank the trigger out and detach the popover.
-  if (unreadCount === 0 && !open) {
-    if (hideTitle) return null
-    return (
-      <span className="block truncate text-sm font-medium text-foreground/80">
-        {title}
-      </span>
-    )
-  }
-
-  // Display count: prefer snapshot length while popover is open so the trigger
-  // label matches what's actually shown inside the popover (and stays > 0 after
-  // a status flip, until the user dismisses).
-  const displayCount =
-    open && snapshotItems ? snapshotItems.length : unreadCount
+  const showUnreadTrigger = unreadCount > 0 || (open && displayUnreadCount > 0)
+  const triggerUnreadCount = open ? displayUnreadCount : unreadCount
 
   return (
     <Popover open={open} onOpenChange={handleOpenChange}>
       <PopoverTrigger asChild>
-        <div>
+        {showUnreadTrigger ? (
+          <div>
+            <button
+              type="button"
+              onClick={handleTriggerClick}
+              className="relative z-[1] flex items-center gap-1.5 truncate rounded-md bg-background px-1.5 text-sm font-medium text-yellow-400 cursor-pointer"
+            >
+              <BellDot
+                className={cn(
+                  'h-3.5 w-3.5 shrink-0',
+                  animationEnabled &&
+                    'animate-[bell-ring_2s_ease-in-out_infinite]'
+                )}
+              />
+              {/* On mobile, space is premium: show just the count, drop the
+                  "finished session(s)" label */}
+              {isMobile ? (
+                triggerUnreadCount
+              ) : (
+                <>
+                  {triggerUnreadCount} finished{' '}
+                  {triggerUnreadCount === 1 ? 'session' : 'sessions'}
+                </>
+              )}
+              {showDesktopKeyboardAffordances && (
+                <Kbd className="ml-1 h-4 px-1 text-[10px] opacity-60">
+                  {formatShortcutDisplay('mod+shift+f')}
+                </Kbd>
+              )}
+            </button>
+          </div>
+        ) : hideTitle ? (
+          <span className="sr-only" />
+        ) : (
           <button
             type="button"
             onClick={handleTriggerClick}
-            className="relative z-[1] flex items-center gap-1.5 truncate rounded-md bg-background px-1.5 text-sm font-medium text-yellow-400 cursor-pointer"
+            className="block truncate text-sm font-medium text-foreground/80 cursor-pointer"
           >
-            <BellDot
-              className={cn(
-                'h-3.5 w-3.5 shrink-0',
-                animationEnabled &&
-                  'animate-[bell-ring_2s_ease-in-out_infinite]'
-              )}
-            />
-            {displayCount} finished{' '}
-            {displayCount === 1 ? 'session' : 'sessions'}
-            {showDesktopKeyboardAffordances && (
-              <Kbd className="ml-1 h-4 px-1 text-[10px] opacity-60">
-                {formatShortcutDisplay('mod+shift+f')}
-              </Kbd>
-            )}
+            {title}
           </button>
-        </div>
+        )}
       </PopoverTrigger>
       <PopoverContent
         ref={contentRef}
@@ -470,7 +405,7 @@ export function UnreadBell({ title, hideTitle }: UnreadBellProps) {
         }}
       >
         {/* Mark all read */}
-        {displayItems.length > 0 && (
+        {displayUnreadCount > 0 && (
           <div className="flex items-center justify-end px-3 py-1.5 border-b">
             <button
               type="button"
@@ -488,13 +423,14 @@ export function UnreadBell({ title, hideTitle }: UnreadBellProps) {
           </div>
         ) : displayItems.length === 0 ? (
           <div className="text-center py-6 text-muted-foreground text-xs">
-            No unread sessions
+            No sessions with activity
           </div>
         ) : (
           <div className="max-h-[min(400px,60vh)] overflow-y-auto p-1">
             {displayItems.map((item, idx) => {
               const status = getSessionStatus(item.session)
               const StatusIcon = status?.icon ?? CheckCircle2
+              const isRead = !isUnread(item.session)
 
               return (
                 <button
@@ -505,7 +441,8 @@ export function UnreadBell({ title, hideTitle }: UnreadBellProps) {
                   onMouseEnter={() => setFocusedIndex(idx)}
                   className={cn(
                     'w-full text-left px-2 py-1.5 rounded-md hover:bg-accent/50 transition-colors cursor-pointer flex items-start gap-2',
-                    focusedIndex === idx && 'bg-accent'
+                    focusedIndex === idx && 'bg-accent',
+                    isRead && 'opacity-50'
                   )}
                 >
                   <StatusIcon
@@ -523,7 +460,8 @@ export function UnreadBell({ title, hideTitle }: UnreadBellProps) {
                         {formatRelativeTime(item.session.updated_at)}
                       </span>
                       {showDesktopKeyboardAffordances &&
-                        focusedIndex === idx && (
+                        focusedIndex === idx &&
+                        !isRead && (
                           <Kbd
                             className="h-4 min-w-4 px-1 text-[10px] opacity-70"
                             title="Press R to mark read"
