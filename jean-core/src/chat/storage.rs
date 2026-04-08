@@ -779,6 +779,7 @@ pub fn load_sessions(
                 total_runs: 0,
                 loaded_run_start_index: 0,
                 scheduled_wakeup: None,
+                highlights: vec![],
             }
         };
         sessions.push(session);
@@ -885,6 +886,7 @@ where
                 total_runs: 0,
                 loaded_run_start_index: 0,
                 scheduled_wakeup: None,
+                highlights: vec![],
             }
         };
         hydrated_sessions.push(session);

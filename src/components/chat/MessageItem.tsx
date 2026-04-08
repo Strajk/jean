@@ -890,7 +890,10 @@ export const MessageItem = memo(function MessageItem({
       )}
     >
       {message.role === 'user' ? (
-        <div className="group flex max-w-[85%] min-w-0 flex-col items-end gap-1 sm:max-w-[70%]">
+        <div
+          className="group flex max-w-[85%] min-w-0 flex-col items-end gap-1 sm:max-w-[70%]"
+          data-message-id={message.id}
+        >
           <div className="min-w-0 max-w-full break-words [overflow-wrap:anywhere] rounded-lg border border-border bg-muted/20 px-3 py-2 text-foreground">
             {messageBoxContent}
             {!zenMode && message.model && (
@@ -937,7 +940,10 @@ export const MessageItem = memo(function MessageItem({
           )}
         </div>
       ) : (
-        <div className="group relative text-foreground/90 w-full min-w-0 break-words">
+        <div
+          className="group relative text-foreground/90 w-full min-w-0 break-words"
+          data-message-id={message.id}
+        >
           {messageBoxContent}
           {!zenMode && assistantResponse && (
             <div className="mt-1 flex justify-end">
