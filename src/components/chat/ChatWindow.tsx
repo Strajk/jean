@@ -629,10 +629,6 @@ export function ChatWindow({
   const { data: preferences } = usePreferences()
   const patchPreferences = usePatchPreferences()
   const sessionModalOpen = useUIStore(state => state.sessionChatModalOpen)
-  const focusChatShortcut = formatShortcutDisplay(
-    (preferences?.keybindings?.focus_chat_input ??
-      DEFAULT_KEYBINDINGS.focus_chat_input) as string
-  )
   const approveShortcut = formatShortcutDisplay(
     (preferences?.keybindings?.approve_plan ??
       DEFAULT_KEYBINDINGS.approve_plan) as string
@@ -3718,7 +3714,6 @@ export function ChatWindow({
                                   canSwitchBackendWithTab={
                                     (session?.messages?.length ?? 0) === 0
                                   }
-                                  focusChatShortcut={focusChatShortcut}
                                   onSubmit={handleSubmit}
                                   onCancel={handleCancel}
                                   onSwitchBackendWithTab={

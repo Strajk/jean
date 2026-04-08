@@ -5,7 +5,6 @@ import { invoke } from '@/lib/transport'
 import { generateId } from '@/lib/uuid'
 import { toast } from 'sonner'
 import { Textarea } from '@/components/ui/textarea'
-import { Kbd } from '@/components/ui/kbd'
 import { useChatStore } from '@/store/chat-store'
 import { useUIStore } from '@/store/ui-store'
 import { cn } from '@/lib/utils'
@@ -67,7 +66,6 @@ interface ChatInputProps {
   isSending: boolean
   executionMode: ExecutionMode
   canSwitchBackendWithTab?: boolean
-  focusChatShortcut: string
   onSubmit: (e: React.FormEvent, options?: { forceSteer?: boolean }) => void
   onCancel: () => void
   onSwitchBackendWithTab?: () => void
@@ -89,7 +87,6 @@ export const ChatInput = memo(function ChatInput({
   isSending,
   executionMode,
   canSwitchBackendWithTab = false,
-  focusChatShortcut,
   onSubmit,
   onCancel,
   onSwitchBackendWithTab,
@@ -159,8 +156,10 @@ export const ChatInput = memo(function ChatInput({
     onHasValueChangeRef.current = onHasValueChange
   }, [onHasValueChange])
 
-  // Track empty state for showing keyboard hint (only re-renders at boundary)
-  const [showHint, setShowHint] = useState(() => {
+  // Empty-state tracking. The visible "<shortcut> to focus" hint that read this
+  // was removed (see xx-ui-tweaks.md); the setter is kept so the existing
+  // upstream call sites stay untouched and the fork diff stays minimal.
+  const [, setShowHint] = useState(() => {
     // Lazy initializer - check draft on mount
     const draft =
       useChatStore.getState().inputDrafts[activeSessionId ?? ''] ?? ''
@@ -1293,12 +1292,6 @@ export const ChatInput = memo(function ChatInput({
         rows={1}
         autoFocus={!isMobile}
       />
-      {showHint && !zenMode && (
-        <span className="absolute top-0 right-0 hidden sm:flex items-center gap-1.5 text-xs text-muted-foreground opacity-40">
-          <Kbd>{focusChatShortcut}</Kbd>
-          <span>to focus</span>
-        </span>
-      )}
 
       {/* File mention popover (@ mentions) */}
       <FileMentionPopover
