@@ -3787,6 +3787,71 @@ pub async fn dispatch_command(
         }
 
         // =====================================================================
+        // Nightshift
+        // =====================================================================
+        "nightshift_list_checks" => {
+            let result = crate::nightshift::nightshift_list_checks().await?;
+            to_value(result)
+        }
+        "nightshift_get_config" => {
+            let project_id: String = field(&args, "projectId", "project_id")?;
+            let result = crate::nightshift::nightshift_get_config(app.clone(), project_id).await?;
+            to_value(result)
+        }
+        "nightshift_save_config" => {
+            let project_id: String = field(&args, "projectId", "project_id")?;
+            let config = from_field(&args, "config")?;
+            crate::nightshift::nightshift_save_config(app.clone(), project_id, config).await?;
+            Ok(Value::Null)
+        }
+        "nightshift_start_run" => {
+            let project_id: String = field(&args, "projectId", "project_id")?;
+            let result = crate::nightshift::nightshift_start_run(app.clone(), project_id).await?;
+            to_value(result)
+        }
+        "nightshift_start_check" => {
+            let project_id: String = field(&args, "projectId", "project_id")?;
+            let check_id: String = field(&args, "checkId", "check_id")?;
+            let result =
+                crate::nightshift::nightshift_start_check(app.clone(), project_id, check_id).await?;
+            to_value(result)
+        }
+        "nightshift_cancel_run" => {
+            let run_id: String = field(&args, "runId", "run_id")?;
+            let result = crate::nightshift::nightshift_cancel_run(run_id).await?;
+            to_value(result)
+        }
+        "nightshift_get_runs" => {
+            let project_id: String = field(&args, "projectId", "project_id")?;
+            let limit: Option<u32> = field_opt(&args, "limit", "limit")?;
+            let result =
+                crate::nightshift::nightshift_get_runs(app.clone(), project_id, limit).await?;
+            to_value(result)
+        }
+        "nightshift_get_run" => {
+            let run_id: String = field(&args, "runId", "run_id")?;
+            let result = crate::nightshift::nightshift_get_run(app.clone(), run_id).await?;
+            to_value(result)
+        }
+        "nightshift_report_check_done" => {
+            let run_id: String = field(&args, "runId", "run_id")?;
+            let check_id: String = field(&args, "checkId", "check_id")?;
+            let session_id: String = field(&args, "sessionId", "session_id")?;
+            let success: bool = from_field(&args, "success")?;
+            let error: Option<String> = from_field_opt(&args, "error")?;
+            crate::nightshift::nightshift_report_check_done(
+                run_id, check_id, session_id, success, error,
+            )
+            .await?;
+            Ok(Value::Null)
+        }
+        "nightshift_get_default_prompt" => {
+            let check_id: String = field(&args, "checkId", "check_id")?;
+            let result = crate::nightshift::nightshift_get_default_prompt(check_id).await?;
+            to_value(result)
+        }
+
+        // =====================================================================
         // Unknown command
         // =====================================================================
         _ => Err(format!("Unknown command: {command}")),

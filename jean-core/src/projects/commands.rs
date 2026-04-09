@@ -750,6 +750,7 @@ pub async fn add_project(
         sentry_project_slug: None,
         linked_project_ids: Vec::new(),
         auto_fix_settings: None,
+        nightshift_config: None,
     };
 
     data.add_project(project.clone());
@@ -910,6 +911,7 @@ pub async fn init_project(
         sentry_project_slug: None,
         linked_project_ids: Vec::new(),
         auto_fix_settings: None,
+        nightshift_config: None,
     };
 
     data.add_project(project.clone());
@@ -968,6 +970,7 @@ pub async fn clone_project(
         sentry_project_slug: None,
         linked_project_ids: Vec::new(),
         auto_fix_settings: None,
+        nightshift_config: None,
     };
 
     data.add_project(project.clone());
@@ -10538,6 +10541,7 @@ async fn update_review_session_state(
         None,
         None,
         None,
+        None,
     )
     .await
 }
@@ -12602,6 +12606,7 @@ pub async fn create_folder(
         sentry_project_slug: None,
         linked_project_ids: Vec::new(),
         auto_fix_settings: None,
+        nightshift_config: None,
     };
 
     data.add_project(folder.clone());

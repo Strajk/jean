@@ -55,6 +55,7 @@ pub mod jean_mcp_core;
 pub mod jean_mcp_socket;
 pub mod jean_mcp_stdio;
 mod kimi_cli;
+mod nightshift;
 mod opencode_cli;
 mod opencode_server;
 mod opinionated;
@@ -4397,6 +4398,7 @@ pub fn initialize_runtime(context: &RuntimeContext) -> Result<(), String> {
     task_manager.start();
     context.manage(task_manager);
     auto_fix::scheduler::start_auto_fix_scheduler(context.clone());
+    nightshift::engine::start_scheduler(context.clone());
 
     let cleanup_context = context.clone();
     async_runtime::spawn_blocking(move || {
