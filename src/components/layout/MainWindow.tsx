@@ -180,7 +180,6 @@ const SessionHistoryModal = lazy(() =>
     default: mod.SessionHistoryModal,
   }))
 )
-import { FloatingDock } from '@/components/ui/floating-dock'
 import { Toaster } from '@/components/ui/sonner'
 import { MobileLeftSidebar } from './MobileLeftSidebar'
 import { BrowserSidePane } from '@/components/browser/BrowserSidePane'
@@ -664,7 +663,6 @@ export function MainWindow() {
                 canSwipeOpenSidebar ? swipeOpenSidebar.containerRef : undefined
               }
             />
-            <FloatingDock />
           </div>
           {/* Browser bottom panel - native-only, pinned to bottom */}
           <BrowserPanel />
