@@ -998,9 +998,10 @@ export function SessionChatModal({
     [worktreeId]
   )
 
-  // Close on Escape key
+  // Close on Escape key (can be disabled via preferences, respects confirm_session_close)
   const onEscapeClose = useEffectEvent((e: KeyboardEvent) => {
     if (e.key !== 'Escape') return
+    if (preferences?.esc_closes_session === false) return
     const target = e.target as HTMLElement
     const portalAncestor = target?.closest?.(
       '[data-slot="dialog-portal"], [data-slot="alert-dialog-portal"], [data-slot="sheet-portal"]'
@@ -1022,7 +1023,16 @@ export function SessionChatModal({
     // Don't close if ESC originated inside the pinned terminal
     if (terminalAncestor) return
 
-    handleClose()
+    // Respect confirm_session_close: show confirmation for non-empty sessions
+    // (same guard as CMD+W, prevents accidental close via Escape)
+    const currentSession = sessions.find(s => s.id === currentSessionId)
+    const sessionIsEmpty = !currentSession?.message_count
+    if (preferences?.confirm_session_close !== false && !sessionIsEmpty) {
+      pendingCloseAction.current = handleClose
+      setCloseConfirmOpen(true)
+    } else {
+      handleClose()
+    }
   })
 
   useEffect(() => {
