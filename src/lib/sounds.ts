@@ -9,13 +9,19 @@
  * settings preview), which made every option collapse to the same fallback
  * beep. The Web Audio path is not subject to that media-element gate, and the
  * WAV/PCM assets decode without any optional GStreamer codec on any platform.
+ *
+ * System sounds (the OS's own alert sounds, prefixed `system:`) are the
+ * exception: they're handed off to the OS via the `play_system_sound` command
+ * because the WebView can't decode AIFF and we don't want to ship per-codec
+ * polyfills. See xx-system-notification-sounds customization.
  */
 
 import {
   type NotificationSound,
-  notificationSoundOptions,
+  customNotificationSoundOptions,
 } from '../types/preferences'
 import { isNativeApp } from './environment'
+import { invoke } from './transport'
 
 interface NotificationSoundPlaybackOptions {
   webAccessSoundsEnabled?: boolean
@@ -25,6 +31,10 @@ const notificationSoundAssetMap: Partial<Record<NotificationSound, string>> = {
   workwork: '/sounds/work-work.wav',
   jobsdone: '/sounds/jobs-done.wav',
 }
+
+// System sounds are persisted as `system:<id>` so they can never collide with a
+// bundled-sound id and so the OS-delegated playback path is unambiguous.
+const SYSTEM_SOUND_PREFIX = 'system:'
 
 // Distinct synthesized tones per sound, used only when the asset cannot be
 // decoded/played. Keeping them distinct ensures the two options never sound
@@ -166,6 +176,19 @@ export function playNotificationSound(
   if (sound === 'none') return
   if (!isNativeApp() && options.webAccessSoundsEnabled === false) return
 
+  if (sound.startsWith(SYSTEM_SOUND_PREFIX)) {
+    // System sounds are handed off to the OS — afplay/PowerShell/paplay — because
+    // the WebView can't decode AIFF (and we don't want to ship per-codec polyfills).
+    const id = sound.slice(SYSTEM_SOUND_PREFIX.length)
+    invoke<null>('play_system_sound', { id }).catch(() => {
+      // Sound id not found on this OS (e.g. saved on macOS, opened on Linux) — fall
+      // back to a synthesized beep so the user still gets some audio cue.
+      const ctx = getAudioContext()
+      if (ctx) playFallbackBeep(ctx, sound)
+    })
+    return
+  }
+
   const ctx = getAudioContext()
   if (!ctx) return
 
@@ -192,8 +215,11 @@ export function playNotificationSound(
 }
 
 /**
- * Preload and decode all sound files to ensure instant playback.
+ * Preload and decode all bundled sound files to ensure instant playback.
  * Call this on app startup.
+ *
+ * System sounds are not preloaded — playback goes through the OS, which already
+ * caches its own alert sounds, and there can be dozens of them.
  */
 export function preloadAllSounds(
   options: NotificationSoundPlaybackOptions = {}
@@ -203,8 +229,7 @@ export function preloadAllSounds(
   const ctx = getAudioContext()
   if (!ctx) return
 
-  for (const option of notificationSoundOptions) {
-    if (option.value === 'none') continue
+  for (const option of customNotificationSoundOptions) {
     void loadBuffer(option.value, ctx)
   }
 }

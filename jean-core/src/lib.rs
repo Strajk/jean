@@ -64,6 +64,7 @@ mod platform;
 mod prerequisites;
 mod projects;
 mod server_update;
+mod system_sounds;
 mod terminal;
 mod version;
 
