@@ -439,6 +439,8 @@ pub struct AppPreferences {
     pub sidebar_group_by_status: bool, // Group sidebar sessions by status headers (default: true)
     #[serde(default = "default_terminal_word_wrap")]
     pub terminal_word_wrap: bool, // Terminal word wrap (default: true, false = horizontal scroll with wide cols)
+    #[serde(default)]
+    pub invert_user_messages: bool, // Invert user message color in light theme for higher contrast (default: false)
 }
 
 fn default_finished_session_animation_enabled() -> bool {
@@ -2805,6 +2807,7 @@ impl Default for AppPreferences {
             jean_mcp_rate_limit_per_minute: default_jean_mcp_rate_limit(),
             sidebar_group_by_status: default_sidebar_group_by_status(),
             terminal_word_wrap: default_terminal_word_wrap(),
+            invert_user_messages: false,
         }
     }
 }

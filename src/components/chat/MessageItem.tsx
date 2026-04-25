@@ -67,6 +67,7 @@ import {
 import { MessageSettingsBadges } from '@/components/chat/MessageSettingsBadges'
 import type { ApprovalModelOverride } from './ApprovalModelSubmenu'
 import { useUIStore } from '@/store/ui-store'
+import { usePreferences } from '@/services/preferences'
 
 interface MessageItemProps {
   /** The message to render */
@@ -205,6 +206,9 @@ export const MessageItem = memo(function MessageItem({
   durationMs,
 }: MessageItemProps) {
   const zenMode = useUIStore(state => state.zenMode)
+  const { data: preferences } = usePreferences()
+  const invertUserMessages = preferences?.invert_user_messages ?? false
+
   // Only show Approve button for the last message with ExitPlanMode
   const isLatestPlanRequest = messageIndex === lastPlanMessageIndex
 
@@ -894,10 +898,28 @@ export const MessageItem = memo(function MessageItem({
           className="group flex max-w-[85%] min-w-0 flex-col items-end gap-1 sm:max-w-[70%]"
           data-message-id={message.id}
         >
-          <div className="min-w-0 max-w-full break-words [overflow-wrap:anywhere] rounded-lg border border-border bg-muted/20 px-3 py-2 text-foreground">
+          <div
+            className={cn(
+              'border rounded-lg px-3 py-2 min-w-0 max-w-full break-words [overflow-wrap:anywhere]',
+              // dark: classes always undo the inversion under dark theme,
+              // so light theme is the only state where the swap is visible
+              invertUserMessages
+                ? 'bg-foreground text-background border-foreground dark:bg-muted/20 dark:text-foreground dark:border-border'
+                : 'bg-muted/20 text-foreground border-border'
+            )}
+          >
             {messageBoxContent}
             {!zenMode && message.model && (
-              <div className="mt-1.5">
+              <div
+                className={cn(
+                  'mt-1.5',
+                  // Badges use text-muted-foreground/50 which is invisible on
+                  // the inverted dark fill in light theme — force a light tint
+                  // for descendants, then dark: lets them keep original look.
+                  invertUserMessages &&
+                    '[&_*]:!text-background/60 dark:[&_*]:!text-muted-foreground/50'
+                )}
+              >
                 <MessageSettingsBadges
                   model={message.model}
                   executionMode={message.execution_mode}
