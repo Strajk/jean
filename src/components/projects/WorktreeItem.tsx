@@ -17,8 +17,10 @@ import { pushNeedsRemotePicker, useRemotePicker } from '@/hooks/useRemotePicker'
 import { TerminalStatusIndicator } from '@/hooks/useWorktreeTerminalStatus'
 import { WorktreeContextMenu } from './WorktreeContextMenu'
 import { useWorktreeMenuActions } from './useWorktreeMenuActions'
+import { SidebarSessionContextMenu } from './SidebarSessionContextMenu'
 import { CloseWorktreeDialog } from '@/components/chat/CloseWorktreeDialog'
 import { useSessionArchive } from '@/components/chat/hooks/useSessionArchive'
+import { LabelModal } from '@/components/chat/LabelModal'
 import { middleClickClose } from '@/lib/middle-click'
 import {
   decideWorktreeMiddleClose,
@@ -386,6 +388,21 @@ export function WorktreeItem({
     [projectId, worktree.id, worktree.path, selectProject, selectWorktree]
   )
 
+  // Session context menu actions (archive/delete)
+  const { handleArchiveSession, handleDeleteSession } = useSessionArchive({
+    worktreeId: worktree.id,
+    worktreePath: worktree.path,
+    removalBehavior: preferences?.removal_behavior,
+  })
+
+  // Label modal state for sidebar session context menu
+  const [labelModalOpen, setLabelModalOpen] = useState(false)
+  const [labelTargetSessionId, setLabelTargetSessionId] = useState<string | null>(null)
+  const labelTargetCard = useMemo(
+    () => allCards.find(c => c.session.id === labelTargetSessionId),
+    [allCards, labelTargetSessionId]
+  )
+
   // Inline editing state
   const [isEditing, setIsEditing] = useState(false)
   const [editValue, setEditValue] = useState(worktree.name)
@@ -615,6 +632,7 @@ export function WorktreeItem({
   )
 
   return (
+    <>
     <div>
       <WorktreeContextMenu actions={menuActions}>
         <div
@@ -814,38 +832,50 @@ export function WorktreeItem({
                   {group.cards.map(card => {
                     const config = statusConfig[card.status]
                     return (
-                      <div
+                      <SidebarSessionContextMenu
                         key={card.session.id}
-                        className={cn(
-                          'flex items-center gap-1.5 pl-5 py-1 cursor-pointer text-sm truncate',
-                          activeSessionId === card.session.id && isSelected
-                            ? 'text-foreground bg-primary/10 font-medium'
-                            : activeSessionId === card.session.id
-                              ? 'text-foreground/80 hover:text-foreground hover:bg-accent/50'
-                              : 'text-muted-foreground hover:text-foreground hover:bg-accent/50'
-                        )}
-                        onClick={e => {
-                          e.stopPropagation()
-                          handleSessionSelect(card.session.id)
+                        card={card}
+                        worktreeId={worktree.id}
+                        onArchive={handleArchiveSession}
+                        onDelete={handleDeleteSession}
+                        onLabelOpen={id => {
+                          setLabelTargetSessionId(id)
+                          setLabelModalOpen(true)
                         }}
+                        onSessionSelect={handleSessionSelect}
                       >
-                        <StatusIndicator
-                          status={config.indicatorStatus}
-                          variant={config.indicatorVariant}
-                          title={config.label}
-                          className="h-1.5 w-1.5 shrink-0"
-                        />
-                        <span className="truncate text-xs">
-                          {card.session.name || 'Untitled'}
-                        </span>
-                        {card.label && (
-                          <div
-                            className="ml-auto h-2 w-2 shrink-0 rounded-full"
-                            style={{ backgroundColor: card.label.color }}
-                            title={card.label.name}
+                        <div
+                          className={cn(
+                            'flex items-center gap-1.5 pl-5 py-1 cursor-pointer text-sm truncate',
+                            activeSessionId === card.session.id && isSelected
+                              ? 'text-foreground bg-primary/10 font-medium'
+                              : activeSessionId === card.session.id
+                                ? 'text-foreground/80 hover:text-foreground hover:bg-accent/50'
+                                : 'text-muted-foreground hover:text-foreground hover:bg-accent/50'
+                          )}
+                          onClick={e => {
+                            e.stopPropagation()
+                            handleSessionSelect(card.session.id)
+                          }}
+                        >
+                          <StatusIndicator
+                            status={config.indicatorStatus}
+                            variant={config.indicatorVariant}
+                            title={config.label}
+                            className="h-1.5 w-1.5 shrink-0"
                           />
-                        )}
-                      </div>
+                          <span className="truncate text-xs">
+                            {card.session.name || 'Untitled'}
+                          </span>
+                          {card.label && (
+                            <div
+                              className="ml-auto h-2 w-2 shrink-0 rounded-full"
+                              style={{ backgroundColor: card.label.color }}
+                              title={card.label.name}
+                            />
+                          )}
+                        </div>
+                      </SidebarSessionContextMenu>
                     )
                   })}
                 </div>
@@ -853,41 +883,57 @@ export function WorktreeItem({
             : flatCards.map(card => {
                 const config = statusConfig[card.status]
                 return (
-                  <div
+                  <SidebarSessionContextMenu
                     key={card.session.id}
-                    className={cn(
-                      'flex items-center gap-1.5 pl-5 py-1 cursor-pointer text-sm truncate',
-                      activeSessionId === card.session.id && isSelected
-                        ? 'text-foreground bg-primary/10 font-medium'
-                        : activeSessionId === card.session.id
-                          ? 'text-foreground/80 hover:text-foreground hover:bg-accent/50'
-                          : 'text-muted-foreground hover:text-foreground hover:bg-accent/50'
-                    )}
-                    onClick={e => {
-                      e.stopPropagation()
-                      handleSessionSelect(card.session.id)
+                    card={card}
+                    worktreeId={worktree.id}
+                    onArchive={handleArchiveSession}
+                    onDelete={handleDeleteSession}
+                    onLabelOpen={id => {
+                      setLabelTargetSessionId(id)
+                      setLabelModalOpen(true)
                     }}
-                    {...middleClickClose(() =>
-                      handleSessionMiddleClose(card.session)
-                    )}
+                    onSessionSelect={handleSessionSelect}
                   >
-                    <StatusIndicator
-                      status={config.indicatorStatus}
-                      variant={config.indicatorVariant}
-                      title={config.label}
-                      className="h-1.5 w-1.5 shrink-0"
-                    />
-                    <span className="truncate text-xs">
-                      {card.session.name || 'Untitled'}
-                    </span>
-                    {card.label && (
-                      <div
-                        className="ml-auto h-2 w-2 shrink-0 rounded-full"
-                        style={{ backgroundColor: card.label.color }}
-                        title={card.label.name}
+                    <div
+                      className={cn(
+                        'flex items-center gap-1.5 pl-5 py-1 cursor-pointer text-sm truncate',
+                        activeSessionId === card.session.id && isSelected
+                          ? 'text-foreground bg-primary/10 font-medium'
+                          : activeSessionId === card.session.id
+                            ? 'text-foreground/80 hover:text-foreground hover:bg-accent/50'
+                            : 'text-muted-foreground hover:text-foreground hover:bg-accent/50'
+                      )}
+                      onClick={e => {
+                        e.stopPropagation()
+                        handleSessionSelect(card.session.id)
+                      }}
+                      // middleClickClose spreads onMouseDown/onAuxClick handlers; our
+                      // SidebarSessionContextMenu doesn't forward arbitrary props, so they
+                      // must attach to this clickable row element directly (upstream
+                      // previously spread them onto the row before our context menu wrap).
+                      {...middleClickClose(() =>
+                        handleSessionMiddleClose(card.session)
+                      )}
+                    >
+                      <StatusIndicator
+                        status={config.indicatorStatus}
+                        variant={config.indicatorVariant}
+                        title={config.label}
+                        className="h-1.5 w-1.5 shrink-0"
                       />
-                    )}
-                  </div>
+                      <span className="truncate text-xs">
+                        {card.session.name || 'Untitled'}
+                      </span>
+                      {card.label && (
+                        <div
+                          className="ml-auto h-2 w-2 shrink-0 rounded-full"
+                          style={{ backgroundColor: card.label.color }}
+                          title={card.label.name}
+                        />
+                      )}
+                    </div>
+                  </SidebarSessionContextMenu>
                 )
               })}
         </div>
@@ -912,5 +958,16 @@ export function WorktreeItem({
         mode={closeConfirm?.mode ?? 'worktree'}
       />
     </div>
+
+    <LabelModal
+      isOpen={labelModalOpen}
+      onClose={() => {
+        setLabelModalOpen(false)
+        setLabelTargetSessionId(null)
+      }}
+      sessionId={labelTargetSessionId}
+      currentLabel={labelTargetCard?.label ?? null}
+    />
+    </>
   )
 }
