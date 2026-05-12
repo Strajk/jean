@@ -27,7 +27,11 @@ import {
   useOpenBranchOnGitHub,
 } from '@/services/projects'
 import { usePreferences } from '@/services/preferences'
-import { getOpenInDefaultLabel } from '@/types/preferences'
+import {
+  getOpenInDefaultLabel,
+  getEditorLabel,
+  getTerminalLabel,
+} from '@/types/preferences'
 import { canOpenInEditor, canOpenNativeApps } from '@/lib/environment'
 import { useUIStore } from '@/store/ui-store'
 
@@ -61,6 +65,22 @@ export function OpenInButton({
             terminal: preferences?.terminal,
           })
           break
+        case 'terminal-secondary':
+          if (preferences?.terminal_secondary) {
+            openInTerminal.mutate({
+              worktreePath,
+              terminal: preferences.terminal_secondary,
+            })
+          }
+          break
+        case 'editor-secondary':
+          if (preferences?.editor_secondary) {
+            openInEditor.mutate({
+              worktreePath,
+              editor: preferences.editor_secondary,
+            })
+          }
+          break
         case 'finder':
           openInFinder.mutate(worktreePath)
           break
@@ -81,7 +101,9 @@ export function OpenInButton({
       worktreePath,
       branch,
       preferences?.editor,
+      preferences?.editor_secondary,
       preferences?.terminal,
+      preferences?.terminal_secondary,
     ]
   )
 
@@ -146,6 +168,12 @@ export function OpenInButton({
               )}
             </DropdownMenuItem>
           )}
+          {canEditor && preferences?.editor_secondary && (
+            <DropdownMenuItem onSelect={() => openAction('editor-secondary')}>
+              <Code className="h-4 w-4" />
+              {getEditorLabel(preferences.editor_secondary)}
+            </DropdownMenuItem>
+          )}
           {canNative && (
             <DropdownMenuItem onSelect={() => openAction('terminal')}>
               <Terminal className="h-4 w-4" />
@@ -154,6 +182,12 @@ export function OpenInButton({
                 preferences?.editor,
                 preferences?.terminal
               )}
+            </DropdownMenuItem>
+          )}
+          {canNative && preferences?.terminal_secondary && (
+            <DropdownMenuItem onSelect={() => openAction('terminal-secondary')}>
+              <Terminal className="h-4 w-4" />
+              {getTerminalLabel(preferences.terminal_secondary)}
             </DropdownMenuItem>
           )}
           {canNative && (
