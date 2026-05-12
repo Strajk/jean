@@ -63,6 +63,7 @@ mod pi_cli;
 mod platform;
 mod prerequisites;
 mod projects;
+mod scratchpad;
 mod server_update;
 mod system_sounds;
 mod terminal;

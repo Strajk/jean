@@ -11,7 +11,10 @@ import {
   ChevronDown,
   GitBranch,
   GitPullRequestArrow,
+  StickyNote,
 } from 'lucide-react'
+// [STRAJK FORK] Scratchpad indicator dots
+import { useNonEmptyScratchpads } from '@/services/scratchpads'
 import { cn } from '@/lib/utils'
 import { dismissibleToast } from '@/lib/dismissible-toast'
 import { openExternal } from '@/lib/platform'
@@ -24,8 +27,10 @@ import { pushNeedsRemotePicker, useRemotePicker } from '@/hooks/useRemotePicker'
 import { TerminalStatusIndicator } from '@/hooks/useWorktreeTerminalStatus'
 import { WorktreeContextMenu } from './WorktreeContextMenu'
 import { useWorktreeMenuActions } from './useWorktreeMenuActions'
+import { SidebarSessionContextMenu } from './SidebarSessionContextMenu'
 import { CloseWorktreeDialog } from '@/components/chat/CloseWorktreeDialog'
 import { useSessionArchive } from '@/components/chat/hooks/useSessionArchive'
+import { LabelModal } from '@/components/chat/LabelModal'
 import { middleClickClose } from '@/lib/middle-click'
 import {
   decideWorktreeMiddleClose,
@@ -99,6 +104,8 @@ export function WorktreeItem({
   )
   const isSelected = selectedWorktreeId === worktree.id
   const isBase = isBaseSession(worktree)
+  // [STRAJK FORK] Scratchpad: dot next to sessions that have notes.
+  const { data: sessionsWithScratchpad } = useNonEmptyScratchpads('session')
 
   // Get git status for this worktree from event-driven cache
   // Note: useGitStatus reads from TanStack Query cache, no network requests
@@ -128,7 +135,7 @@ export function WorktreeItem({
   const { handleArchiveOrClose, preferences } = menuActions
 
   // Delete/archive a single conversation (session) respecting removal_behavior.
-  const { handleDeleteSession } = useSessionArchive({
+  const { handleArchiveSession, handleDeleteSession } = useSessionArchive({
     worktreeId: worktree.id,
     worktreePath: worktree.path,
     removalBehavior: preferences?.removal_behavior,
@@ -394,6 +401,16 @@ export function WorktreeItem({
       }, 50)
     },
     [projectId, worktree.id, worktree.path, selectProject, selectWorktree]
+  )
+
+  // Label modal state for sidebar session context menu
+  const [labelModalOpen, setLabelModalOpen] = useState(false)
+  const [labelTargetSessionId, setLabelTargetSessionId] = useState<
+    string | null
+  >(null)
+  const labelTargetCard = useMemo(
+    () => allCards.find(c => c.session.id === labelTargetSessionId),
+    [allCards, labelTargetSessionId]
   )
 
   // Inline editing state
@@ -693,392 +710,454 @@ export function WorktreeItem({
   )
 
   return (
-    <div>
-      <WorktreeContextMenu actions={menuActions}>
-        <div
-          role="button"
-          tabIndex={0}
-          className={cn(
-            'group relative flex cursor-pointer items-center gap-1.5 py-1 pr-2 overflow-hidden transition-colors duration-150',
-            'pl-3',
-            isSelected
-              ? 'bg-primary/10 text-foreground before:absolute before:left-0 before:top-0 before:h-full before:w-[3px] before:bg-primary'
-              : 'text-muted-foreground hover:text-foreground hover:bg-accent/50'
-          )}
-          onClick={handleClick}
-          onKeyDown={e => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault()
-              handleClick()
-            }
-          }}
-          {...middleClickClose(handleWorktreeMiddleClose)}
-          onDoubleClick={handleDoubleClick}
-        >
-          {/* Chat status indicator (spinner/dot) */}
-          <StatusIndicator
-            status={indicatorStatus}
-            variant={indicatorVariant}
-            className="h-2 w-2"
-          />
-
-          {/* Terminal running/failed indicator */}
-          <TerminalStatusIndicator worktreeId={worktree.id} />
-
-          {/* Workspace name - editable on double-click */}
-          {isEditing ? (
-            <input
-              ref={inputRef}
-              type="text"
-              aria-label="Worktree name"
-              value={editValue}
-              onChange={e => setEditValue(e.target.value)}
-              onKeyDown={handleKeyDown}
-              onBlur={handleBlur}
-              onClick={e => e.stopPropagation()}
-              className="flex-1 bg-transparent text-base outline-none ring-1 ring-ring rounded px-1 md:text-sm"
+    <>
+      <div>
+        <WorktreeContextMenu actions={menuActions}>
+          <div
+            role="button"
+            tabIndex={0}
+            className={cn(
+              'group relative flex cursor-pointer items-center gap-1.5 py-1 pr-2 overflow-hidden transition-colors duration-150',
+              'pl-3',
+              isSelected
+                ? 'bg-primary/10 text-foreground before:absolute before:left-0 before:top-0 before:h-full before:w-[3px] before:bg-primary'
+                : 'text-muted-foreground hover:text-foreground hover:bg-accent/50'
+            )}
+            onClick={handleClick}
+            onKeyDown={e => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault()
+                handleClick()
+              }
+            }}
+            {...middleClickClose(handleWorktreeMiddleClose)}
+            onDoubleClick={handleDoubleClick}
+          >
+            {/* Chat status indicator (spinner/dot) */}
+            <StatusIndicator
+              status={indicatorStatus}
+              variant={indicatorVariant}
+              className="h-2 w-2"
             />
-          ) : (
-            <span
-              className={cn(
-                'flex flex-1 items-center gap-0.5 truncate text-sm',
-                isBase && 'font-medium'
-              )}
-            >
-              <span className="truncate">{worktree.name}</span>
-              {/* Chevron for expand/collapse sessions */}
-              <button
-                type="button"
-                aria-label={
-                  isExpanded ? 'Collapse sessions' : 'Expand sessions'
-                }
-                className="flex size-4 shrink-0 items-center justify-center rounded opacity-0 transition-opacity group-hover:opacity-50 hover:!opacity-100 hover:bg-accent-foreground/10"
-                onClick={handleChevronClick}
-              >
-                <ChevronDown
-                  className={cn(
-                    'size-3 transition-transform',
-                    isExpanded && 'rotate-180'
-                  )}
-                />
-              </button>
-              {/* Show branch name when different from displayed name, and/or PR badge */}
-              {(() => {
-                const displayBranch =
-                  gitStatus?.current_branch ?? worktree.branch
-                return displayBranch !== worktree.name || worktree.pr_number ? (
-                  <span className="ml-0.5 inline-flex max-w-[80px] items-center gap-0.5 truncate text-xs text-muted-foreground">
-                    {displayBranch !== worktree.name && (
-                      <>
-                        <GitBranch className="h-2.5 w-2.5" />
-                        {displayBranch}
-                      </>
-                    )}
-                    {worktree.pr_number && (
-                      <>
-                        {displayBranch !== worktree.name && (
-                          <span className="text-border">·</span>
-                        )}
-                        <span
-                          className="inline-flex items-center gap-0.5 cursor-pointer hover:text-foreground transition-colors"
-                          onClick={e => {
-                            e.stopPropagation()
-                            if (worktree.pr_url) openExternal(worktree.pr_url)
-                          }}
-                        >
-                          <GitPullRequestArrow className="h-2.5 w-2.5" />#
-                          {worktree.pr_number}
-                        </span>
-                      </>
-                    )}
-                  </span>
-                ) : null
-              })()}
-            </span>
-          )}
 
-          {/* Sync / Pull / Push badges */}
-          {gitSyncButton && (behindCount > 0 || pushCount > 0) ? (
-            <Tooltip>
-              <TooltipTrigger asChild>
+            {/* Terminal running/failed indicator */}
+            <TerminalStatusIndicator worktreeId={worktree.id} />
+
+            {/* Workspace name - editable on double-click */}
+            {isEditing ? (
+              <input
+                ref={inputRef}
+                type="text"
+                aria-label="Worktree name"
+                value={editValue}
+                onChange={e => setEditValue(e.target.value)}
+                onKeyDown={handleKeyDown}
+                onBlur={handleBlur}
+                onClick={e => e.stopPropagation()}
+                className="flex-1 bg-transparent text-base outline-none ring-1 ring-ring rounded px-1 md:text-sm"
+              />
+            ) : (
+              <span
+                className={cn(
+                  'flex flex-1 items-center gap-0.5 truncate text-sm',
+                  isBase && 'font-medium'
+                )}
+              >
+                <span className="truncate">{worktree.name}</span>
+                {/* Chevron for expand/collapse sessions */}
                 <button
                   type="button"
-                  onClick={handleSync}
-                  className="shrink-0 text-[11px] font-medium text-violet-500 transition-opacity hover:opacity-70"
+                  aria-label={
+                    isExpanded ? 'Collapse sessions' : 'Expand sessions'
+                  }
+                  className="flex size-4 shrink-0 items-center justify-center rounded opacity-0 transition-opacity group-hover:opacity-50 hover:!opacity-100 hover:bg-accent-foreground/10"
+                  onClick={handleChevronClick}
                 >
-                  <span className="flex items-center gap-0.5">
-                    <ArrowDownUp className="h-3 w-3" />
-                    {behindCount > 0 && pushCount > 0
-                      ? `${behindCount}/${pushCount}`
-                      : behindCount > 0
-                        ? behindCount
-                        : pushCount}
-                  </span>
+                  <ChevronDown
+                    className={cn(
+                      'size-3 transition-transform',
+                      isExpanded && 'rotate-180'
+                    )}
+                  />
                 </button>
-              </TooltipTrigger>
-              <TooltipContent>
+                {/* Show branch name when different from displayed name, and/or PR badge */}
                 {(() => {
-                  const parts: string[] = []
-                  if (behindCount > 0) {
-                    parts.push(
-                      `pull ${behindCount} commit${behindCount > 1 ? 's' : ''}`
-                    )
-                  }
-                  if (pushCount > 0) {
-                    parts.push(
-                      `push ${pushCount} commit${pushCount > 1 ? 's' : ''}`
-                    )
-                  }
-                  return `Sync: ${parts.join(', ')}`
-                })()}
-              </TooltipContent>
-            </Tooltip>
-          ) : (
-            <>
-              {behindCount > 0 && (
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <button
-                      type="button"
-                      onClick={handlePull}
-                      className="shrink-0 text-[11px] font-medium text-primary transition-opacity hover:opacity-70"
-                    >
-                      <span className="flex items-center gap-0.5">
-                        <ArrowDown className="h-3 w-3" />
-                        {behindCount}
-                      </span>
-                    </button>
-                  </TooltipTrigger>
-                  <TooltipContent className="max-w-80">
-                    <p>{`Merge ${behindCount} new commit${behindCount > 1 ? 's' : ''} from origin/${defaultBranch}`}</p>
-                    {gitStatus?.incoming_commits &&
-                      gitStatus?.incoming_commits.length > 0 && (
-                        <ul className="mt-1 space-y-0.5 border-t border-border/50 pt-1">
-                          {gitStatus?.incoming_commits.map(
-                            (c: { hash: string; message: string }) => (
-                              <li
-                                key={c.hash}
-                                className="flex gap-1.5 text-[11px] leading-tight"
-                              >
-                                <code className="shrink-0 text-muted-foreground">
-                                  {c.hash}
-                                </code>
-                                <span className="truncate">{c.message}</span>
-                              </li>
-                            )
-                          )}
-                          {behindCount > gitStatus?.incoming_commits.length && (
-                            <li className="text-[11px] text-muted-foreground">
-                              ...and{' '}
-                              {behindCount - gitStatus?.incoming_commits.length}{' '}
-                              more
-                            </li>
-                          )}
-                        </ul>
+                  const displayBranch =
+                    gitStatus?.current_branch ?? worktree.branch
+                  return displayBranch !== worktree.name ||
+                    worktree.pr_number ? (
+                    <span className="ml-0.5 inline-flex max-w-[80px] items-center gap-0.5 truncate text-xs text-muted-foreground">
+                      {displayBranch !== worktree.name && (
+                        <>
+                          <GitBranch className="h-2.5 w-2.5" />
+                          {displayBranch}
+                        </>
                       )}
-                  </TooltipContent>
-                </Tooltip>
-              )}
-
-              {pushCount > 0 && (
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <button
-                      type="button"
-                      onClick={handlePush}
-                      className="shrink-0 text-[11px] font-medium text-orange-500 transition-opacity hover:opacity-70"
-                    >
-                      <span className="flex items-center gap-0.5">
-                        <ArrowUp className="h-3 w-3" />
-                        {pushCount}
-                      </span>
-                    </button>
-                  </TooltipTrigger>
-                  <TooltipContent className="max-w-80">
-                    <p>{`Push ${pushCount} commit${pushCount > 1 ? 's' : ''} to remote`}</p>
-                    {gitStatus?.unpushed_commits &&
-                      gitStatus?.unpushed_commits.length > 0 && (
-                        <ul className="mt-1 space-y-0.5 border-t border-border/50 pt-1">
-                          {gitStatus?.unpushed_commits.map(
-                            (c: { hash: string; message: string }) => (
-                              <li
-                                key={c.hash}
-                                className="flex gap-1.5 text-[11px] leading-tight"
-                              >
-                                <code className="shrink-0 text-muted-foreground">
-                                  {c.hash}
-                                </code>
-                                <span className="truncate">{c.message}</span>
-                              </li>
-                            )
+                      {worktree.pr_number && (
+                        <>
+                          {displayBranch !== worktree.name && (
+                            <span className="text-border">·</span>
                           )}
-                          {pushCount > gitStatus?.unpushed_commits.length && (
-                            <li className="text-[11px] text-muted-foreground">
-                              ...and{' '}
-                              {pushCount - gitStatus?.unpushed_commits.length}{' '}
-                              more
-                            </li>
-                          )}
-                        </ul>
-                      )}
-                  </TooltipContent>
-                </Tooltip>
-              )}
-            </>
-          )}
-
-          {/* Uncommitted changes */}
-          {hasUncommitted && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <span className="inline-flex shrink-0 items-center gap-0.5 text-[11px] font-medium">
-                  <span className="text-green-500">+{uncommittedAdded}</span>
-                  <span className="text-muted-foreground">/</span>
-                  <span className="text-red-500">-{uncommittedRemoved}</span>
-                </span>
-              </TooltipTrigger>
-              <TooltipContent>{`Uncommitted: +${uncommittedAdded}/-${uncommittedRemoved} lines`}</TooltipContent>
-            </Tooltip>
-          )}
-        </div>
-      </WorktreeContextMenu>
-
-      {/* Expandable session list — grouped by status or flat chronological */}
-      {isExpanded &&
-        (groupByStatus ? sessionGroups.length > 0 : flatCards.length > 0) && (
-          <div className={cn('border-l border-border/40 py-0.5', 'ml-4')}>
-            {groupByStatus
-              ? sessionGroups.map(group => {
-                  const groupConfig = statusConfig[group.indicatorStatus]
-                  return (
-                    <div key={group.key}>
-                      <div className="flex items-center gap-1.5 pl-3 py-0.5 text-[10px] uppercase tracking-wide text-muted-foreground">
-                        <StatusIndicator
-                          status={groupConfig.indicatorStatus}
-                          variant={groupConfig.indicatorVariant}
-                          shape={groupConfig.indicatorShape}
-                          label={group.title}
-                          className="h-1.5 w-1.5 shrink-0"
-                        />
-                        <span>{group.title}</span>
-                        <span className="text-muted-foreground/60">
-                          {group.cards.length}
-                        </span>
-                      </div>
-                      {group.cards.map(card => {
-                        const config = statusConfig[card.status]
-                        return (
-                          <button
-                            type="button"
-                            key={card.session.id}
-                            className={cn(
-                              'flex w-full items-center gap-1.5 pl-5 py-1 cursor-pointer text-sm truncate text-left',
-                              activeSessionId === card.session.id && isSelected
-                                ? 'text-foreground bg-primary/10 font-medium'
-                                : activeSessionId === card.session.id
-                                  ? 'text-foreground/80 hover:text-foreground hover:bg-accent/50'
-                                  : 'text-muted-foreground hover:text-foreground hover:bg-accent/50'
-                            )}
+                          <span
+                            className="inline-flex items-center gap-0.5 cursor-pointer hover:text-foreground transition-colors"
                             onClick={e => {
                               e.stopPropagation()
-                              handleSessionSelect(card.session.id)
+                              if (worktree.pr_url) openExternal(worktree.pr_url)
                             }}
-                            {...middleClickClose(() =>
-                              handleSessionMiddleClose(card.session)
-                            )}
                           >
-                            <StatusIndicator
-                              status={config.indicatorStatus}
-                              variant={config.indicatorVariant}
-                              shape={config.indicatorShape}
-                              label={config.label}
-                              className="h-1.5 w-1.5 shrink-0"
-                            />
-                            <span
-                              className="truncate text-xs"
-                              title={`${config.label}: ${card.session.name || 'Untitled'}`}
-                            >
-                              {card.session.name || 'Untitled'}
-                            </span>
-                            {card.label && (
-                              <div
-                                className="ml-auto h-2 w-2 shrink-0 rounded-full"
-                                style={{ backgroundColor: card.label.color }}
-                                title={card.label.name}
-                              />
-                            )}
-                          </button>
-                        )
-                      })}
-                    </div>
-                  )
-                })
-              : flatCards.map(card => {
-                  const config = statusConfig[card.status]
-                  return (
-                    <button
-                      type="button"
-                      key={card.session.id}
-                      className={cn(
-                        'flex w-full items-center gap-1.5 pl-5 py-1 cursor-pointer text-sm truncate text-left',
-                        activeSessionId === card.session.id && isSelected
-                          ? 'text-foreground bg-primary/10 font-medium'
-                          : activeSessionId === card.session.id
-                            ? 'text-foreground/80 hover:text-foreground hover:bg-accent/50'
-                            : 'text-muted-foreground hover:text-foreground hover:bg-accent/50'
+                            <GitPullRequestArrow className="h-2.5 w-2.5" />#
+                            {worktree.pr_number}
+                          </span>
+                        </>
                       )}
-                      onClick={e => {
-                        e.stopPropagation()
-                        handleSessionSelect(card.session.id)
-                      }}
-                      {...middleClickClose(() =>
-                        handleSessionMiddleClose(card.session)
-                      )}
-                    >
-                      <StatusIndicator
-                        status={config.indicatorStatus}
-                        variant={config.indicatorVariant}
-                        shape={config.indicatorShape}
-                        label={config.label}
-                        className="h-1.5 w-1.5 shrink-0"
-                      />
-                      <span
-                        className="truncate text-xs"
-                        title={`${config.label}: ${card.session.name || 'Untitled'}`}
-                      >
-                        {card.session.name || 'Untitled'}
-                      </span>
-                      {card.label && (
-                        <div
-                          className="ml-auto h-2 w-2 shrink-0 rounded-full"
-                          style={{ backgroundColor: card.label.color }}
-                          title={card.label.name}
-                        />
-                      )}
-                    </button>
-                  )
-                })}
-          </div>
-        )}
+                    </span>
+                  ) : null
+                })()}
+              </span>
+            )}
 
-      <CloseWorktreeDialog
-        open={!!closeConfirm}
-        onOpenChange={open => {
-          if (!open) setCloseConfirm(null)
+            {/* Sync / Pull / Push badges */}
+            {gitSyncButton && (behindCount > 0 || pushCount > 0) ? (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    onClick={handleSync}
+                    className="shrink-0 text-[11px] font-medium text-violet-500 transition-opacity hover:opacity-70"
+                  >
+                    <span className="flex items-center gap-0.5">
+                      <ArrowDownUp className="h-3 w-3" />
+                      {behindCount > 0 && pushCount > 0
+                        ? `${behindCount}/${pushCount}`
+                        : behindCount > 0
+                          ? behindCount
+                          : pushCount}
+                    </span>
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent>
+                  {(() => {
+                    const parts: string[] = []
+                    if (behindCount > 0) {
+                      parts.push(
+                        `pull ${behindCount} commit${behindCount > 1 ? 's' : ''}`
+                      )
+                    }
+                    if (pushCount > 0) {
+                      parts.push(
+                        `push ${pushCount} commit${pushCount > 1 ? 's' : ''}`
+                      )
+                    }
+                    return `Sync: ${parts.join(', ')}`
+                  })()}
+                </TooltipContent>
+              </Tooltip>
+            ) : (
+              <>
+                {behindCount > 0 && (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <button
+                        type="button"
+                        onClick={handlePull}
+                        className="shrink-0 text-[11px] font-medium text-primary transition-opacity hover:opacity-70"
+                      >
+                        <span className="flex items-center gap-0.5">
+                          <ArrowDown className="h-3 w-3" />
+                          {behindCount}
+                        </span>
+                      </button>
+                    </TooltipTrigger>
+                    <TooltipContent className="max-w-80">
+                      <p>{`Merge ${behindCount} new commit${behindCount > 1 ? 's' : ''} from origin/${defaultBranch}`}</p>
+                      {gitStatus?.incoming_commits &&
+                        gitStatus?.incoming_commits.length > 0 && (
+                          <ul className="mt-1 space-y-0.5 border-t border-border/50 pt-1">
+                            {gitStatus?.incoming_commits.map(
+                              (c: { hash: string; message: string }) => (
+                                <li
+                                  key={c.hash}
+                                  className="flex gap-1.5 text-[11px] leading-tight"
+                                >
+                                  <code className="shrink-0 text-muted-foreground">
+                                    {c.hash}
+                                  </code>
+                                  <span className="truncate">{c.message}</span>
+                                </li>
+                              )
+                            )}
+                            {behindCount >
+                              gitStatus?.incoming_commits.length && (
+                              <li className="text-[11px] text-muted-foreground">
+                                ...and{' '}
+                                {behindCount -
+                                  gitStatus?.incoming_commits.length}{' '}
+                                more
+                              </li>
+                            )}
+                          </ul>
+                        )}
+                    </TooltipContent>
+                  </Tooltip>
+                )}
+
+                {pushCount > 0 && (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <button
+                        type="button"
+                        onClick={handlePush}
+                        className="shrink-0 text-[11px] font-medium text-orange-500 transition-opacity hover:opacity-70"
+                      >
+                        <span className="flex items-center gap-0.5">
+                          <ArrowUp className="h-3 w-3" />
+                          {pushCount}
+                        </span>
+                      </button>
+                    </TooltipTrigger>
+                    <TooltipContent className="max-w-80">
+                      <p>{`Push ${pushCount} commit${pushCount > 1 ? 's' : ''} to remote`}</p>
+                      {gitStatus?.unpushed_commits &&
+                        gitStatus?.unpushed_commits.length > 0 && (
+                          <ul className="mt-1 space-y-0.5 border-t border-border/50 pt-1">
+                            {gitStatus?.unpushed_commits.map(
+                              (c: { hash: string; message: string }) => (
+                                <li
+                                  key={c.hash}
+                                  className="flex gap-1.5 text-[11px] leading-tight"
+                                >
+                                  <code className="shrink-0 text-muted-foreground">
+                                    {c.hash}
+                                  </code>
+                                  <span className="truncate">{c.message}</span>
+                                </li>
+                              )
+                            )}
+                            {pushCount > gitStatus?.unpushed_commits.length && (
+                              <li className="text-[11px] text-muted-foreground">
+                                ...and{' '}
+                                {pushCount - gitStatus?.unpushed_commits.length}{' '}
+                                more
+                              </li>
+                            )}
+                          </ul>
+                        )}
+                    </TooltipContent>
+                  </Tooltip>
+                )}
+              </>
+            )}
+
+            {/* Uncommitted changes */}
+            {hasUncommitted && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <span className="inline-flex shrink-0 items-center gap-0.5 text-[11px] font-medium">
+                    <span className="text-green-500">+{uncommittedAdded}</span>
+                    <span className="text-muted-foreground">/</span>
+                    <span className="text-red-500">-{uncommittedRemoved}</span>
+                  </span>
+                </TooltipTrigger>
+                <TooltipContent>{`Uncommitted: +${uncommittedAdded}/-${uncommittedRemoved} lines`}</TooltipContent>
+              </Tooltip>
+            )}
+          </div>
+        </WorktreeContextMenu>
+
+        {/* Expandable session list — grouped by status or flat chronological */}
+        {isExpanded &&
+          (groupByStatus ? sessionGroups.length > 0 : flatCards.length > 0) && (
+            <div className={cn('border-l border-border/40 py-0.5', 'ml-4')}>
+              {groupByStatus
+                ? sessionGroups.map(group => {
+                    const groupConfig = statusConfig[group.indicatorStatus]
+                    return (
+                      <div key={group.key}>
+                        <div className="flex items-center gap-1.5 pl-3 py-0.5 text-[10px] uppercase tracking-wide text-muted-foreground">
+                          <StatusIndicator
+                            status={groupConfig.indicatorStatus}
+                            variant={groupConfig.indicatorVariant}
+                            shape={groupConfig.indicatorShape}
+                            label={group.title}
+                            className="h-1.5 w-1.5 shrink-0"
+                          />
+                          <span>{group.title}</span>
+                          <span className="text-muted-foreground/60">
+                            {group.cards.length}
+                          </span>
+                        </div>
+                        {group.cards.map(card => {
+                          const config = statusConfig[card.status]
+                          return (
+                            <SidebarSessionContextMenu
+                              key={card.session.id}
+                              card={card}
+                              worktreeId={worktree.id}
+                              onArchive={handleArchiveSession}
+                              onDelete={handleDeleteSession}
+                              onLabelOpen={id => {
+                                setLabelTargetSessionId(id)
+                                setLabelModalOpen(true)
+                              }}
+                              onSessionSelect={handleSessionSelect}
+                            >
+                              <button
+                                type="button"
+                                className={cn(
+                                  'flex w-full items-center gap-1.5 pl-5 py-1 cursor-pointer text-sm truncate text-left',
+                                  activeSessionId === card.session.id &&
+                                    isSelected
+                                    ? 'text-foreground bg-primary/10 font-medium'
+                                    : activeSessionId === card.session.id
+                                      ? 'text-foreground/80 hover:text-foreground hover:bg-accent/50'
+                                      : 'text-muted-foreground hover:text-foreground hover:bg-accent/50'
+                                )}
+                                onClick={e => {
+                                  e.stopPropagation()
+                                  handleSessionSelect(card.session.id)
+                                }}
+                                // middleClickClose spreads onMouseDown/onAuxClick handlers; our
+                                // SidebarSessionContextMenu doesn't forward arbitrary props, so they
+                                // must attach to this clickable row element directly.
+                                {...middleClickClose(() =>
+                                  handleSessionMiddleClose(card.session)
+                                )}
+                              >
+                                <StatusIndicator
+                                  status={config.indicatorStatus}
+                                  variant={config.indicatorVariant}
+                                  shape={config.indicatorShape}
+                                  label={config.label}
+                                  className="h-1.5 w-1.5 shrink-0"
+                                />
+                                <span
+                                  className="truncate text-xs"
+                                  title={`${config.label}: ${card.session.name || 'Untitled'}`}
+                                >
+                                  {card.session.name || 'Untitled'}
+                                </span>
+                                {sessionsWithScratchpad?.has(
+                                  card.session.id
+                                ) && (
+                                  <StickyNote
+                                    className="h-3 w-3 shrink-0 text-muted-foreground/60"
+                                    aria-label="Has scratchpad notes"
+                                  />
+                                )}
+                                {card.label && (
+                                  <div
+                                    className="ml-auto h-2 w-2 shrink-0 rounded-full"
+                                    style={{
+                                      backgroundColor: card.label.color,
+                                    }}
+                                    title={card.label.name}
+                                  />
+                                )}
+                              </button>
+                            </SidebarSessionContextMenu>
+                          )
+                        })}
+                      </div>
+                    )
+                  })
+                : flatCards.map(card => {
+                    const config = statusConfig[card.status]
+                    return (
+                      <SidebarSessionContextMenu
+                        key={card.session.id}
+                        card={card}
+                        worktreeId={worktree.id}
+                        onArchive={handleArchiveSession}
+                        onDelete={handleDeleteSession}
+                        onLabelOpen={id => {
+                          setLabelTargetSessionId(id)
+                          setLabelModalOpen(true)
+                        }}
+                        onSessionSelect={handleSessionSelect}
+                      >
+                        <button
+                          type="button"
+                          className={cn(
+                            'flex w-full items-center gap-1.5 pl-5 py-1 cursor-pointer text-sm truncate text-left',
+                            activeSessionId === card.session.id && isSelected
+                              ? 'text-foreground bg-primary/10 font-medium'
+                              : activeSessionId === card.session.id
+                                ? 'text-foreground/80 hover:text-foreground hover:bg-accent/50'
+                                : 'text-muted-foreground hover:text-foreground hover:bg-accent/50'
+                          )}
+                          onClick={e => {
+                            e.stopPropagation()
+                            handleSessionSelect(card.session.id)
+                          }}
+                          // middleClickClose spreads onMouseDown/onAuxClick handlers; our
+                          // SidebarSessionContextMenu doesn't forward arbitrary props, so they
+                          // must attach to this clickable row element directly.
+                          {...middleClickClose(() =>
+                            handleSessionMiddleClose(card.session)
+                          )}
+                        >
+                          <StatusIndicator
+                            status={config.indicatorStatus}
+                            variant={config.indicatorVariant}
+                            shape={config.indicatorShape}
+                            label={config.label}
+                            className="h-1.5 w-1.5 shrink-0"
+                          />
+                          <span
+                            className="truncate text-xs"
+                            title={`${config.label}: ${card.session.name || 'Untitled'}`}
+                          >
+                            {card.session.name || 'Untitled'}
+                          </span>
+                          {sessionsWithScratchpad?.has(card.session.id) && (
+                            <StickyNote
+                              className="h-3 w-3 shrink-0 text-muted-foreground/60"
+                              aria-label="Has scratchpad notes"
+                            />
+                          )}
+                          {card.label && (
+                            <div
+                              className="ml-auto h-2 w-2 shrink-0 rounded-full"
+                              style={{ backgroundColor: card.label.color }}
+                              title={card.label.name}
+                            />
+                          )}
+                        </button>
+                      </SidebarSessionContextMenu>
+                    )
+                  })}
+            </div>
+          )}
+
+        <CloseWorktreeDialog
+          open={!!closeConfirm}
+          onOpenChange={open => {
+            if (!open) setCloseConfirm(null)
+          }}
+          onConfirm={() => {
+            const intent = closeConfirm
+            setCloseConfirm(null)
+            if (!intent) return
+            if (intent.mode === 'session' && intent.sessionId) {
+              handleDeleteSession(intent.sessionId)
+            } else {
+              handleArchiveOrClose()
+            }
+          }}
+          branchName={worktree.branch}
+          mode={closeConfirm?.mode ?? 'worktree'}
+        />
+      </div>
+
+      <LabelModal
+        isOpen={labelModalOpen}
+        onClose={() => {
+          setLabelModalOpen(false)
+          setLabelTargetSessionId(null)
         }}
-        onConfirm={() => {
-          const intent = closeConfirm
-          setCloseConfirm(null)
-          if (!intent) return
-          if (intent.mode === 'session' && intent.sessionId) {
-            handleDeleteSession(intent.sessionId)
-          } else {
-            handleArchiveOrClose()
-          }
-        }}
-        branchName={worktree.branch}
-        mode={closeConfirm?.mode ?? 'worktree'}
+        sessionId={labelTargetSessionId}
+        currentLabel={labelTargetCard?.label ?? null}
       />
-    </div>
+    </>
   )
 }
