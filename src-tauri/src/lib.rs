@@ -293,6 +293,8 @@ pub struct AppPreferences {
     pub default_backend: String, // Default CLI backend: "claude", "codex", "opencode", "cursor", "pi", or "commandcode"
     #[serde(default = "default_new_session_kind")]
     pub default_new_session_kind: String, // Default new session action: "chat", "terminal", or a CLI backend
+    #[serde(default = "default_highlight_thread_backend")]
+    pub highlight_thread_backend: String, // Backend for "Ask about this" highlight side-threads: "claude" or "codex"
     #[serde(default = "default_codex_model")]
     pub selected_codex_model: String, // Default Codex model
     #[serde(default = "default_opencode_model")]
@@ -666,6 +668,10 @@ fn normalize_parallel_execution_preferences(preferences: &mut AppPreferences) ->
 
 fn default_codex_model() -> String {
     "gpt-5.5".to_string()
+}
+
+fn default_highlight_thread_backend() -> String {
+    "claude".to_string()
 }
 
 fn default_opencode_model() -> String {
@@ -2182,6 +2188,7 @@ impl Default for AppPreferences {
             default_execution_mode: default_execution_mode(),
             default_backend: default_backend(),
             default_new_session_kind: default_new_session_kind(),
+            highlight_thread_backend: default_highlight_thread_backend(),
             selected_codex_model: default_codex_model(),
             selected_opencode_model: default_opencode_model(),
             selected_cursor_model: default_cursor_model(),
@@ -4804,6 +4811,14 @@ pub fn run() {
             chat::set_active_session,
             chat::set_session_last_opened,
             chat::set_sessions_last_opened_bulk,
+            // [STRAJK FORK] Highlight-thread commands (ephemeral side discussions).
+            // Use the full module path: `generate_handler!` looks up the
+            // `__cmd__<name>` shim Tauri generates in the *defining* module,
+            // and `pub use` doesn't re-export those shims.
+            chat::highlight_thread::start_highlight_thread,
+            chat::highlight_thread::cancel_highlight_thread,
+            chat::highlight_thread::save_highlight_threads,
+            chat::highlight_thread::load_highlight_threads,
             // Chat commands - Session-based messaging
             chat::send_chat_message,
             chat::get_mcp_servers,

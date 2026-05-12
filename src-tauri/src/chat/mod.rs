@@ -21,7 +21,14 @@ pub mod tail;
 pub mod types;
 pub mod wakeup;
 
+// [STRAJK FORK] Ephemeral "ask about highlighted text" side-discussions.
+// See `.strajk/customizations/xx-highlight-ask.md` for intent.
+pub mod highlight_thread;
+
 pub use commands::*;
+pub use highlight_thread::{
+    cancel_highlight_thread, load_highlight_threads, save_highlight_threads, start_highlight_thread,
+};
 pub use native_history::*;
 pub use storage::{preserve_base_sessions, restore_base_sessions, with_sessions_mut};
 

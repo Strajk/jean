@@ -47,6 +47,8 @@ import { useProjectsStore } from './store/projects-store'
 import { useFontSettings } from './hooks/use-font-settings'
 import { usePreventFileDropNavigation } from './hooks/usePreventFileDropNavigation'
 import { useLinuxFileDrop } from './hooks/useLinuxFileDrop'
+// [STRAJK FORK] Highlight-thread disk persistence (see xx-highlight-ask.md).
+import { useHighlightThreadPersistence } from './components/chat/hooks/useHighlightThreadPersistence'
 import { useZoom } from './hooks/use-zoom'
 import { useImmediateSessionStateSave } from './hooks/useImmediateSessionStateSave'
 import { useCliVersionCheck } from './hooks/useCliVersionCheck'
@@ -142,6 +144,11 @@ function App() {
 
   // Linux: route OS file drops (intercepted in Rust) to a terminal or the chat.
   useLinuxFileDrop()
+
+  // [STRAJK FORK] Load + persist "Ask about this" highlight threads from disk so
+  // they survive app restarts. Mounted here (stable for the app lifetime) rather
+  // than in ChatWindow, which remounts on view changes. See xx-highlight-ask.md.
+  useHighlightThreadPersistence()
 
   // Holds the update object so the title bar indicator can trigger install later
   // eslint-disable-next-line @typescript-eslint/no-explicit-any

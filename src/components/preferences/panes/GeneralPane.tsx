@@ -151,6 +151,7 @@ import {
   type CodexModel,
   type CodexGoalExecutionMode,
   type CodexReasoningEffort,
+  type HighlightThreadBackend,
   type CursorModel,
   type PiModel,
   type GrokModel,
@@ -830,6 +831,14 @@ export const GeneralPane: React.FC<{ scope?: PreferencesPaneScope }> = ({
   const handleBackendChange = (value: CliBackend) => {
     if (preferences) {
       patchPreferences.mutate({ default_backend: value })
+    }
+  }
+
+  const handleHighlightThreadBackendChange = (
+    value: HighlightThreadBackend
+  ) => {
+    if (preferences) {
+      patchPreferences.mutate({ highlight_thread_backend: value })
     }
   }
 
@@ -3368,6 +3377,28 @@ export const GeneralPane: React.FC<{ scope?: PreferencesPaneScope }> = ({
                   <SelectItem value="plan">Plan</SelectItem>
                   <SelectItem value="build">Build</SelectItem>
                   <SelectItem value="yolo">Yolo</SelectItem>
+                </SelectContent>
+              </Select>
+            </InlineField>
+
+            <InlineField
+              label="Ask about this backend"
+              description="Backend for highlight side-questions. Uses fixed non-interactive models: Claude Sonnet or Codex GPT-5.5."
+            >
+              <Select
+                value={preferences?.highlight_thread_backend ?? 'claude'}
+                onValueChange={handleHighlightThreadBackendChange}
+              >
+                <SelectTrigger className="w-full sm:min-w-96">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="claude">
+                    <BackendLabel backend="claude" />
+                  </SelectItem>
+                  <SelectItem value="codex">
+                    <BackendLabel backend="codex" />
+                  </SelectItem>
                 </SelectContent>
               </Select>
             </InlineField>
