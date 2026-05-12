@@ -1243,6 +1243,7 @@ export interface AppPreferences {
   default_execution_mode: ExecutionMode // Default execution mode for new sessions: 'plan', 'build', or 'yolo'
   default_backend: CliBackend // Default CLI backend for new sessions
   default_new_session_kind: NewSessionKind // Default action for CMD+T: 'chat', 'terminal', or a CLI backend
+  highlight_thread_backend?: HighlightThreadBackend // Backend for "Ask about this" highlight side-threads
   selected_codex_model: CodexModel // Default Codex model
   selected_opencode_model: string // Default OpenCode model (provider/model)
   selected_cursor_model: CursorModel // Default Cursor model
@@ -1824,6 +1825,7 @@ export type CommandCodeModel = `commandcode/${string}`
 export type GrokModel = `grok/${string}`
 export type KimiModel = `kimi/${string}`
 export type AntigravityModel = `antigravity/${string}`
+export type HighlightThreadBackend = 'claude' | 'codex'
 export type MagicPromptModel =
   | ClaudeModel
   | CodexModel
@@ -2379,6 +2381,7 @@ export const defaultPreferences: AppPreferences = {
   default_execution_mode: 'plan', // Default: plan mode
   default_backend: 'claude', // Default: Claude
   default_new_session_kind: 'chat', // Default: Jean Chat for CMD+T
+  highlight_thread_backend: 'claude', // Default: use Claude Sonnet for Ask about this side-threads
   selected_codex_model: 'gpt-5.6-sol', // Default: latest Codex model
   selected_opencode_model: 'opencode/gpt-5.6-sol', // Default OpenCode model
   selected_cursor_model: 'cursor/auto', // Default Cursor model

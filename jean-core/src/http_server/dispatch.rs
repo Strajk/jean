@@ -1305,6 +1305,44 @@ pub async fn dispatch_command(
             Ok(Value::Null)
         }
 
+        // [STRAJK FORK] Highlight-thread commands.
+        // The events `highlight-thread:chunk/done/error/cancelled` are emitted
+        // through `app.emit_all`, which the WS bridge already broadcasts.
+        "start_highlight_thread" => {
+            let thread_id: String = field(&args, "threadId", "thread_id")?;
+            let prompt: String = from_field(&args, "prompt")?;
+            let quoted_text: String = field(&args, "quotedText", "quoted_text")?;
+            let message_context: Option<String> =
+                field_opt(&args, "messageContext", "message_context")?;
+            let history: Option<Vec<crate::chat::highlight_thread::HighlightHistoryTurn>> =
+                from_field_opt(&args, "history")?;
+            crate::chat::start_highlight_thread(
+                app.clone(),
+                thread_id,
+                prompt,
+                quoted_text,
+                message_context,
+                history,
+            )
+            .await?;
+            Ok(Value::Null)
+        }
+        "cancel_highlight_thread" => {
+            let thread_id: String = field(&args, "threadId", "thread_id")?;
+            crate::chat::cancel_highlight_thread(thread_id).await?;
+            Ok(Value::Null)
+        }
+        // [STRAJK FORK] Disk persistence for highlight threads (survive restart).
+        "save_highlight_threads" => {
+            let data: Value = from_field(&args, "data")?;
+            crate::chat::save_highlight_threads(app.clone(), data).await?;
+            Ok(Value::Null)
+        }
+        "load_highlight_threads" => {
+            let result = crate::chat::load_highlight_threads(app.clone()).await?;
+            to_value(result)
+        }
+
         // =====================================================================
         // Chat Messaging
         // =====================================================================

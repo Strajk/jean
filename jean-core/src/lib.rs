@@ -453,6 +453,8 @@ pub struct AppPreferences {
     // [strajk-fork] Optional absolute path to `mcporter` binary. None = lookup on PATH.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub linear_mcporter_binary: Option<String>,
+    #[serde(default = "default_highlight_thread_backend")]
+    pub highlight_thread_backend: String, // Backend for "Ask about this" highlight side-threads: "claude" or "codex"
 }
 
 fn default_finished_session_animation_enabled() -> bool {
@@ -723,6 +725,10 @@ fn default_confirm_session_close() -> bool {
 
 fn default_esc_closes_session() -> bool {
     true // Enabled by default — Escape closes the session modal
+}
+
+fn default_highlight_thread_backend() -> String {
+    "claude".to_string()
 }
 
 fn default_execution_mode() -> String {
@@ -2823,6 +2829,7 @@ impl Default for AppPreferences {
             linear_backend: None,
             linear_mcporter_team: None,
             linear_mcporter_binary: None,
+            highlight_thread_backend: default_highlight_thread_backend(),
         }
     }
 }
