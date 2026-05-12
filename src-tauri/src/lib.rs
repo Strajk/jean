@@ -4775,6 +4775,8 @@ pub fn run() {
             chat::bind_native_cli_session,
             chat::track_native_cli_session,
             chat::create_session,
+            // [STRAJK FORK] Fork a session at a specific assistant message.
+            chat::fork_session_at_message,
             chat::rename_session,
             chat::regenerate_session_name,
             chat::update_session_state,
