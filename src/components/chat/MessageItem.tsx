@@ -1,7 +1,9 @@
 import { memo, useCallback, useMemo } from 'react'
-import { Copy } from 'lucide-react'
+import { Copy, GitBranch } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
+import { useChatStore } from '@/store/chat-store'
+import { useForkSessionAtMessage } from '@/services/chat'
 import { normalizePath } from '@/lib/path-utils'
 import { copyToClipboard } from '@/lib/clipboard'
 import { Markdown } from '@/components/ui/markdown'
@@ -328,6 +330,58 @@ export const MessageItem = memo(function MessageItem({
     },
     [message.id, message.session_id, message.timestamp, onCopyToInput]
   )
+
+  // [STRAJK FORK] Fork-at-message handler.
+  // Resolve from the owning session first so this works in modal/canvas views
+  // where the globally active worktree may be empty or different.
+  const forkMutation = useForkSessionAtMessage()
+  const handleForkAtMessage = useCallback(() => {
+    const {
+      activeWorktreeId,
+      activeWorktreePath,
+      sessionWorktreeMap,
+      worktreePaths,
+      setActiveSession,
+    } = useChatStore.getState()
+    const resolvedWorktreeId = sessionWorktreeMap[sessionId] ?? activeWorktreeId
+    const resolvedWorktreePath = resolvedWorktreeId
+      ? (worktreePaths[resolvedWorktreeId] ??
+        (resolvedWorktreeId === activeWorktreeId ? activeWorktreePath : null) ??
+        worktreePath)
+      : worktreePath
+    logger.info('[fork-at-message] click', {
+      sessionId,
+      messageId: message.id,
+      activeWorktreeId,
+      activeWorktreePath,
+      resolvedWorktreeId,
+      resolvedWorktreePath,
+    })
+    if (!resolvedWorktreeId || !resolvedWorktreePath) {
+      logger.warn('[fork-at-message] no worktree context, aborting')
+      toast.error('Failed to fork session', {
+        description: 'Could not resolve the worktree for this message.',
+      })
+      return
+    }
+    forkMutation.mutate(
+      {
+        worktreeId: resolvedWorktreeId,
+        worktreePath: resolvedWorktreePath,
+        sourceSessionId: sessionId,
+        messageId: message.id,
+      },
+      {
+        onSuccess: forked => {
+          logger.info('[fork-at-message] success', { forkedId: forked.id })
+          setActiveSession(resolvedWorktreeId, forked.id)
+        },
+        onError: err => {
+          logger.error('[fork-at-message] error', { err })
+        },
+      }
+    )
+  }, [forkMutation, sessionId, message.id, worktreePath])
 
   // Content for the message box (shared between user and assistant)
   const resolvedPlan = resolvePlanContent({
@@ -882,6 +936,29 @@ export const MessageItem = memo(function MessageItem({
         <span className="text-xs text-muted-foreground/50 italic">
           (cancelled)
         </span>
+      )}
+
+      {/* [STRAJK FORK] Fork-at-message button lets users branch a session from
+          any past response without leaving the message they're reading.
+          Disabled while the mutation is in flight to prevent double-clicks
+          creating two identical forks. Copy is handled by the upstream copy
+          affordance on the assistant response block below. */}
+      {message.role === 'assistant' && showContent && (
+        <div className="mt-1 flex items-center gap-2 min-h-4">
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                onClick={handleForkAtMessage}
+                disabled={forkMutation.isPending}
+                className="p-0.5 rounded text-muted-foreground/40 hover:text-muted-foreground hover:bg-muted/50 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <GitBranch className="size-3" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent>Fork session from this message</TooltipContent>
+          </Tooltip>
+        </div>
       )}
     </>
   )
