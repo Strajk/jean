@@ -273,6 +273,7 @@ export function UnreadBell({ title, hideTitle }: UnreadBellProps) {
       setOpen(next)
     },
     [liveItems]
+
   )
 
   const handleKeyDown = useCallback(
