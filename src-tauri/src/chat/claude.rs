@@ -712,8 +712,10 @@ fn build_claude_args(
     }
 
     // End-of-turn recap instruction (compact view surfaces this block)
+    // [strajk-fork] User-overridable via Settings → Magic Prompts → Recap,
+    // still gated by the upstream auto_recaps_enabled toggle.
     if super::should_add_recap_instruction(app) {
-        system_prompt_parts.push(super::RECAP_INSTRUCTION.to_string());
+        system_prompt_parts.push(super::resolved_recap_instruction(app));
     }
 
     // Collect all context files (issues and PRs) and concatenate into a single file

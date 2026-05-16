@@ -3342,8 +3342,10 @@ pub async fn send_chat_message(
                     }
 
                     // End-of-turn recap instruction (compact view surfaces this block)
+                    // [strajk-fork] User-overridable via Settings → Magic Prompts → Recap,
+                    // still gated by the upstream auto_recaps_enabled toggle.
                     if super::should_add_recap_instruction(&thread_app) {
-                        system_prompt_parts.push(super::RECAP_INSTRUCTION.to_string());
+                        system_prompt_parts.push(super::resolved_recap_instruction(&thread_app));
                     }
 
                     // Keep the current Codex execution mode as the final authoritative
@@ -3750,8 +3752,10 @@ pub async fn send_chat_message(
                     }
 
                     // End-of-turn recap instruction (compact view surfaces this block)
+                    // [strajk-fork] User-overridable via Settings → Magic Prompts → Recap,
+                    // still gated by the upstream auto_recaps_enabled toggle.
                     if super::should_add_recap_instruction(&thread_app) {
-                        system_prompt_parts.push(super::RECAP_INSTRUCTION.to_string());
+                        system_prompt_parts.push(super::resolved_recap_instruction(&thread_app));
                     }
 
                     // Collect and inline context files (issues, PRs, saved contexts)
@@ -4100,8 +4104,10 @@ pub async fn send_chat_message(
                     }
 
                     // End-of-turn recap instruction (compact view surfaces this block)
+                    // [strajk-fork] User-overridable via Settings → Magic Prompts → Recap,
+                    // still gated by the upstream auto_recaps_enabled toggle.
                     if super::should_add_recap_instruction(&thread_app) {
-                        parts.push(super::RECAP_INSTRUCTION.to_string());
+                        parts.push(super::resolved_recap_instruction(&thread_app));
                     }
 
                     if parts.is_empty() {
@@ -4283,8 +4289,9 @@ pub async fn send_chat_message(
                         }
                     }
 
+                    // [strajk-fork] Use the user-overridable recap text.
                     if super::should_add_recap_instruction(&thread_app) {
-                        parts.push(super::RECAP_INSTRUCTION.to_string());
+                        parts.push(super::resolved_recap_instruction(&thread_app));
                     }
 
                     if parts.is_empty() {
@@ -4426,8 +4433,9 @@ pub async fn send_chat_message(
                         }
                     }
 
+                    // [strajk-fork] Use the user-overridable recap text.
                     if super::should_add_recap_instruction(&thread_app) {
-                        parts.push(super::RECAP_INSTRUCTION.to_string());
+                        parts.push(super::resolved_recap_instruction(&thread_app));
                     }
 
                     if parts.is_empty() {
