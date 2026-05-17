@@ -3920,7 +3920,11 @@ fn process_codex_event(
                                         session_id: session_id.to_string(),
                                         worktree_id: worktree_id.to_string(),
                                         content: text.to_string(),
-                                        run_id: Some(run_id.to_string()),
+                                        run_id: if run_id.is_empty() {
+                                            None
+                                        } else {
+                                            Some(run_id.to_string())
+                                        },
                                     },
                                 );
                             }

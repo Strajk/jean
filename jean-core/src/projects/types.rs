@@ -360,6 +360,8 @@ impl Worktree {
             cached_worktree_ahead_count: None,
             cached_unpushed_count: None,
             order,
+            origin: None,
+            labels: vec![],
             label: None,
             labels: Vec::new(),
             origin: None,

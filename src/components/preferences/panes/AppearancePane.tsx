@@ -461,6 +461,7 @@ export const AppearancePane: React.FC = () => {
             description="Render user messages with a dark background and light text in light mode for higher contrast. Dark mode is unchanged."
           >
             <Switch
+              aria-label="Invert user messages in light theme"
               checked={preferences?.invert_user_messages ?? false}
               onCheckedChange={checked => {
                 if (preferences) {
