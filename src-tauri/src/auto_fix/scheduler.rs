@@ -655,6 +655,7 @@ fn project_from_pending_auto_yolo(entry: &PendingAutoYolo) -> Project {
         linear_team_id: None,
         linked_project_ids: Vec::new(),
         auto_fix_settings: None,
+        nightshift_config: None,
     }
 }
 
@@ -727,6 +728,7 @@ async fn approve_plan_and_start_yolo(
         None,
         None,
         Some(Some("yolo".to_string())),
+        None,
         None,
     )
     .await?;

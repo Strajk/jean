@@ -12795,6 +12795,7 @@ mod tests {
             linear_team_id: None,
             linked_project_ids: Vec::new(),
             auto_fix_settings: None,
+            nightshift_config: None,
         };
 
         attach_default_avatar(&mut project);

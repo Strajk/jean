@@ -37,6 +37,9 @@ export function UnreadBell({ title, hideTitle }: UnreadBellProps) {
   const [snapshotItems, setSnapshotItems] = useState<SessionListItem[] | null>(
     null
   )
+  const [optimisticallyReadIds, setOptimisticallyReadIds] = useState<
+    Set<string>
+  >(() => new Set())
   const contentRef = useRef<HTMLDivElement>(null)
   const isMobile = useIsMobile()
   const showDesktopKeyboardAffordances = isNativeApp() && !isMobile
@@ -66,7 +69,7 @@ export function UnreadBell({ title, hideTitle }: UnreadBellProps) {
           worktreeName: entry.worktree_name,
           worktreePath: entry.worktree_path,
         }
-        if (isUnread(session)) {
+        if (isUnread(session) && !optimisticallyReadIds.has(session.id)) {
           unread.push(item)
         } else {
           read.push(item)
@@ -80,7 +83,7 @@ export function UnreadBell({ title, hideTitle }: UnreadBellProps) {
       unreadItems: unread.sort(byUpdated),
       readItems: read.sort(byUpdated),
     }
-  }, [allSessions])
+  }, [allSessions, optimisticallyReadIds])
 
   const liveItems = useMemo(
     () => [...unreadItems, ...readItems],
@@ -92,8 +95,10 @@ export function UnreadBell({ title, hideTitle }: UnreadBellProps) {
   // does not yank items out from under the user mid-interaction.
   const displayItems = open && snapshotItems ? snapshotItems : liveItems
   const displayUnreadCount = useMemo(
-    () => displayItems.filter(item => isUnread(item.session)).length,
-    [displayItems]
+    () => displayItems.filter(
+      item => isUnread(item.session) && !optimisticallyReadIds.has(item.session.id)
+    ).length,
+    [displayItems, optimisticallyReadIds]
   )
 
   // Listen for command palette event to open the popover
@@ -149,6 +154,11 @@ export function UnreadBell({ title, hideTitle }: UnreadBellProps) {
 
   const markSessionsReadOptimistically = useCallback(
     (sessionIds: string[]) => {
+      setOptimisticallyReadIds(prev => {
+        const next = new Set(prev)
+        for (const sessionId of sessionIds) next.add(sessionId)
+        return next
+      })
       const now = Math.floor(Date.now() / 1000)
       queryClient.setQueryData(['all-sessions'], old => {
         if (!old) return old
@@ -176,8 +186,18 @@ export function UnreadBell({ title, hideTitle }: UnreadBellProps) {
       if (ids.length === 0) return
 
       const idSet = new Set(ids)
+      const now = Math.floor(Date.now() / 1000)
       setSnapshotItems(prev =>
-        prev ? prev.filter(item => !idSet.has(item.session.id)) : prev
+        prev
+          ? prev.map(item =>
+              idSet.has(item.session.id)
+                ? {
+                    ...item,
+                    session: { ...item.session, last_opened_at: now },
+                  }
+                : item
+            )
+          : prev
       )
       markSessionsReadOptimistically(ids)
 
@@ -201,14 +221,16 @@ export function UnreadBell({ title, hideTitle }: UnreadBellProps) {
 
   const handleMarkAllRead = useCallback(async () => {
     const ids = displayItems
-      .filter(item => isUnread(item.session))
+      .filter(
+        item => isUnread(item.session) && !optimisticallyReadIds.has(item.session.id)
+      )
       .map(item => item.session.id)
     await markSessionsOpened(ids)
   }, [displayItems, markSessionsOpened])
 
   const handleMarkOneRead = useCallback(
     async (item: SessionListItem) => {
-      if (!isUnread(item.session)) return
+      if (!isUnread(item.session) || optimisticallyReadIds.has(item.session.id)) return
       await markSessionsOpened([item.session.id])
       // Adjust focus: stay at same index or move up if at end
       setFocusedIndex(i => {
@@ -217,7 +239,7 @@ export function UnreadBell({ title, hideTitle }: UnreadBellProps) {
         return Math.min(i, newTotal - 1)
       })
     },
-    [displayItems.length, markSessionsOpened]
+    [displayItems.length, markSessionsOpened, optimisticallyReadIds]
   )
 
   const handleSelect = useCallback(
@@ -273,7 +295,6 @@ export function UnreadBell({ title, hideTitle }: UnreadBellProps) {
       setOpen(next)
     },
     [liveItems]
-
   )
 
   const handleKeyDown = useCallback(
@@ -398,7 +419,7 @@ export function UnreadBell({ title, hideTitle }: UnreadBellProps) {
             {displayItems.map((item, idx) => {
               const status = getSessionStatus(item.session)
               const StatusIcon = status?.icon ?? CheckCircle2
-              const isRead = !isUnread(item.session)
+              const isRead = !isUnread(item.session) || optimisticallyReadIds.has(item.session.id)
 
               return (
                 <button

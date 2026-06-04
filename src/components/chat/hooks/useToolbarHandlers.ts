@@ -38,6 +38,7 @@ interface UseToolbarHandlersParams {
         selected_commandcode_model?: string
         selected_grok_model?: string
         custom_cli_profiles?: { name: string }[]
+        default_execution_mode?: ExecutionMode
       }
     | undefined
   piModelOptions?: ModelOption[]
