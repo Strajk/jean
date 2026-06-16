@@ -9807,7 +9807,8 @@ fn execute_codex_review(
     std::fs::write(&schema_file, REVIEW_SCHEMA)
         .map_err(|e| format!("Failed to write schema file: {e}"))?;
 
-    let (actual_model, is_fast) = crate::chat::codex::split_fast_model(model);
+    let model = crate::chat::codex::resolve_codex_model_for_account(app, Some(model));
+    let (actual_model, is_fast) = crate::chat::codex::split_fast_model(&model);
     log::info!(
         "Executing Codex review CLI: model={actual_model}, fast={is_fast}, working_dir={:?}",
         working_dir

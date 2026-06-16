@@ -833,9 +833,18 @@ export function ChatWindow({
   const modelImpliedBackend: CliBackend | null = getModelImpliedBackend(
     session?.selected_model
   )
-  // Clamp to installed+authenticated backends — no model for backends the user
-  // isn't logged into (and no uninstalled ones either).
-  const preferredBackend: CliBackend = modelImpliedBackend ?? resolvedBackend
+  // [STRAJK FORK] Guard against a stale selected_model implying a backend the
+  // user never explicitly picked: only let the model imply the backend when the
+  // session has no explicit backend and the zustand selection agrees. Then clamp
+  // to installed+authenticated backends (upstream) so we never surface a backend
+  // the user isn't logged into.
+  const shouldUseModelImpliedBackend =
+    modelImpliedBackend !== null &&
+    !session?.backend &&
+    (!zustandBackend || zustandBackend === modelImpliedBackend)
+  const preferredBackend: CliBackend =
+    (shouldUseModelImpliedBackend ? modelImpliedBackend : null) ??
+    resolvedBackend
   const selectedBackend: CliBackend =
     installedBackends.length > 0 &&
     !installedBackends.includes(preferredBackend)
@@ -1264,6 +1273,23 @@ export function ChatWindow({
     selectedBackendRef.current = selectedBackend
   })
 
+  const resolveModelForBackend = useCallback(
+    (
+      backend: Session['backend'] | undefined,
+      model: string | null | undefined
+    ) => {
+      const effectiveBackend = (backend ??
+        selectedBackendRef.current) as CliBackend
+      return resolveSelectedModelForBackend(
+        effectiveBackend,
+        model,
+        preferences,
+        effectiveBackend === 'pi' ? availablePiModelOptions : undefined
+      )
+    },
+    [availablePiModelOptions, preferences]
+  )
+
   // Stable callback for useMessageHandlers to build MCP config from current refs
   const getMcpConfig = useCallback(
     () =>
@@ -1454,25 +1480,12 @@ export function ChatWindow({
         override?.backend ??
         (yoloBackendRef.current as Session['backend']) ??
         undefined
-      const yoloModel =
-        override?.model ??
-        yoloModelRef.current ??
-        (yoloBackend === 'codex'
-          ? (preferences?.selected_codex_model ?? 'gpt-5.6-sol')
-          : yoloBackend === 'opencode'
-            ? (preferences?.selected_opencode_model ?? 'opencode/gpt-5.6-sol')
-            : yoloBackend === 'cursor'
-              ? (preferences?.selected_cursor_model ?? 'cursor/auto')
-              : yoloBackend === 'pi'
-                ? (preferences?.selected_pi_model ?? 'pi/sonnet')
-                : yoloBackend === 'commandcode'
-                  ? (preferences?.selected_commandcode_model ??
-                    'commandcode/default')
-                  : yoloBackend === 'grok'
-                    ? (preferences?.selected_grok_model ?? 'grok/grok-4.6')
-                    : yoloBackend === 'kimi'
-                      ? (preferences?.selected_kimi_model ?? 'kimi/default')
-                      : selectedModelRef.current)
+      const effectiveYoloBackend =
+        yoloBackend ?? (selectedBackendRef.current as Session['backend'])
+      const yoloModel = resolveModelForBackend(
+        effectiveYoloBackend,
+        override?.model ?? yoloModelRef.current ?? selectedModelRef.current
+      )
       const yoloOverride =
         override || yoloModelRef.current || yoloBackend
           ? [yoloBackend, yoloModel].filter(Boolean).join(' / ')
@@ -1532,7 +1545,6 @@ export function ChatWindow({
         )
       }
 
-      const effectiveYoloBackend = yoloBackend ?? session?.backend
       const yoloModeThinking = yoloThinkingLevelRef.current
       const yoloModeEffort = yoloEffortLevelRef.current
       const yoloUsesEffort =
@@ -1581,7 +1593,8 @@ export function ChatWindow({
       preferences?.selected_cursor_model,
       preferences?.selected_pi_model,
       preferences?.selected_commandcode_model,
-      session?.backend,
+      resolveModelForBackend,
+      selectedBackendRef,
     ]
   )
 
@@ -1644,25 +1657,12 @@ export function ChatWindow({
         override?.backend ??
         (buildBackendRef.current as Session['backend']) ??
         undefined
-      const buildModel =
-        override?.model ??
-        buildModelRef.current ??
-        (buildBackend === 'codex'
-          ? (preferences?.selected_codex_model ?? 'gpt-5.6-sol')
-          : buildBackend === 'opencode'
-            ? (preferences?.selected_opencode_model ?? 'opencode/gpt-5.6-sol')
-            : buildBackend === 'cursor'
-              ? (preferences?.selected_cursor_model ?? 'cursor/auto')
-              : buildBackend === 'pi'
-                ? (preferences?.selected_pi_model ?? 'pi/sonnet')
-                : buildBackend === 'commandcode'
-                  ? (preferences?.selected_commandcode_model ??
-                    'commandcode/default')
-                  : buildBackend === 'grok'
-                    ? (preferences?.selected_grok_model ?? 'grok/grok-4.6')
-                    : buildBackend === 'kimi'
-                      ? (preferences?.selected_kimi_model ?? 'kimi/default')
-                      : selectedModelRef.current)
+      const effectiveBuildBackend =
+        buildBackend ?? (selectedBackendRef.current as Session['backend'])
+      const buildModel = resolveModelForBackend(
+        effectiveBuildBackend,
+        override?.model ?? buildModelRef.current ?? selectedModelRef.current
+      )
       const buildOverride =
         override || buildModelRef.current || buildBackend
           ? [buildBackend, buildModel].filter(Boolean).join(' / ')
@@ -1722,7 +1722,6 @@ export function ChatWindow({
         )
       }
 
-      const effectiveBuildBackend = buildBackend ?? session?.backend
       const buildModeThinking = buildThinkingLevelRef.current
       const buildModeEffort = buildEffortLevelRef.current
       const buildUsesEffort =
@@ -1771,7 +1770,8 @@ export function ChatWindow({
       preferences?.selected_cursor_model,
       preferences?.selected_pi_model,
       preferences?.selected_commandcode_model,
-      session?.backend,
+      resolveModelForBackend,
+      selectedBackendRef,
     ]
   )
 
@@ -1917,25 +1917,12 @@ export function ChatWindow({
         override?.backend ??
         (modeBackendRef.current as Session['backend']) ??
         undefined
-      const modeModel =
-        override?.model ??
-        modeModelRef.current ??
-        (modeBackend === 'codex'
-          ? (preferences?.selected_codex_model ?? 'gpt-5.6-sol')
-          : modeBackend === 'opencode'
-            ? (preferences?.selected_opencode_model ?? 'opencode/gpt-5.6-sol')
-            : modeBackend === 'cursor'
-              ? (preferences?.selected_cursor_model ?? 'cursor/auto')
-              : modeBackend === 'pi'
-                ? (preferences?.selected_pi_model ?? 'pi/sonnet')
-                : modeBackend === 'commandcode'
-                  ? (preferences?.selected_commandcode_model ??
-                    'commandcode/default')
-                  : modeBackend === 'grok'
-                    ? (preferences?.selected_grok_model ?? 'grok/grok-4.6')
-                    : modeBackend === 'kimi'
-                      ? (preferences?.selected_kimi_model ?? 'kimi/default')
-                      : selectedModelRef.current)
+      const effectiveBackend =
+        modeBackend ?? (selectedBackendRef.current as Session['backend'])
+      const modeModel = resolveModelForBackend(
+        effectiveBackend,
+        override?.model ?? modeModelRef.current ?? selectedModelRef.current
+      )
       const modeOverride =
         override || modeModelRef.current || modeBackend
           ? [modeBackend, modeModel].filter(Boolean).join(' / ')
@@ -1998,7 +1985,6 @@ export function ChatWindow({
         )
       }
 
-      const effectiveBackend = modeBackend ?? session?.backend
       const modeThinking = modeThinkingRef.current
       const modeEffort = modeEffortRef.current
       const modeUsesEffort =
@@ -2049,7 +2035,8 @@ export function ChatWindow({
       preferences?.selected_cursor_model,
       preferences?.selected_pi_model,
       preferences?.selected_commandcode_model,
-      session?.backend,
+      resolveModelForBackend,
+      selectedBackendRef,
     ]
   )
 
@@ -2097,10 +2084,16 @@ export function ChatWindow({
           defaultBackend
         ) ??
         defaultBackend) as CliBackend
-      const model =
+      // [STRAJK FORK] Resolve the model against the chosen backend so a
+      // review-fix session doesn't reuse a stale model id from a different
+      // backend (fix codex stale model resolution). `backend` is already the
+      // resolved code-review backend from magic-prompt prefs.
+      const model = resolveModelForBackend(
+        backend,
         options?.model ??
-        preferences?.magic_prompt_models?.code_review_model ??
-        selectedModelRef.current
+          preferences?.magic_prompt_models?.code_review_model ??
+          selectedModelRef.current
+      )
       // Code-review magic prompt provider (e.g. MiniMax custom CLI profile).
       // Without this, Claude fix sessions run unauthenticated OAuth and fail
       // with "Not logged in · Please run /login" (issue #630).
@@ -2226,6 +2219,7 @@ export function ChatWindow({
       activeWorktreePath,
       createSession,
       preferences,
+      resolveModelForBackend,
       sendMessage,
       selectedEffortLevelRef,
       selectedModelRef,
@@ -2252,6 +2246,7 @@ export function ChatWindow({
     activeSessionId,
     activeWorktreeId,
     activeWorktreePath,
+    isSessionSwitching,
     inputRef,
     selectedModelRef,
     selectedProviderRef,
@@ -3102,7 +3097,7 @@ export function ChatWindow({
                         />
                       )}
                       {/* [STRAJK FORK] Side-discussion panel for highlights. */}
-                      <HighlightThreadPanel defaultModel={selectedModel} />
+                      <HighlightThreadPanel />
 
                       {/* Bottom fade gradient so messages don't hard-cut at the input area */}
                       <div className="pointer-events-none absolute bottom-0 left-0 right-0 z-10 h-8 bg-gradient-to-b from-transparent to-background" />

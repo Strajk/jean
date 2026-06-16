@@ -398,6 +398,13 @@ fn codex_reasoning_effort<'a>(effort: &'a EffortLevel, model: Option<&str>) -> O
     }
 }
 
+fn infer_backend_for_send(model: &str, fallback: Backend) -> Backend {
+    if fallback == Backend::Codex && !crate::is_codex_model(model) {
+        return Backend::Codex;
+    }
+    infer_backend_from_model(model, fallback)
+}
+
 fn resume_id_for_persisted_claude_run<'a>(
     backend: &Backend,
     resume_id: &'a str,
@@ -3201,7 +3208,7 @@ pub async fn send_chat_message(
     };
     // Override backend based on model string (safety net: model always wins)
     let effective_backend = if let Some(ref m) = model {
-        infer_backend_from_model(m, effective_backend)
+        infer_backend_for_send(m, effective_backend)
     } else {
         effective_backend
     };
@@ -3225,6 +3232,23 @@ pub async fn send_chat_message(
         with_sessions_mut(&app, &worktree_path, &worktree_id, |sessions| {
             if let Some(session) = sessions.find_session_mut(&session_id) {
                 session.backend = effective_backend.clone();
+            }
+            Ok(())
+        })?;
+    }
+
+    let effective_model = if effective_backend == Backend::Codex {
+        Some(super::codex::resolve_codex_model_for_account(
+            &app,
+            model.as_deref(),
+        ))
+    } else {
+        model.clone()
+    };
+    if effective_model != model {
+        with_sessions_mut(&app, &worktree_path, &worktree_id, |sessions| {
+            if let Some(session) = sessions.find_session_mut(&session_id) {
+                session.selected_model = effective_model.clone();
             }
             Ok(())
         })?;
@@ -3458,7 +3482,7 @@ pub async fn send_chat_message(
         session_order,
         &user_message_id,
         &message,
-        model.as_deref(),
+        effective_model.as_deref(),
         execution_mode.as_deref(),
         run_thinking_level,
         run_effort_level,
@@ -3613,7 +3637,7 @@ pub async fn send_chat_message(
     let thread_kimi_session_id = kimi_session_id.clone();
     let thread_antigravity_session_id = antigravity_session_id.clone();
     let thread_commandcode_resume_id = commandcode_resume_id.clone();
-    let thread_model = model.clone();
+    let thread_model = effective_model.clone();
     let thread_execution_mode = execution_mode.clone();
     let thread_thinking_level = thinking_level.clone();
     let thread_effort_level = effort_level.clone();
@@ -10861,6 +10885,30 @@ mod tests {
         assert_eq!(
             infer_backend_from_model("commandcode/deepseek/deepseek-v4-flash", Backend::Claude),
             Backend::Commandcode
+        );
+    }
+
+    #[test]
+    fn codex_send_backend_wins_over_stale_provider_prefixed_model() {
+        assert_eq!(
+            infer_backend_for_send("opencode/gpt-5.5", Backend::Codex),
+            Backend::Codex
+        );
+        assert_eq!(
+            infer_backend_for_send("pi/openai-codex/gpt-5.5", Backend::Codex),
+            Backend::Codex
+        );
+    }
+
+    #[test]
+    fn model_still_promotes_backend_when_send_is_not_codex_bound() {
+        assert_eq!(
+            infer_backend_for_send("gpt-5.5", Backend::Claude),
+            Backend::Codex
+        );
+        assert_eq!(
+            infer_backend_for_send("opencode/gpt-5.5", Backend::Claude),
+            Backend::Opencode
         );
     }
 

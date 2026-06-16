@@ -48,6 +48,7 @@ interface UseMessageSendingParams {
   activeSessionId: string | null | undefined
   activeWorktreeId: string | null | undefined
   activeWorktreePath: string | null | undefined
+  isSessionSwitching?: boolean
   inputRef: RefObject<HTMLTextAreaElement | null>
   selectedModelRef: RefObject<string>
   selectedProviderRef: RefObject<string | null>
@@ -98,6 +99,7 @@ export function useMessageSending({
   activeSessionId,
   activeWorktreeId,
   activeWorktreePath,
+  isSessionSwitching = false,
   inputRef,
   selectedModelRef,
   selectedProviderRef,
@@ -290,6 +292,11 @@ export function useMessageSending({
       options?: { forceSteer?: boolean }
     ) => {
       e.preventDefault()
+
+      if (isSessionSwitching) {
+        console.warn('[Send] blocked submit while session data is switching')
+        return
+      }
 
       const {
         inputDrafts,
@@ -655,6 +662,7 @@ export function useMessageSending({
       clearInputDraft,
       clearChatInputState,
       installedBackends,
+      isSessionSwitching,
       markAtBottom,
       sendMessageNow,
       sessionsData,

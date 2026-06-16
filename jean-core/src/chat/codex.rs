@@ -742,6 +742,62 @@ pub fn apply_codex_provider_to_config(
     );
 }
 
+const CODEX_FALLBACK_MODEL: &str = "gpt-5.5";
+
+fn codex_preference_model(app: &tauri::AppHandle) -> Option<String> {
+    crate::load_preferences_sync(app)
+        .ok()
+        .map(|prefs| prefs.selected_codex_model)
+        .filter(|model| crate::is_codex_model(model))
+}
+
+pub(crate) fn resolve_codex_model_name(
+    requested_model: Option<&str>,
+    preferred_codex_model: Option<&str>,
+) -> String {
+    if let Some(model) = requested_model
+        .map(str::trim)
+        .filter(|model| !model.is_empty())
+        .filter(|model| crate::is_codex_model(model))
+    {
+        return model.to_string();
+    }
+
+    if let Some(model) = preferred_codex_model
+        .map(str::trim)
+        .filter(|model| !model.is_empty())
+        .filter(|model| crate::is_codex_model(model))
+    {
+        return model.to_string();
+    }
+
+    CODEX_FALLBACK_MODEL.to_string()
+}
+
+/// Codex ChatGPT accounts reject Claude aliases such as `haiku`.
+/// When a session or magic prompt has a stale Claude model while the backend is
+/// Codex, use the user's Codex default instead of forwarding the bad model.
+pub(crate) fn resolve_codex_model_for_account(
+    app: &tauri::AppHandle,
+    requested_model: Option<&str>,
+) -> String {
+    let preferred_model = codex_preference_model(app);
+    let resolved = resolve_codex_model_name(requested_model, preferred_model.as_deref());
+
+    if requested_model
+        .map(str::trim)
+        .filter(|model| !model.is_empty())
+        .is_some_and(|model| model != resolved && !crate::is_codex_model(model))
+    {
+        log::warn!(
+            "Replacing non-Codex model {:?} with Codex model {resolved}",
+            requested_model
+        );
+    }
+
+    resolved
+}
+
 /// Build JSON-RPC params for `thread/start`.
 #[allow(clippy::too_many_arguments)]
 pub fn build_thread_start_params(
@@ -1035,6 +1091,8 @@ pub fn execute_codex_via_server(
 ) -> Result<CodexResponse, String> {
     use super::codex_server;
 
+    let resolved_model = resolve_codex_model_for_account(app, model);
+    let model = Some(resolved_model.as_str());
     let is_plan_mode = execution_mode.unwrap_or("plan") == "plan";
     let is_build_mode = execution_mode.unwrap_or("plan") == "build";
     let is_yolo_mode = execution_mode.unwrap_or("plan") == "yolo";
@@ -5213,8 +5271,9 @@ pub fn execute_one_shot_codex(
         return Err("Codex CLI not installed".to_string());
     }
 
+    let model = resolve_codex_model_for_account(app, Some(model));
     // Split fast suffix: "gpt-5.4-fast" → model="gpt-5.4" + service_tier="fast"
-    let (actual_model, is_fast) = split_fast_model(model);
+    let (actual_model, is_fast) = split_fast_model(&model);
 
     log::info!(
         "Executing one-shot Codex CLI: model={actual_model}, fast={is_fast}, working_dir={:?}, reasoning_effort={:?}",
@@ -5925,6 +5984,30 @@ mod tests {
     #[test]
     fn split_fast_model_recognises_gpt_5_5_fast() {
         assert_eq!(split_fast_model("gpt-5.5-fast"), ("gpt-5.5", true));
+    }
+
+    #[test]
+    fn resolve_codex_model_replaces_claude_aliases_with_codex_preference() {
+        assert_eq!(
+            resolve_codex_model_name(Some("haiku"), Some("gpt-5.4")),
+            "gpt-5.4"
+        );
+    }
+
+    #[test]
+    fn resolve_codex_model_uses_safe_fallback_when_preference_is_not_codex() {
+        assert_eq!(
+            resolve_codex_model_name(Some("haiku"), Some("sonnet")),
+            "gpt-5.5"
+        );
+    }
+
+    #[test]
+    fn resolve_codex_model_keeps_requested_codex_model() {
+        assert_eq!(
+            resolve_codex_model_name(Some("gpt-5.5-fast"), Some("gpt-5.4")),
+            "gpt-5.5-fast"
+        );
     }
 
     #[test]
