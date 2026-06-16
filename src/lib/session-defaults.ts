@@ -1,5 +1,6 @@
 import type { CliBackend } from '@/types/preferences'
 import { DEFAULT_MODEL } from '@/store/chat-store'
+import { getModelImpliedBackend } from '@/lib/model-utils'
 
 interface BackendModelPreferences {
   selected_model?: string
@@ -62,4 +63,29 @@ export function resolveDefaultModelForBackend(
     return preferences?.selected_grok_model ?? 'grok/grok-composer-2.5-fast'
   }
   return preferences?.selected_model ?? DEFAULT_MODEL
+}
+
+export function isModelCompatibleWithBackend(
+  backend: CliBackend | null | undefined,
+  model: string | null | undefined
+): boolean {
+  const trimmed = model?.trim()
+  if (!backend || !trimmed) return true
+
+  const impliedBackend = getModelImpliedBackend(trimmed)
+  if (backend === 'claude') return impliedBackend === null
+  return impliedBackend === backend
+}
+
+export function resolveCompatibleModelForBackend(
+  backend: CliBackend,
+  model: string | null | undefined,
+  preferences: BackendModelPreferences | null | undefined,
+  availableModels?: ModelOption[]
+): string {
+  const trimmed = model?.trim()
+  if (trimmed && isModelCompatibleWithBackend(backend, trimmed)) {
+    return trimmed
+  }
+  return resolveDefaultModelForBackend(backend, preferences, availableModels)
 }

@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { resolveDefaultModelForBackend } from './session-defaults'
+import {
+  isModelCompatibleWithBackend,
+  resolveCompatibleModelForBackend,
+  resolveDefaultModelForBackend,
+} from './session-defaults'
 import type { AppPreferences } from '@/types/preferences'
 
 const preferences = {
@@ -63,5 +67,41 @@ describe('resolveDefaultModelForBackend', () => {
         ]
       )
     ).toBe('pi/openai-codex/gpt-5.4')
+  })
+})
+
+describe('isModelCompatibleWithBackend', () => {
+  it('treats Claude aliases as incompatible with Codex', () => {
+    expect(isModelCompatibleWithBackend('codex', 'haiku')).toBe(false)
+  })
+
+  it('treats provider-prefixed stale models as incompatible with Codex', () => {
+    expect(isModelCompatibleWithBackend('codex', 'opencode/gpt-5.5')).toBe(
+      false
+    )
+  })
+
+  it('treats raw GPT models as compatible with Codex', () => {
+    expect(isModelCompatibleWithBackend('codex', 'gpt-5.5')).toBe(true)
+  })
+})
+
+describe('resolveCompatibleModelForBackend', () => {
+  it('falls back to the Codex preference for stale Claude aliases', () => {
+    expect(
+      resolveCompatibleModelForBackend('codex', 'haiku', preferences)
+    ).toBe('gpt-5.5-fast')
+  })
+
+  it('falls back to the Codex preference for provider-prefixed stale models', () => {
+    expect(
+      resolveCompatibleModelForBackend('codex', 'opencode/gpt-5.5', preferences)
+    ).toBe('gpt-5.5-fast')
+  })
+
+  it('keeps compatible Claude aliases for Claude backends', () => {
+    expect(
+      resolveCompatibleModelForBackend('claude', 'haiku', preferences)
+    ).toBe('haiku')
   })
 })

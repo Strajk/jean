@@ -37,6 +37,10 @@ import { preferencesQueryKeys } from '@/services/preferences'
 import { useProjectsStore } from '@/store/projects-store'
 import { useUIStore } from '@/store/ui-store'
 import type { AppPreferences, CliBackend } from '@/types/preferences'
+import {
+  resolveCompatibleModelForBackend,
+  resolveDefaultModelForBackend,
+} from '@/lib/session-defaults'
 import type {
   Worktree,
   WorktreeCreatedEvent,
@@ -232,25 +236,22 @@ function getDefaultModelForBackend(
   backend: Session['backend'] | undefined,
   preferences: AppPreferences | undefined
 ): string {
-  if (backend === 'codex') {
-    return preferences?.selected_codex_model ?? 'gpt-5.5'
-  }
-  if (backend === 'opencode') {
-    return preferences?.selected_opencode_model ?? 'opencode/gpt-5.5'
-  }
-  if (backend === 'cursor') {
-    return preferences?.selected_cursor_model ?? 'cursor/auto'
-  }
-  if (backend === 'pi') {
-    return preferences?.selected_pi_model ?? 'pi/sonnet'
-  }
-  if (backend === 'commandcode') {
-    return preferences?.selected_commandcode_model ?? 'commandcode/default'
-  }
-  if (backend === 'grok') {
-    return preferences?.selected_grok_model ?? 'grok/grok-composer-2.5-fast'
-  }
-  return preferences?.selected_model ?? 'claude-opus-4-8[1m]'
+  return resolveDefaultModelForBackend(
+    (backend ?? 'claude') as CliBackend,
+    preferences
+  )
+}
+
+function resolveModelForBackend(
+  backend: Session['backend'] | undefined,
+  model: string | null | undefined,
+  preferences: AppPreferences | undefined
+): string {
+  return resolveCompatibleModelForBackend(
+    (backend ?? 'claude') as CliBackend,
+    model,
+    preferences
+  )
 }
 
 const SESSION_BACKENDS = new Set<Session['backend']>([
@@ -258,6 +259,7 @@ const SESSION_BACKENDS = new Set<Session['backend']>([
   'codex',
   'opencode',
   'cursor',
+  'pi',
   'commandcode',
   'grok',
 ])
@@ -658,12 +660,20 @@ export function useMessageHandlers({
       // NOTE: setLastSentMessage is critical for permission denial flow - without it,
       // the denied message context won't be set and approval UI won't work
       const sessionBackend = selectedBackendRef.current
+      const prefs = queryClient.getQueryData<AppPreferences>(
+        preferencesQueryKeys.preferences()
+      )
       const buildBackendOverride = buildBackendRef.current
       const overridesApply =
         !buildBackendOverride || buildBackendOverride === sessionBackend
-      const buildModel = overridesApply
+      const rawBuildModel = overridesApply
         ? (buildModelRef.current ?? selectedModelRef.current)
         : selectedModelRef.current
+      const buildModel = resolveModelForBackend(
+        sessionBackend,
+        rawBuildModel,
+        prefs
+      )
       const buildThinking =
         overridesApply && isThinkingLevel(buildThinkingLevelRef.current)
           ? buildThinkingLevelRef.current
@@ -750,6 +760,7 @@ export function useMessageHandlers({
       markAtBottom,
       sendMessage,
       queryClient,
+      selectedBackendRef,
       inputRef,
     ]
   )
@@ -829,12 +840,20 @@ export function useMessageHandlers({
           : 'Plan approved (yolo mode). Begin implementing all changes immediately without asking for confirmation. Do not re-explain the plan — start writing code.'
       // Resolve yolo overrides (skip if backend override doesn't match session)
       const sessionBackendYolo = selectedBackendRef.current
+      const prefs = queryClient.getQueryData<AppPreferences>(
+        preferencesQueryKeys.preferences()
+      )
       const yoloBackendOverride = yoloBackendRef.current
       const yoloOverridesApply =
         !yoloBackendOverride || yoloBackendOverride === sessionBackendYolo
-      const yoloModel = yoloOverridesApply
+      const rawYoloModel = yoloOverridesApply
         ? (yoloModelRef.current ?? selectedModelRef.current)
         : selectedModelRef.current
+      const yoloModel = resolveModelForBackend(
+        sessionBackendYolo,
+        rawYoloModel,
+        prefs
+      )
       const yoloThinking =
         yoloOverridesApply && isThinkingLevel(yoloThinkingLevelRef.current)
           ? yoloThinkingLevelRef.current
@@ -922,6 +941,7 @@ export function useMessageHandlers({
       markAtBottom,
       sendMessage,
       queryClient,
+      selectedBackendRef,
       inputRef,
     ]
   )
@@ -967,9 +987,17 @@ export function useMessageHandlers({
     const streamBuildOverridesApply =
       !streamBuildBackendOverride ||
       streamBuildBackendOverride === streamBuildSessionBackend
-    const streamBuildModel = streamBuildOverridesApply
+    const prefs = queryClient.getQueryData<AppPreferences>(
+      preferencesQueryKeys.preferences()
+    )
+    const rawStreamBuildModel = streamBuildOverridesApply
       ? (buildModelRef.current ?? selectedModelRef.current)
       : selectedModelRef.current
+    const streamBuildModel = resolveModelForBackend(
+      streamBuildSessionBackend,
+      rawStreamBuildModel,
+      prefs
+    )
     const streamBuildThinking =
       streamBuildOverridesApply &&
       isThinkingLevel(buildThinkingLevelRef.current)
@@ -1070,9 +1098,17 @@ export function useMessageHandlers({
     const streamYoloOverridesApply =
       !streamYoloBackendOverride ||
       streamYoloBackendOverride === streamYoloSessionBackend
-    const streamYoloModel = streamYoloOverridesApply
+    const prefs = queryClient.getQueryData<AppPreferences>(
+      preferencesQueryKeys.preferences()
+    )
+    const rawStreamYoloModel = streamYoloOverridesApply
       ? (yoloModelRef.current ?? selectedModelRef.current)
       : selectedModelRef.current
+    const streamYoloModel = resolveModelForBackend(
+      streamYoloSessionBackend,
+      rawStreamYoloModel,
+      prefs
+    )
     const streamYoloThinking =
       streamYoloOverridesApply && isThinkingLevel(yoloThinkingLevelRef.current)
         ? yoloThinkingLevelRef.current
@@ -1249,13 +1285,19 @@ export function useMessageHandlers({
       const modeBackendOverride =
         validatedOverrideBackend ?? asSessionBackend(modeBackendRef.current)
       const resolvedBackend = modeBackendOverride
-      const modelBackend = resolvedBackend ?? currentSessionBackend
-      const resolvedModel =
+      const modelBackend =
+        resolvedBackend ?? currentSessionBackend ?? selectedBackendRef.current
+      const rawResolvedModel =
         effectiveOverride?.model ??
         modeModelRef.current ??
         (modeBackendOverride
           ? getDefaultModelForBackend(modelBackend, prefs)
           : selectedModelRef.current)
+      const resolvedModel = resolveModelForBackend(
+        modelBackend,
+        rawResolvedModel,
+        prefs
+      )
       const modeOverride =
         effectiveOverride || modeModelRef.current || modeBackendOverride
           ? [resolvedBackend, resolvedModel].filter(Boolean).join(' / ')
@@ -1492,12 +1534,18 @@ export function useMessageHandlers({
       )
       const modeBackendOverride = asSessionBackend(modeBackendRef.current)
       const resolvedBackend = modeBackendOverride
-      const modelBackend = resolvedBackend ?? currentSessionBackend
-      const resolvedModel =
+      const modelBackend =
+        resolvedBackend ?? currentSessionBackend ?? selectedBackendRef.current
+      const rawResolvedModel =
         modeModelRef.current ??
         (modeBackendOverride
           ? getDefaultModelForBackend(modelBackend, prefs)
           : selectedModelRef.current)
+      const resolvedModel = resolveModelForBackend(
+        modelBackend,
+        rawResolvedModel,
+        prefs
+      )
       const modeOverride =
         modeModelRef.current || modeBackendOverride
           ? [resolvedBackend, resolvedModel].filter(Boolean).join(' / ')
@@ -1848,13 +1896,19 @@ export function useMessageHandlers({
       const modeBackendOverride =
         validatedOverrideBackend ?? asSessionBackend(modeBackendRef.current)
       const resolvedBackend = modeBackendOverride
-      const modelBackend = resolvedBackend ?? currentSessionBackend
-      const resolvedModel =
+      const modelBackend =
+        resolvedBackend ?? currentSessionBackend ?? selectedBackendRef.current
+      const rawResolvedModel =
         oneShotOverride?.model ??
         modeModelRef.current ??
         (modeBackendOverride
           ? getDefaultModelForBackend(modelBackend, prefs)
           : selectedModelRef.current)
+      const resolvedModel = resolveModelForBackend(
+        modelBackend,
+        rawResolvedModel,
+        prefs
+      )
       const modeOverride =
         oneShotOverride || modeModelRef.current || modeBackendOverride
           ? [resolvedBackend, resolvedModel].filter(Boolean).join(' / ')
@@ -2157,12 +2211,18 @@ export function useMessageHandlers({
       )
       const modeBackendOverride = asSessionBackend(modeBackendRef.current)
       const resolvedBackend = modeBackendOverride
-      const modelBackend = resolvedBackend ?? currentSessionBackend
-      const resolvedModel =
+      const modelBackend =
+        resolvedBackend ?? currentSessionBackend ?? selectedBackendRef.current
+      const rawResolvedModel =
         modeModelRef.current ??
         (modeBackendOverride
           ? getDefaultModelForBackend(modelBackend, prefs)
           : selectedModelRef.current)
+      const resolvedModel = resolveModelForBackend(
+        modelBackend,
+        rawResolvedModel,
+        prefs
+      )
       const modeOverride =
         modeModelRef.current || modeBackendOverride
           ? [resolvedBackend, resolvedModel].filter(Boolean).join(' / ')
@@ -2499,7 +2559,15 @@ export function useMessageHandlers({
         continuationMessage = `I approved ${approvedPatterns.join(', ')}. Continue with the task.`
       }
 
-      const modelToUse = context.model ?? selectedModelRef.current
+      const prefs = queryClient.getQueryData<AppPreferences>(
+        preferencesQueryKeys.preferences()
+      )
+      const backendToUse = selectedBackendRef.current
+      const modelToUse = resolveModelForBackend(
+        backendToUse,
+        context.model ?? selectedModelRef.current,
+        prefs
+      )
       const modeToUse = context.executionMode ?? executionModeRef.current
       setLastSentMessage(sessionId, continuationMessage)
       setError(sessionId, null)
@@ -2523,6 +2591,7 @@ export function useMessageHandlers({
           allowedTools: [...GIT_ALLOWED_TOOLS, ...allApprovedTools],
           mcpConfig: getMcpConfig(),
           customProfileName: getCustomProfileName(),
+          backend: backendToUse,
         },
         {
           onSettled: () => {
@@ -2543,6 +2612,8 @@ export function useMessageHandlers({
       getCustomProfileName,
       scrollToBottom,
       sendMessage,
+      queryClient,
+      selectedBackendRef,
       inputRef,
     ]
   )
@@ -2679,7 +2750,15 @@ export function useMessageHandlers({
       setMode(sessionId, 'yolo')
 
       // Send continuation with yolo mode (no need for allowedTools in yolo mode)
-      const modelToUse = context.model ?? selectedModelRef.current
+      const prefs = queryClient.getQueryData<AppPreferences>(
+        preferencesQueryKeys.preferences()
+      )
+      const backendToUse = selectedBackendRef.current
+      const modelToUse = resolveModelForBackend(
+        backendToUse,
+        context.model ?? selectedModelRef.current,
+        prefs
+      )
       setLastSentMessage(sessionId, continuationMessage)
       setError(sessionId, null)
       addSendingSession(sessionId)
@@ -2701,6 +2780,7 @@ export function useMessageHandlers({
             : undefined,
           mcpConfig: getMcpConfig(),
           customProfileName: getCustomProfileName(),
+          backend: backendToUse,
         },
         {
           onSettled: () => {
@@ -2720,6 +2800,8 @@ export function useMessageHandlers({
       getCustomProfileName,
       scrollToBottom,
       sendMessage,
+      queryClient,
+      selectedBackendRef,
       inputRef,
     ]
   )
@@ -3218,6 +3300,16 @@ Please apply this fix to the file.`
         markFindingFixed(sessionId, getFindingKey(finding, findingIndex))
       }
 
+      const prefs = queryClient.getQueryData<AppPreferences>(
+        preferencesQueryKeys.preferences()
+      )
+      const fixBackend = selectedBackendRef.current
+      const fixModel = resolveModelForBackend(
+        fixBackend,
+        selectedModelRef.current,
+        prefs
+      )
+
       // If session is already busy, queue the fix message
       if (isSending(sessionId)) {
         const queuedMsg = {
@@ -3227,7 +3319,7 @@ Please apply this fix to the file.`
           pendingFiles: [] as never[],
           pendingSkills: [] as never[],
           pendingTextFiles: [] as never[],
-          model: selectedModelRef.current,
+          model: fixModel,
           provider: getCustomProfileName() ?? null,
           executionMode: 'build' as const,
           thinkingLevel: selectedThinkingLevelRef.current,
@@ -3235,6 +3327,7 @@ Please apply this fix to the file.`
             ? selectedEffortLevelRef.current
             : undefined,
           mcpConfig: getMcpConfig(),
+          backend: fixBackend,
           queuedAt: Date.now(),
         }
         enqueueMessage(sessionId, queuedMsg)
@@ -3246,7 +3339,7 @@ Please apply this fix to the file.`
       setLastSentMessage(sessionId, message)
       setError(sessionId, null)
       addSendingSession(sessionId)
-      setSelectedModel(sessionId, selectedModelRef.current)
+      setSelectedModel(sessionId, fixModel)
       setExecutingMode(sessionId, 'build') // Fixes are always in build mode
 
       sendMessage.mutate(
@@ -3255,7 +3348,7 @@ Please apply this fix to the file.`
           worktreeId,
           worktreePath,
           message,
-          model: selectedModelRef.current,
+          model: fixModel,
           executionMode: 'build',
           thinkingLevel: selectedThinkingLevelRef.current,
           effortLevel: useAdaptiveThinkingRef.current
@@ -3263,6 +3356,7 @@ Please apply this fix to the file.`
             : undefined,
           mcpConfig: getMcpConfig(),
           customProfileName: getCustomProfileName(),
+          backend: fixBackend,
         },
         {
           onSettled: () => {
@@ -3283,6 +3377,7 @@ Please apply this fix to the file.`
       getCustomProfileName,
       sendMessage,
       queryClient,
+      selectedBackendRef,
       inputRef,
     ]
   )
@@ -3358,6 +3453,16 @@ Please apply all these fixes to the respective files.`
         }
       }
 
+      const prefs = queryClient.getQueryData<AppPreferences>(
+        preferencesQueryKeys.preferences()
+      )
+      const fixBackend = selectedBackendRef.current
+      const fixModel = resolveModelForBackend(
+        fixBackend,
+        selectedModelRef.current,
+        prefs
+      )
+
       // If session is already busy, queue the fix message
       if (isSending(sessionId)) {
         const queuedMsg = {
@@ -3367,7 +3472,7 @@ Please apply all these fixes to the respective files.`
           pendingFiles: [] as never[],
           pendingSkills: [] as never[],
           pendingTextFiles: [] as never[],
-          model: selectedModelRef.current,
+          model: fixModel,
           provider: getCustomProfileName() ?? null,
           executionMode: 'build' as const,
           thinkingLevel: selectedThinkingLevelRef.current,
@@ -3375,6 +3480,7 @@ Please apply all these fixes to the respective files.`
             ? selectedEffortLevelRef.current
             : undefined,
           mcpConfig: getMcpConfig(),
+          backend: fixBackend,
           queuedAt: Date.now(),
         }
         enqueueMessage(sessionId, queuedMsg)
@@ -3386,7 +3492,7 @@ Please apply all these fixes to the respective files.`
       setLastSentMessage(sessionId, message)
       setError(sessionId, null)
       addSendingSession(sessionId)
-      setSelectedModel(sessionId, selectedModelRef.current)
+      setSelectedModel(sessionId, fixModel)
       setExecutingMode(sessionId, 'build') // Fixes are always in build mode
 
       sendMessage.mutate(
@@ -3395,7 +3501,7 @@ Please apply all these fixes to the respective files.`
           worktreeId,
           worktreePath,
           message,
-          model: selectedModelRef.current,
+          model: fixModel,
           executionMode: 'build',
           thinkingLevel: selectedThinkingLevelRef.current,
           effortLevel: useAdaptiveThinkingRef.current
@@ -3403,6 +3509,7 @@ Please apply all these fixes to the respective files.`
             : undefined,
           mcpConfig: getMcpConfig(),
           customProfileName: getCustomProfileName(),
+          backend: fixBackend,
         },
         {
           onSettled: () => {
@@ -3423,6 +3530,7 @@ Please apply all these fixes to the respective files.`
       getCustomProfileName,
       sendMessage,
       queryClient,
+      selectedBackendRef,
       inputRef,
     ]
   )
