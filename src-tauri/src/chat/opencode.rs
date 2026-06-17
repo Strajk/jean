@@ -12,6 +12,15 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::AppHandle;
 
+pub(crate) const OPENCODE_TOOL_USAGE_INSTRUCTION: &str = "## OpenCode Tool Usage
+
+You are running through OpenCode. Only call tools that OpenCode exposes in this session.
+
+- Use OpenCode's `edit` tool for in-place file edits and replacements.
+- Do NOT call unavailable editing tools such as `search_replace`, `str_replace`, `replace`, or `apply_patch`.
+- If a bulk replacement is easier outside the edit tool, use `bash` to run a script or shell command.
+- Do NOT call the `question` tool; ask the user in normal prose when input is required.";
+
 #[derive(serde::Serialize, Clone)]
 struct ChunkEvent {
     session_id: String,
@@ -121,6 +130,9 @@ struct SharedSseSubscriber {
     /// True once at least one steered prompt was injected into this run. Only
     /// steered runs wait for `session.idle`; plain runs finalize immediately.
     steered: Arc<AtomicBool>,
+    /// Set when OpenCode reaches a backend-terminal state that would otherwise
+    /// leave the blocking `/message` POST open until its long HTTP timeout.
+    terminal_error: Arc<Mutex<Option<String>>>,
     tracked_parts: HashMap<String, TrackedPartState>,
     /// Ordered list of content blocks accumulated from SSE events.
     /// Includes intermediate thinking/tool blocks that may not appear in the
@@ -366,6 +378,7 @@ impl SharedSseSubscription {
         turn_started: Arc<AtomicBool>,
         session_idle: Arc<AtomicBool>,
         steered: Arc<AtomicBool>,
+        terminal_error: Arc<Mutex<Option<String>>>,
     ) -> Self {
         ensure_shared_sse_listener(app, base_url, &working_dir);
 
@@ -378,6 +391,7 @@ impl SharedSseSubscription {
             turn_started,
             session_idle,
             steered,
+            terminal_error,
             tracked_parts: HashMap::new(),
             accumulated_blocks: Vec::new(),
             accumulated_tool_calls: Vec::new(),
@@ -460,6 +474,19 @@ fn lock_recover<'a, T>(mutex: &'a Mutex<T>, name: &str) -> std::sync::MutexGuard
             poisoned.into_inner()
         }
     }
+}
+
+fn terminal_error_message(terminal_error: &Arc<Mutex<Option<String>>>) -> Option<String> {
+    lock_recover(terminal_error, "OPENCODE_TERMINAL_ERROR").clone()
+}
+
+fn set_terminal_error_once(terminal_error: &Arc<Mutex<Option<String>>>, message: String) -> bool {
+    let mut guard = lock_recover(terminal_error, "OPENCODE_TERMINAL_ERROR");
+    if guard.is_some() {
+        return false;
+    }
+    *guard = Some(message);
+    true
 }
 
 fn get_or_create_listener_state(working_dir: &str) -> SharedSseListenerState {
@@ -1062,6 +1089,53 @@ fn extract_opencode_error_message(message: &serde_json::Value) -> Option<String>
         .map(|n| n.to_string())
 }
 
+fn invalid_tool_call_error(
+    raw_tool_name: &str,
+    state: &serde_json::Value,
+    input: &serde_json::Value,
+) -> Option<String> {
+    if raw_tool_name != "invalid" {
+        return None;
+    }
+
+    let requested_tool = input
+        .get("tool")
+        .and_then(|v| v.as_str())
+        .filter(|tool| !tool.trim().is_empty());
+    let detail = input
+        .get("error")
+        .or_else(|| state.get("error"))
+        .or_else(|| state.get("output"))
+        .and_then(|v| v.as_str())
+        .filter(|error| !error.trim().is_empty());
+
+    match (requested_tool, detail) {
+        (Some(tool), Some(detail)) => Some(format!(
+            "OpenCode produced an invalid tool call for unavailable tool `{tool}`. {detail}"
+        )),
+        (Some(tool), None) => Some(format!(
+            "OpenCode produced an invalid tool call for unavailable tool `{tool}`."
+        )),
+        (None, Some(detail)) => Some(format!("OpenCode produced an invalid tool call. {detail}")),
+        (None, None) => Some("OpenCode produced an invalid tool call.".to_string()),
+    }
+}
+
+fn invalid_tool_call_terminal_error(
+    raw_tool_name: &str,
+    state: &serde_json::Value,
+    input: &serde_json::Value,
+) -> Option<String> {
+    let status = state
+        .get("status")
+        .and_then(|v| v.as_str())
+        .unwrap_or_default();
+    if status != "running" {
+        return None;
+    }
+    invalid_tool_call_error(raw_tool_name, state, input)
+}
+
 /// Search the provider list for a provider that owns `target_model_id`.
 /// Prefers connected providers. Returns `(provider_id, model_id)` or `None`.
 pub(crate) fn find_provider_for_model(
@@ -1593,6 +1667,26 @@ fn process_message_part_event(
                 .cloned()
                 .unwrap_or(serde_json::json!({}));
 
+            if let Some(error) = invalid_tool_call_terminal_error(raw_tool_name, &state, &input) {
+                log::warn!(
+                    "OpenCode: terminal invalid tool call jean_session={} run_id={} error={}",
+                    subscriber.jean_session_id,
+                    subscriber.run_id,
+                    error
+                );
+                if set_terminal_error_once(&subscriber.terminal_error, error.clone()) {
+                    let _ = app.emit_all(
+                        "chat:error",
+                        &ErrorEvent {
+                            session_id: subscriber.jean_session_id.clone(),
+                            worktree_id: subscriber.worktree_id.clone(),
+                            error,
+                        },
+                    );
+                }
+                return Some(true);
+            }
+
             // For "question" tools: the SSE state.input often contains an internal
             // value (e.g. 0) rather than the actual question data. Fetch the real
             // question data from the OpenCode Question API so the frontend can
@@ -1965,23 +2059,32 @@ async fn await_opencode_http_or_cancel<F, T>(
     cancelled: Arc<AtomicBool>,
     opencode_session_id: String,
     working_dir: String,
-) -> Option<T>
+    terminal_error: Arc<Mutex<Option<String>>>,
+) -> Result<Option<T>, String>
 where
     F: Future<Output = T>,
 {
     if cancelled.load(Ordering::SeqCst) {
         super::registry::abort_opencode_session(opencode_session_id.clone(), Some(working_dir));
-        return None;
+        return Ok(None);
+    }
+    if let Some(error) = terminal_error_message(&terminal_error) {
+        super::registry::abort_opencode_session(opencode_session_id.clone(), Some(working_dir));
+        return Err(error);
     }
 
     tokio::pin!(future);
     loop {
         tokio::select! {
-            result = &mut future => return Some(result),
+            result = &mut future => return Ok(Some(result)),
             _ = tokio::time::sleep(OPENCODE_HTTP_CANCEL_POLL_INTERVAL) => {
                 if cancelled.load(Ordering::SeqCst) {
                     super::registry::abort_opencode_session(opencode_session_id.clone(), Some(working_dir.clone()));
-                    return None;
+                    return Ok(None);
+                }
+                if let Some(error) = terminal_error_message(&terminal_error) {
+                    super::registry::abort_opencode_session(opencode_session_id.clone(), Some(working_dir.clone()));
+                    return Err(error);
                 }
             }
         }
@@ -1993,15 +2096,17 @@ async fn sleep_or_cancel_opencode_http(
     cancelled: Arc<AtomicBool>,
     opencode_session_id: String,
     working_dir: String,
-) -> bool {
-    await_opencode_http_or_cancel(
+    terminal_error: Arc<Mutex<Option<String>>>,
+) -> Result<bool, String> {
+    Ok(await_opencode_http_or_cancel(
         tokio::time::sleep(duration),
         cancelled,
         opencode_session_id,
         working_dir,
+        terminal_error,
     )
-    .await
-    .is_none()
+    .await?
+    .is_none())
 }
 
 fn post_opencode_message_cancellable(
@@ -2011,6 +2116,7 @@ fn post_opencode_message_cancellable(
     cancelled: Arc<AtomicBool>,
     jean_session_id: String,
     opencode_session_id: String,
+    terminal_error: Arc<Mutex<Option<String>>>,
 ) -> Result<Option<(reqwest::StatusCode, String)>, String> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -2036,19 +2142,21 @@ fn post_opencode_message_cancellable(
             cancelled.clone(),
             opencode_session_id.clone(),
             working_dir.clone(),
+            terminal_error.clone(),
         )
         .await
         {
-            Some(Ok(resp)) => resp,
-            Some(Err(e)) if e.is_connect() || e.is_request() => {
+            Ok(Some(Ok(resp))) => resp,
+            Ok(Some(Err(e))) if e.is_connect() || e.is_request() => {
                 log::warn!("OpenCode message connection error, retrying in 2s: {e}");
                 if sleep_or_cancel_opencode_http(
                     std::time::Duration::from_secs(2),
                     cancelled.clone(),
                     opencode_session_id.clone(),
                     working_dir.clone(),
+                    terminal_error.clone(),
                 )
-                .await
+                .await?
                 {
                     return Ok(None);
                 }
@@ -2058,16 +2166,21 @@ fn post_opencode_message_cancellable(
                     cancelled.clone(),
                     opencode_session_id.clone(),
                     working_dir.clone(),
+                    terminal_error.clone(),
                 )
                 .await
                 {
-                    Some(Ok(resp)) => resp,
-                    Some(Err(e)) => return Err(format!("Failed to send OpenCode message: {e}")),
-                    None => return Ok(None),
+                    Ok(Some(Ok(resp))) => resp,
+                    Ok(Some(Err(e))) => {
+                        return Err(format!("Failed to send OpenCode message: {e}"))
+                    }
+                    Ok(None) => return Ok(None),
+                    Err(e) => return Err(e),
                 }
             }
-            Some(Err(e)) => return Err(format!("Failed to send OpenCode message: {e}")),
-            None => return Ok(None),
+            Ok(Some(Err(e))) => return Err(format!("Failed to send OpenCode message: {e}")),
+            Ok(None) => return Ok(None),
+            Err(e) => return Err(e),
         };
 
         let status = response.status();
@@ -2082,11 +2195,12 @@ fn post_opencode_message_cancellable(
             cancelled,
             opencode_session_id.clone(),
             working_dir,
+            terminal_error,
         )
         .await
         {
-            Some(Ok(body)) => body,
-            Some(Err(e)) => {
+            Ok(Some(Ok(body))) => body,
+            Ok(Some(Err(e))) => {
                 log::warn!(
                     "OpenCode: POST body read failed jean_session={} opencode_session={} elapsed_ms={} err={e}",
                     jean_session_id,
@@ -2095,7 +2209,8 @@ fn post_opencode_message_cancellable(
                 );
                 return Err(format!("Failed to read OpenCode message response: {e}"));
             }
-            None => return Ok(None),
+            Ok(None) => return Ok(None),
+            Err(e) => return Err(e),
         };
 
         Ok(Some((status, body)))
@@ -2249,6 +2364,7 @@ pub fn execute_opencode_http(
     let turn_started = Arc::new(AtomicBool::new(false));
     let session_idle = Arc::new(AtomicBool::new(false));
     let steered = Arc::new(AtomicBool::new(false));
+    let terminal_error = Arc::new(Mutex::new(None));
     log::info!(
         "OpenCode: registering shared SSE subscriber jean_session={} opencode_session={}",
         session_id,
@@ -2267,6 +2383,7 @@ pub fn execute_opencode_http(
         turn_started.clone(),
         session_idle.clone(),
         steered.clone(),
+        terminal_error.clone(),
     );
 
     let sse_connected = wait_for_shared_sse_connection(Duration::from_secs(3), &working_dir_string);
@@ -2329,6 +2446,7 @@ pub fn execute_opencode_http(
         cancelled.clone(),
         session_id.to_string(),
         opencode_session_id.clone(),
+        terminal_error.clone(),
     )?
     else {
         log::info!(
@@ -2512,6 +2630,25 @@ pub fn execute_opencode_http(
                     .to_string();
                 let state = part.get("state").cloned().unwrap_or_default();
                 let mut input = state.get("input").cloned().unwrap_or(serde_json::json!({}));
+
+                if let Some(error) = invalid_tool_call_terminal_error(raw_tool_name, &state, &input)
+                {
+                    log::warn!(
+                        "OpenCode: terminal invalid tool call in POST response jean_session={} opencode_session={} error={}",
+                        session_id,
+                        opencode_session_id,
+                        error
+                    );
+                    let _ = app.emit_all(
+                        "chat:error",
+                        &ErrorEvent {
+                            session_id: session_id.to_string(),
+                            worktree_id: worktree_id.to_string(),
+                            error: error.clone(),
+                        },
+                    );
+                    return Err(error);
+                }
 
                 // Enrich "question" tool input (same as SSE handler)
                 if raw_tool_name == "question" {
@@ -3106,9 +3243,50 @@ mod tests {
     }
 
     #[test]
+    fn invalid_tool_running_is_terminal_error() {
+        let state = serde_json::json!({
+            "status": "running",
+            "input": {
+                "tool": "search_replace",
+                "error": "Model tried to call unavailable tool 'search_replace'."
+            }
+        });
+        let input = state.get("input").unwrap();
+
+        let error = invalid_tool_call_terminal_error("invalid", &state, input).unwrap();
+
+        assert!(error.contains("search_replace"));
+        assert!(error.contains("unavailable tool"));
+    }
+
+    #[test]
+    fn invalid_tool_completed_is_not_terminal_error() {
+        let state = serde_json::json!({
+            "status": "completed",
+            "input": {
+                "tool": "search_replace",
+                "error": "Model tried to call unavailable tool 'search_replace'."
+            }
+        });
+        let input = state.get("input").unwrap();
+
+        assert_eq!(
+            invalid_tool_call_terminal_error("invalid", &state, input),
+            None
+        );
+    }
+
+    #[test]
+    fn opencode_tool_instruction_blocks_search_replace() {
+        assert!(OPENCODE_TOOL_USAGE_INSTRUCTION.contains("search_replace"));
+        assert!(OPENCODE_TOOL_USAGE_INSTRUCTION.contains("edit"));
+    }
+
+    #[test]
     fn await_opencode_http_or_cancel_returns_none_when_cancelled() {
         std::thread::spawn(|| {
             let cancelled = Arc::new(AtomicBool::new(true));
+            let terminal_error = Arc::new(Mutex::new(None));
             let runtime = tokio::runtime::Builder::new_current_thread()
                 .enable_all()
                 .build()
@@ -3120,9 +3298,41 @@ mod tests {
                 cancelled,
                 "opencode-session".to_string(),
                 "/tmp".to_string(),
+                terminal_error,
             ));
 
-            assert!(result.is_none());
+            assert!(result.unwrap().is_none());
+            assert!(start.elapsed() < Duration::from_millis(50));
+        })
+        .join()
+        .unwrap();
+    }
+
+    #[test]
+    fn await_opencode_http_or_cancel_returns_terminal_error() {
+        std::thread::spawn(|| {
+            let cancelled = Arc::new(AtomicBool::new(false));
+            let terminal_error = Arc::new(Mutex::new(Some(
+                "OpenCode produced an invalid tool call.".to_string(),
+            )));
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap();
+
+            let start = Instant::now();
+            let result = runtime.block_on(await_opencode_http_or_cancel(
+                std::future::pending::<()>(),
+                cancelled,
+                "opencode-session".to_string(),
+                "/tmp".to_string(),
+                terminal_error,
+            ));
+
+            assert_eq!(
+                result.unwrap_err(),
+                "OpenCode produced an invalid tool call."
+            );
             assert!(start.elapsed() < Duration::from_millis(50));
         })
         .join()
