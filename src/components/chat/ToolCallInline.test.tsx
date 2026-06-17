@@ -1,8 +1,10 @@
 import { fireEvent, render, screen } from '@/test/test-utils'
-import { describe, expect, it, vi } from 'vitest'
-import { ToolCallInline } from './ToolCallInline'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { StackedGroup, ToolCallInline } from './ToolCallInline'
 import type { ComponentProps } from 'react'
 import type * as InlineFileDiffModule from './InlineFileDiff'
+import type { ToolCall } from '@/types/chat'
+import { resetToolCallExpansionStateForTests } from './tool-call-expansion-state'
 
 const inlineFileDiffProps = vi.hoisted(() => [] as Record<string, unknown>[])
 type InlineFileDiffProps = ComponentProps<
@@ -26,6 +28,63 @@ vi.mock('./InlineFileDiff', async importOriginal => {
 })
 
 describe('ToolCallInline', () => {
+  beforeEach(() => {
+    inlineFileDiffProps.length = 0
+    resetToolCallExpansionStateForTests()
+  })
+
+  it('keeps a user-opened tool expanded when another tool turns it into a stacked group', () => {
+    const firstTool: ToolCall = {
+      id: 'tool-expansion-first',
+      name: 'Read',
+      input: { file_path: '/tmp/first.ts' },
+      output: 'first output',
+    }
+    const secondTool: ToolCall = {
+      id: 'tool-expansion-second',
+      name: 'Bash',
+      input: { command: 'echo hi' },
+      output: 'hi',
+    }
+
+    const { rerender } = render(<ToolCallInline toolCall={firstTool} />)
+
+    fireEvent.click(screen.getByRole('button'))
+    expect(screen.getByText('Path: /tmp/first.ts')).toBeVisible()
+
+    rerender(
+      <StackedGroup
+        items={[
+          { type: 'tool', tool: firstTool },
+          { type: 'tool', tool: secondTool },
+        ]}
+      />
+    )
+
+    expect(screen.getByRole('button', { name: /2 tools/i })).toBeVisible()
+    expect(screen.getByText('first.ts')).toBeVisible()
+    expect(screen.getByText('echo hi')).toBeVisible()
+  })
+
+  it('keeps a user-opened tool expanded across unmount/remount during streaming completion', () => {
+    const toolCall: ToolCall = {
+      id: 'tool-expansion-remount',
+      name: 'Read',
+      input: { file_path: '/tmp/remount.ts' },
+      output: 'done',
+    }
+
+    const { unmount } = render(<ToolCallInline toolCall={toolCall} />)
+
+    fireEvent.click(screen.getByRole('button'))
+    expect(screen.getByText('Path: /tmp/remount.ts')).toBeVisible()
+
+    unmount()
+    render(<ToolCallInline toolCall={toolCall} />)
+
+    expect(screen.getByText('Path: /tmp/remount.ts')).toBeVisible()
+  })
+
   it('renders Cursor EnterPlanMode instructions', () => {
     render(
       <ToolCallInline

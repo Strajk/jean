@@ -1,4 +1,4 @@
-import { memo, useState, useCallback } from 'react'
+import { memo, useCallback } from 'react'
 import { usePreferences } from '@/services/preferences'
 import type { ToolCall, Question, QuestionAnswer } from '@/types/chat'
 import {
@@ -11,6 +11,10 @@ import {
 } from '@/types/chat'
 import { AskUserQuestion } from './AskUserQuestion'
 import { stripAnsi } from '@/lib/strip-ansi'
+import {
+  getToolCallsDisplayExpansionId,
+  useRememberedToolCallExpansion,
+} from './tool-call-expansion-state'
 
 /**
  * Merge multiple AskUserQuestion tool calls into a single question set.
@@ -91,14 +95,6 @@ export const ToolCallsDisplay = memo(function ToolCallsDisplay({
   areQuestionsSkipped,
 }: ToolCallsDisplayProps) {
   const { data: preferences } = usePreferences()
-  const [expanded, setExpanded] = useState(
-    defaultExpanded ?? preferences?.expand_tool_calls_by_default ?? false
-  )
-
-  // Memoized toggle handler
-  const handleToggle = useCallback(() => {
-    setExpanded(prev => !prev)
-  }, [])
 
   // Separate special tools from regular tools
   // Note: plan approval tools are handled separately outside this component (after content)
@@ -108,6 +104,15 @@ export const ToolCallsDisplay = memo(function ToolCallsDisplay({
   const otherTools = toolCalls.filter(
     t => !isQuestionTool(t) && !isPlanToolCall(t)
   )
+  const [expanded, setExpanded] = useRememberedToolCallExpansion(
+    getToolCallsDisplayExpansionId(sessionId, otherTools),
+    defaultExpanded ?? preferences?.expand_tool_calls_by_default ?? false
+  )
+
+  // Memoized toggle handler
+  const handleToggle = useCallback(() => {
+    setExpanded(prev => !prev)
+  }, [setExpanded])
 
   // Merge multiple AskUserQuestion calls into one (Claude sometimes emits duplicates)
   const mergedQuestions =

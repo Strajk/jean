@@ -1,18 +1,54 @@
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen } from '@/test/test-utils'
 import type { QuestionAnswer, ToolCall } from '@/types/chat'
 import { ToolCallsDisplay } from './ToolCallsDisplay'
+import { resetToolCallExpansionStateForTests } from './tool-call-expansion-state'
 
 vi.mock('@/services/preferences', () => ({
   usePreferences: () => ({ data: { expand_tool_calls_by_default: false } }),
 }))
 
 describe('ToolCallsDisplay', () => {
+  beforeEach(() => {
+    resetToolCallExpansionStateForTests()
+  })
+
   const baseProps = {
     sessionId: 'session-1',
     isQuestionAnswered: () => false,
     getSubmittedAnswers: () => undefined,
   }
+
+  it('keeps the legacy tool-call group expanded when more tools arrive', () => {
+    const firstTool: ToolCall = {
+      id: 'legacy-tool-expansion-first',
+      name: 'Read',
+      input: { file_path: '/tmp/legacy-first.ts' },
+      output: 'done',
+    }
+    const secondTool: ToolCall = {
+      id: 'legacy-tool-expansion-second',
+      name: 'Bash',
+      input: { command: 'echo legacy' },
+      output: 'legacy',
+    }
+
+    const { rerender } = render(
+      <ToolCallsDisplay {...baseProps} toolCalls={[firstTool]} />
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: /1 tool used/i }))
+    expect(screen.getByText('Read')).toBeVisible()
+    expect(screen.getByText(/legacy-first\.ts/)).toBeVisible()
+
+    rerender(
+      <ToolCallsDisplay {...baseProps} toolCalls={[firstTool, secondTool]} />
+    )
+
+    expect(screen.getByRole('button', { name: /2 tools used/i })).toBeVisible()
+    expect(screen.getByText('Bash')).toBeVisible()
+    expect(screen.getByText(/echo legacy/)).toBeVisible()
+  })
 
   it('renders native Codex request_user_input as an interactive question card', () => {
     const onQuestionAnswer =
