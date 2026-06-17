@@ -3956,6 +3956,13 @@ pub async fn send_chat_message(
                         }
                     }
 
+                    // OpenCode's model-facing tool surface differs from other
+                    // backends. Spell it out here so models do not hallucinate
+                    // unavailable edit tools (for example `search_replace`) and
+                    // trigger OpenCode's invalid-tool doom-loop guard.
+                    system_prompt_parts
+                        .push(super::opencode::OPENCODE_TOOL_USAGE_INSTRUCTION.to_string());
+
                     // Per-project custom system prompt + linked project instructions
                     if let Ok(data) = load_projects_data(&thread_app) {
                         if let Some(worktree) = data.find_worktree(&thread_worktree_id) {
