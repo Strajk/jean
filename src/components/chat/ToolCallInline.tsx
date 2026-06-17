@@ -42,6 +42,12 @@ import {
   CollapsibleTrigger,
 } from '@/components/ui/collapsible'
 import { InlineFileDiff } from './InlineFileDiff'
+import {
+  getStackedGroupExpansionId,
+  getThinkingExpansionId,
+  getToolCallExpansionId,
+  useRememberedToolCallExpansion,
+} from './tool-call-expansion-state'
 
 /** Placeholder outputs that add no value next to already-rendered tool details. */
 function isPlaceholderToolOutput(output: string | undefined | null): boolean {
@@ -408,7 +414,8 @@ export function ToolCallInline({
   isIncomplete,
 }: ToolCallInlineProps) {
   const { data: preferences } = usePreferences()
-  const [isOpen, setIsOpen] = useState(
+  const [isOpen, setIsOpen] = useRememberedToolCallExpansion(
+    getToolCallExpansionId(toolCall),
     preferences?.expand_tool_calls_by_default ?? false
   )
   const { icon, label, detail, filePath, expandedContent } =
@@ -521,7 +528,8 @@ export function TaskCallInline({
   isIncomplete,
 }: TaskCallInlineProps) {
   const { data: preferences } = usePreferences()
-  const [isOpen, setIsOpen] = useState(
+  const [isOpen, setIsOpen] = useRememberedToolCallExpansion(
+    getToolCallExpansionId(taskToolCall),
     preferences?.expand_tool_calls_by_default ?? false
   )
   const input = taskToolCall.input as Record<string, unknown>
@@ -651,7 +659,8 @@ export function StackedGroup({
   isIncomplete,
 }: StackedGroupProps) {
   const { data: preferences } = usePreferences()
-  const [isOpen, setIsOpen] = useState(
+  const [isOpen, setIsOpen] = useRememberedToolCallExpansion(
+    getStackedGroupExpansionId(items),
     preferences?.expand_tool_calls_by_default ?? false
   )
 
@@ -741,7 +750,8 @@ interface SubThinkingItemProps {
  */
 function SubThinkingItem({ thinking }: SubThinkingItemProps) {
   const { data: preferences } = usePreferences()
-  const [isOpen, setIsOpen] = useState(
+  const [isOpen, setIsOpen] = useRememberedToolCallExpansion(
+    getThinkingExpansionId(thinking),
     preferences?.expand_tool_calls_by_default ?? false
   )
 
@@ -788,7 +798,8 @@ interface SubToolItemProps {
  */
 function SubToolItem({ toolCall, onFileClick }: SubToolItemProps) {
   const { data: preferences } = usePreferences()
-  const [isOpen, setIsOpen] = useState(
+  const [isOpen, setIsOpen] = useRememberedToolCallExpansion(
+    getToolCallExpansionId(toolCall),
     preferences?.expand_tool_calls_by_default ?? false
   )
   const { icon, label, detail, filePath, expandedContent } =
