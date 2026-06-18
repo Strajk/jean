@@ -157,6 +157,12 @@ describe('useMainWindowEventListeners terminal shortcuts', () => {
     )
   })
 
+  it('maps Option+Cmd+E to regenerate session title', () => {
+    expect(findKeybindingAction('mod+alt+e', DEFAULT_KEYBINDINGS)).toBe(
+      'regenerate_session_title'
+    )
+  })
+
   it('does not resolve terminal shortcuts when the terminal is open but unfocused', () => {
     useChatStore.setState({ activeWorktreeId: 'canvas-worktree' })
     useTerminalStore.setState({

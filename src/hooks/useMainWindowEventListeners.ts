@@ -588,6 +588,10 @@ function executeKeybindingAction(
       logger.debug('Keybinding: rename_session')
       commandContext.renameSession()
       break
+    case 'regenerate_session_title':
+      logger.debug('Keybinding: regenerate_session_title')
+      void commandContext.regenerateSessionName()
+      break
     case 'navigate_back':
     case 'navigate_forward': {
       const navigate =
