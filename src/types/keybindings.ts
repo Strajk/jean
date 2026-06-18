@@ -56,6 +56,7 @@ export type KeybindingAction =
   | 'switch_mode_yolo'
   | 'go_to_session'
   | 'rename_session'
+  | 'regenerate_session_title'
   | 'navigate_back'
   | 'navigate_forward'
   | 'toggle_selected_sidebar_expanded'
@@ -135,6 +136,7 @@ export const DEFAULT_KEYBINDINGS: KeybindingsMap = {
   switch_mode_yolo: 'mod+ctrl+backslash',
   go_to_session: 'mod+p',
   rename_session: 'mod+e',
+  regenerate_session_title: 'mod+alt+e',
   navigate_back: 'mod+bracketleft',
   navigate_forward: 'mod+bracketright',
   toggle_selected_sidebar_expanded: 'mod+alt+w',
@@ -519,6 +521,13 @@ export const KEYBINDING_DEFINITIONS: KeybindingDefinition[] = [
     label: 'Rename session',
     description: 'Rename the current chat session',
     default_shortcut: 'mod+e',
+    category: 'chat',
+  },
+  {
+    action: 'regenerate_session_title',
+    label: 'Regenerate session title',
+    description: 'Use AI to generate a new title for the current session',
+    default_shortcut: 'mod+alt+e',
     category: 'chat',
   },
   {
