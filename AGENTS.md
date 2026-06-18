@@ -80,6 +80,14 @@ const handleAction = useCallback(() => {
 
 **Document discoveries here.** When encountering major/minor findings during development, ask the user if they should be saved to this file for future reference.
 
+#### Local Release App Usage
+
+The user usually runs Jean directly from the built release app bundle:
+
+`/Users/strajk/dev/coollabsio--jean/src-tauri/target/release/bundle/macos/Jean.app`
+
+For local verification, building the Tauri app is enough. Do not install or launch `/System/Volumes/Data/Applications/Jean.app` unless the user explicitly asks for an installed-app check. Local rebuilds should use the stable `Jean Local Dev` signing identity so macOS TCC permissions survive rebuilds.
+
 #### Rust-TypeScript Serialization Convention
 
 **CRITICAL:** There are two patterns for Rust-TypeScript serialization. Pick ONE per struct and be consistent.
