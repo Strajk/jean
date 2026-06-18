@@ -18,19 +18,34 @@ strip = "debuginfo"
 incremental = true
 ```
 
-Run via:
+Run the normal local release build via:
+
+```bash
+bun run tauri:build
+```
+
+This creates the app bundle the user normally runs directly:
+
+```text
+src-tauri/target/release/bundle/macos/Jean.app
+```
+
+For faster iteration, run:
 
 ```bash
 bun run tauri:build:fast
 ```
 
-This wraps `tauri build --bundles app,dmg --config '{"bundle":{"createUpdaterArtifacts":false}}' -- --profile release-fast`.
+Local macOS build scripts intentionally use `--bundles app` and a config override with `createUpdaterArtifacts: false` and `macOS.signingIdentity: "Jean Local Dev"`. This keeps the bundle signed with the stable local certificate so macOS TCC permissions, such as Downloads/Desktop/Documents folder access, survive rebuilds. It also skips DMG packaging and updater signing, because the user runs the built `.app` directly rather than installing it.
 
-- `--bundles dmg` produces a `.dmg` installer. The `.app` is built as a required intermediate (lives in `src-tauri/target/release-fast/bundle/macos/Jean.app`) — DMG can't exist without it. Use `--bundles app` instead if you don't need the installer (saves ~10–30s of DMG packaging).
-- `--config '{...}'` disables `createUpdaterArtifacts` for this build, so it doesn't fail on missing `TAURI_SIGNING_PRIVATE_KEY`. Updater bundles only matter for shipped releases.
+Use `bun run tauri:build:release` for the full configured release-style Tauri build.
+
+- `--bundles app` produces only the `.app` bundle and saves the DMG packaging step.
+- `--config '{...}'` disables `createUpdaterArtifacts` for local builds, so they don't fail on missing `TAURI_SIGNING_PRIVATE_KEY`. Updater bundles only matter for shipped releases.
+- `macOS.signingIdentity: "Jean Local Dev"` avoids ad-hoc signing (`signingIdentity: "-"`), whose changing cdhash makes macOS treat every rebuild as a new app for TCC permissions.
 - Everything after `--` is forwarded to `cargo build`. The Tauri CLI doesn't expose `--profile` natively.
 
-Tradeoff: the resulting binary is ~10–20% larger and slightly slower than `[profile.release]`. Use it for local testing only — CI and release scripts (`tauri:build`, `tauri:build:macos`, `tauri:build:linux`, `tauri:build:windows`) keep using `[profile.release]`.
+Tradeoff: the `release-fast` binary is ~10–20% larger and slightly slower than `[profile.release]`. Use it for quick local testing only — `bun run tauri:build` keeps using `[profile.release]`. CI and release workflows call the Tauri CLI directly or use release-specific scripts.
 
 ## sccache
 
