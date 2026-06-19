@@ -248,12 +248,15 @@ interface ChatWindowProps {
   worktreeId?: string
   /** Override worktree path (used in modal mode to avoid setting global state) */
   worktreePath?: string
+  /** Override session ID (used by detached windows to avoid mutating active tab state) */
+  sessionId?: string
 }
 
 export function ChatWindow({
   isModal = false,
   worktreeId: propWorktreeId,
   worktreePath: propWorktreePath,
+  sessionId: propSessionId,
 }: ChatWindowProps = {}) {
   const isMobile = useIsMobile()
   // PERFORMANCE: Use focused selectors instead of whole-store destructuring
@@ -279,9 +282,10 @@ export function ChatWindow({
   // PERFORMANCE: Proper selector for activeSessionId - subscribes to changes
   // This triggers re-render when tabs are clicked (setActiveSession updates activeSessionIds)
   // Without this, ChatWindow wouldn't know when to re-render on tab switch
-  let activeSessionId = useChatStore(state =>
+  const storeActiveSessionId = useChatStore(state =>
     activeWorktreeId ? state.activeSessionIds[activeWorktreeId] : undefined
   )
+  let activeSessionId = propSessionId ?? storeActiveSessionId
 
   // PERF: Direct data subscription for isSending - triggers re-render when sendingSessionIds changes
   // (Previously used function selector which was a stable ref that never triggered re-renders)
@@ -387,6 +391,7 @@ export function ChatWindow({
   useEffect(() => {
     // Wait for UI state to be restored from persisted storage first,
     // otherwise we'd overwrite the restored activeSessionIds with the first session
+    if (propSessionId) return
     if (!uiStateInitialized) return
     // Skip while refetching - stale cached data could overwrite a valid selection
     // (e.g., when creating a new session, the cache doesn't include it yet)
@@ -406,7 +411,13 @@ export function ChatWindow({
         store.setActiveSession(activeWorktreeId, targetSession)
       }
     }
-  }, [sessionsData, activeWorktreeId, isSessionsFetching, uiStateInitialized])
+  }, [
+    sessionsData,
+    activeWorktreeId,
+    isSessionsFetching,
+    uiStateInitialized,
+    propSessionId,
+  ])
 
   // Use backend's active session if store doesn't have one yet
   if (!activeSessionId && sessionsData?.sessions?.length) {

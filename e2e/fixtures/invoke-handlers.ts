@@ -128,6 +128,7 @@ export const defaultResponses: Record<string, unknown> = {
   // App
   get_app_data_dir: `${process.env.HOME}/Library/Application Support/com.jean.desktop.test`,
   set_app_focus_state: null,
+  open_detached_session_window: null,
 
   // Archives
   list_archived_worktrees: [],

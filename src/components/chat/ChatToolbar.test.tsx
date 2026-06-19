@@ -127,3 +127,21 @@ describe('ChatToolbar pending questions', () => {
     expect(screen.getByText('Model')).toBeInTheDocument()
   })
 })
+
+describe('ChatToolbar detach action', () => {
+  it('does not expose session detaching from the prompt toolbar', async () => {
+    const user = userEvent.setup()
+
+    renderChatToolbar({
+      activeSessionId: 'session-1',
+    })
+
+    expect(
+      screen.queryByRole('button', { name: /detach session/i })
+    ).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /more actions/i }))
+
+    expect(screen.queryByText('Detach Session')).not.toBeInTheDocument()
+  })
+})

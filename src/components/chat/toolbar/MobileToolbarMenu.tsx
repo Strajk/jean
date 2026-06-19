@@ -44,6 +44,7 @@ interface MobileToolbarMenuProps {
   onReview: () => void
   onMerge: () => void
   onMergePr: () => void
+
   handlePullClick: () => void
   handlePushClick: () => void
 }

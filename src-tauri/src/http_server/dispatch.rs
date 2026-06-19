@@ -111,6 +111,9 @@ pub async fn dispatch_command(
             crate::set_window_vibrancy(app.clone(), enabled).await?;
             Ok(Value::Null)
         }
+        "open_detached_session_window" => {
+            Err("Detached session windows are only available in the native app".to_string())
+        }
         "load_ui_state" => {
             let result = crate::load_ui_state(app.clone()).await?;
             to_value(result)
