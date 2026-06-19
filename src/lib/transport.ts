@@ -214,6 +214,8 @@ const LOCAL_SHELL_COMMANDS = new Set([
   'browser_report_grab_context',
   'get_active_browser_tabs',
   'has_active_browser_tab',
+  // [STRAJK FORK] Detached session windows are native-only (Tauri WebviewWindowBuilder).
+  'open_detached_session_window',
 ])
 
 // ---------------------------------------------------------------------------

@@ -13,11 +13,17 @@ import type { AllSessionsResponse, Session } from '@/types/chat'
 import { UnreadBell } from './UnreadBell'
 
 const invokeMock = vi.fn()
+const detachSessionListItemMock = vi.fn()
 let allSessions: AllSessionsResponse
 let unreadCount = 2
 
 vi.mock('@/lib/transport', () => ({
   invoke: (...args: unknown[]) => invokeMock(...args),
+}))
+
+vi.mock('@/lib/session-detach', () => ({
+  detachSessionListItem: (...args: unknown[]) =>
+    detachSessionListItemMock(...args),
 }))
 
 vi.mock('@/services/chat', () => ({
@@ -171,6 +177,7 @@ describe('UnreadBell', () => {
       ],
     }
     invokeMock.mockResolvedValue(undefined)
+    detachSessionListItemMock.mockResolvedValue(true)
   })
 
   it('marks the focused unread session read when R is pressed', async () => {
@@ -223,6 +230,50 @@ describe('UnreadBell', () => {
     expect(screen.getByText('Session two').closest('button')).not.toHaveClass(
       'opacity-50'
     )
+  })
+
+
+  it('shift-click detaches a session without opening it in the main window', async () => {
+    await openDropdown()
+
+    const firstRow = screen.getByText('Session one').closest('button')
+    if (!firstRow) throw new Error('Expected first unread session row')
+
+    fireEvent.click(firstRow, { shiftKey: true })
+
+    await waitFor(() => {
+      expect(detachSessionListItemMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          session: expect.objectContaining({ id: 'session-1' }),
+          worktreeId: 'worktree-1',
+          worktreePath: '/repo',
+          projectName: 'Jean',
+        })
+      )
+    })
+    expect(setActiveSessionMock).not.toHaveBeenCalled()
+    expect(markWorktreeForAutoOpenSessionMock).not.toHaveBeenCalled()
+    expect(invokeMock).not.toHaveBeenCalled()
+  })
+
+  it('Shift+Enter detaches the focused session without opening it in the main window', async () => {
+    await openDropdown()
+
+    const firstRow = screen.getByText('Session one').closest('button')
+    if (!firstRow) throw new Error('Expected first unread session row')
+
+    fireEvent.keyDown(firstRow, { key: 'Enter', shiftKey: true })
+
+    await waitFor(() => {
+      expect(detachSessionListItemMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          session: expect.objectContaining({ id: 'session-1' }),
+        })
+      )
+    })
+    expect(setActiveSessionMock).not.toHaveBeenCalled()
+    expect(markWorktreeForAutoOpenSessionMock).not.toHaveBeenCalled()
+    expect(invokeMock).not.toHaveBeenCalled()
   })
 
   it('shows an R keyboard affordance on the focused unread row', async () => {

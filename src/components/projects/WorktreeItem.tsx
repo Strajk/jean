@@ -17,6 +17,7 @@ import {
 import { useNonEmptyScratchpads } from '@/services/scratchpads'
 import { cn } from '@/lib/utils'
 import { dismissibleToast } from '@/lib/dismissible-toast'
+import { openDetachedSessionWindow } from '@/lib/detached-session-window'
 import { openExternal } from '@/lib/platform'
 import { isBaseSession, type Worktree } from '@/types/projects'
 import { useProjectsStore } from '@/store/projects-store'
@@ -60,6 +61,7 @@ import {
   TooltipContent,
 } from '@/components/ui/tooltip'
 import { usePreferences } from '@/services/preferences'
+import { toast } from 'sonner'
 
 interface WorktreeItemProps {
   worktree: Worktree
@@ -402,6 +404,37 @@ export function WorktreeItem({
       }, 50)
     },
     [projectId, worktree.id, worktree.path, selectProject, selectWorktree]
+  )
+
+  const handleDetachedSessionSelect = useCallback(
+    async (session: Session) => {
+      try {
+        await openDetachedSessionWindow({
+          sessionId: session.id,
+          worktreeId: worktree.id,
+          worktreePath: worktree.path,
+          sessionName: session.name,
+        })
+      } catch (error) {
+        toast.error(`Failed to detach session: ${error}`)
+      }
+    },
+    [worktree.id, worktree.path]
+  )
+
+  const handleSessionRowClick = useCallback(
+    (e: React.MouseEvent, session: Session) => {
+      e.stopPropagation()
+
+      if (e.shiftKey) {
+        e.preventDefault()
+        void handleDetachedSessionSelect(session)
+        return
+      }
+
+      handleSessionSelect(session.id)
+    },
+    [handleDetachedSessionSelect, handleSessionSelect]
   )
 
   // Label modal state for sidebar session context menu
@@ -1025,10 +1058,9 @@ export function WorktreeItem({
                                       ? 'bg-green-500/[0.09] hover:bg-green-500/[0.15]'
                                       : 'hover:bg-accent/50')
                                 )}
-                                onClick={e => {
-                                  e.stopPropagation()
-                                  handleSessionSelect(card.session.id)
-                                }}
+                                onClick={e =>
+                                  handleSessionRowClick(e, card.session)
+                                }
                                 // middleClickClose spreads onMouseDown/onAuxClick handlers; our
                                 // SidebarSessionContextMenu doesn't forward arbitrary props, so they
                                 // must attach to this clickable row element directly.
@@ -1108,10 +1140,7 @@ export function WorktreeItem({
                                 ? 'bg-green-500/[0.09] hover:bg-green-500/[0.15]'
                                 : 'hover:bg-accent/50')
                           )}
-                          onClick={e => {
-                            e.stopPropagation()
-                            handleSessionSelect(card.session.id)
-                          }}
+                          onClick={e => handleSessionRowClick(e, card.session)}
                           // middleClickClose spreads onMouseDown/onAuxClick handlers; our
                           // SidebarSessionContextMenu doesn't forward arbitrary props, so they
                           // must attach to this clickable row element directly.

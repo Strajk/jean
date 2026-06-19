@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback, useMemo, type ReactNode } from 'react'
 import { defaultFilter } from 'cmdk'
+import { PanelTopOpen } from 'lucide-react'
 import { useUIStore } from '@/store/ui-store'
 // Kept after the session-utils refactor: SessionPalette's bare-`>` filter
 // reads `selectedProjectId` directly to scope results to the active project.
@@ -18,6 +19,10 @@ import {
   formatRelativeTime,
   navigateToSession,
 } from '@/lib/session-utils'
+import {
+  canDetachSessionToWindow,
+  detachSessionListItem,
+} from '@/lib/session-detach'
 
 // Greedy left-to-right subsequence match. Returns indices in `text` where each
 // query character lands, or null if the query isn't a subsequence of the text.
@@ -144,14 +149,28 @@ export function SessionPalette() {
     return groups
   }, [flatSessions])
 
+  const closePalette = useCallback(() => {
+    setSessionPaletteOpen(false)
+    setSearch('')
+  }, [setSessionPaletteOpen])
+
   const handleSelect = useCallback(
     (item: SessionListItem) => {
-      setSessionPaletteOpen(false)
-      setSearch('')
+      closePalette()
       navigateToSession(item)
     },
-    [setSessionPaletteOpen]
+    [closePalette]
   )
+
+  const handleDetach = useCallback(
+    async (item: SessionListItem) => {
+      const detached = await detachSessionListItem(item)
+      if (detached) closePalette()
+    },
+    [closePalette]
+  )
+
+  const detachAvailable = canDetachSessionToWindow()
 
   const handleOpenChange = useCallback(
     (open: boolean) => {
@@ -258,6 +277,12 @@ export function SessionPalette() {
                     item.projectId,
                   ]}
                   onSelect={() => handleSelect(item)}
+                  onClickCapture={event => {
+                    if (!detachAvailable || !event.shiftKey) return
+                    event.preventDefault()
+                    event.stopPropagation()
+                    void handleDetach(item)
+                  }}
                 >
                   <div className="flex min-w-0 flex-1 items-center gap-2">
                     <span className="truncate">
@@ -276,6 +301,25 @@ export function SessionPalette() {
                   <span className="ml-auto shrink-0 text-xs text-muted-foreground">
                     {formatRelativeTime(item.session.updated_at)}
                   </span>
+                  {detachAvailable && (
+                    <button
+                      type="button"
+                      aria-label={`Detach ${item.session.name}`}
+                      title="Detach session without opening it in the main window"
+                      className="-mr-1 ml-1 rounded-sm p-1 text-muted-foreground opacity-70 transition-colors hover:bg-accent hover:text-foreground hover:opacity-100"
+                      onMouseDown={event => {
+                        event.preventDefault()
+                        event.stopPropagation()
+                      }}
+                      onClick={event => {
+                        event.preventDefault()
+                        event.stopPropagation()
+                        void handleDetach(item)
+                      }}
+                    >
+                      <PanelTopOpen className="h-3.5 w-3.5" />
+                    </button>
+                  )}
                 </CommandItem>
               ))}
             </CommandGroup>

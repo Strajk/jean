@@ -6,6 +6,7 @@ use tauri::menu::{MenuBuilder, MenuItemBuilder, PredefinedMenuItem, SubmenuBuild
 
 mod browser;
 mod desktop_commands;
+mod detached_windows;
 mod http_server;
 mod platform;
 mod remote_install;
@@ -425,6 +426,8 @@ pub fn run() {
             browser::browser_report_grab_context,
             browser::get_active_browser_tabs,
             browser::has_active_browser_tab,
+            // [STRAJK FORK] Detached session windows (native-only; see detached_windows.rs)
+            detached_windows::open_detached_session_window,
         ])
         .build(tauri::generate_context!())
         .expect("error building Tauri application")
@@ -446,6 +449,14 @@ pub fn run() {
                     let _ = window.show();
                     let _ = window.set_focus();
                 }
+            }
+            // [STRAJK FORK] Notify the frontend when a detached session window closes.
+            tauri::RunEvent::WindowEvent {
+                label,
+                event: tauri::WindowEvent::Destroyed,
+                ..
+            } => {
+                detached_windows::handle_window_destroyed(app, &label);
             }
             _ => {}
         });

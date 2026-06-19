@@ -23,6 +23,7 @@ import {
   Tag,
   Terminal,
   Globe,
+  PanelTopOpen,
   Play,
   Plus,
   Trash2,
@@ -79,6 +80,7 @@ import { isNativeApp } from '@/lib/environment'
 import { notify } from '@/lib/notifications'
 import { copyToClipboard } from '@/lib/clipboard'
 import { toast } from 'sonner'
+import { openDetachedSessionWindow } from '@/lib/detached-session-window'
 import { ChatWindow } from './ChatWindow'
 import { ModalTerminalDrawer } from './ModalTerminalDrawer'
 import { ModalBrowserDrawer } from '@/components/browser/ModalBrowserDrawer'
@@ -664,6 +666,23 @@ export function SessionChatModal({
     onClose()
   }, [onClose])
 
+  const handleDetachSession = useCallback(
+    async (session: Session | null | undefined) => {
+      if (!session) return
+      try {
+        await openDetachedSessionWindow({
+          sessionId: session.id,
+          worktreeId,
+          worktreePath,
+          sessionName: session.name,
+        })
+      } catch (error) {
+        toast.error(`Failed to detach session: ${error}`)
+      }
+    },
+    [worktreeId, worktreePath]
+  )
+
   const handleTabClick = useCallback(
     (sessionId: string) => {
       if (renamingSessionId === sessionId) return
@@ -1248,6 +1267,24 @@ export function SessionChatModal({
                             session={currentSession}
                           />
                         )}
+                        {currentSession && isNativeApp() && (
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-7 px-2 text-xs"
+                                aria-label="Detach session"
+                                onClick={() =>
+                                  void handleDetachSession(currentSession)
+                                }
+                              >
+                                <PanelTopOpen className="h-3 w-3" />
+                              </Button>
+                            </TooltipTrigger>
+                            <TooltipContent>Detach session</TooltipContent>
+                          </Tooltip>
+                        )}
                         <Tooltip>
                           <TooltipTrigger asChild>
                             <Button
@@ -1527,6 +1564,14 @@ export function SessionChatModal({
                                 .setSessionStatusOverride(session.id, next)
                             }}
                           />
+                          {isNativeApp() && (
+                            <ContextMenuItem
+                              onSelect={() => void handleDetachSession(session)}
+                            >
+                              <PanelTopOpen className="mr-2 h-4 w-4" />
+                              Detach Session
+                            </ContextMenuItem>
+                          )}
                           {resumeCommand && (
                             <>
                               <ContextMenuItem

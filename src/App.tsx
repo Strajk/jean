@@ -39,6 +39,7 @@ import { toast } from 'sonner'
 import { cleanupOldFiles } from './lib/recovery'
 import './App.css'
 import MainWindow from './components/layout/MainWindow'
+import { DetachedSessionWindow } from './components/chat/DetachedSessionWindow'
 import { ThemeProvider } from './components/ThemeProvider'
 import ErrorBoundary from './components/ErrorBoundary'
 import { shouldSurfaceGlobalError } from '@/lib/global-error-utils'
@@ -110,6 +111,11 @@ import { RemoteConnectionRecovery } from './components/remote/RemoteConnectionRe
 import { getStartupOnboardingAction } from './lib/startup-onboarding'
 import { dismissTransientUi } from './lib/dismiss-transient-ui'
 import { JeanLoadingScreen } from './components/shared/JeanLoadingScreen'
+import {
+  parseDetachedSessionParams,
+  type DetachedSessionParams,
+} from './lib/detached-session-window'
+import { startDetachedSessionWindowEventSync } from './lib/detached-session-state'
 
 interface AutoFixStoppedEvent {
   projectId: string
@@ -144,7 +150,7 @@ function WsAuthErrorOverlay() {
   )
 }
 
-function App() {
+function MainApp() {
   const webBackend = usesWebSocketBackend()
   const wsAuthError = useWsAuthError()
   // Track preloading state for web view
@@ -208,6 +214,30 @@ function App() {
         logger.warn('Failed to load server platform', { error })
       })
   }, [webBackend])
+
+  useEffect(() => {
+    let disposed = false
+    let unlisten: (() => void) | undefined
+
+    startDetachedSessionWindowEventSync()
+      .then(fn => {
+        if (disposed) {
+          fn()
+        } else {
+          unlisten = fn
+        }
+      })
+      .catch(error => {
+        logger.warn('Failed to listen for detached session window state', {
+          error,
+        })
+      })
+
+    return () => {
+      disposed = true
+      unlisten?.()
+    }
+  }, [])
 
   useEffect(() => {
     let unlisten: (() => void) | undefined
@@ -1664,6 +1694,34 @@ function App() {
       </ThemeProvider>
     </ErrorBoundary>
   )
+}
+
+function DetachedSessionApp({ params }: { params: DetachedSessionParams }) {
+  const queryClient = useQueryClient()
+
+  useExternalLinkInterceptor()
+  useFontSettings()
+  useZoom()
+  useImmediateSessionStateSave()
+  useStreamingEvents({ queryClient })
+  useCodexUsageUpdateListener()
+
+  return (
+    <ErrorBoundary>
+      <ThemeProvider>
+        <DetachedSessionWindow params={params} />
+      </ThemeProvider>
+    </ErrorBoundary>
+  )
+}
+
+function App() {
+  const detachedSessionParams = parseDetachedSessionParams()
+  if (detachedSessionParams) {
+    return <DetachedSessionApp params={detachedSessionParams} />
+  }
+
+  return <MainApp />
 }
 
 export default App
