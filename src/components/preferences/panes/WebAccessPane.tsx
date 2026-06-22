@@ -33,6 +33,7 @@ import { SettingsSection } from '../SettingsSection'
 
 const LOOPBACK_BIND_HOSTS = new Set(['localhost', '127.0.0.1', '::1'])
 const WILDCARD_BIND_HOSTS = new Set(['0.0.0.0', '::'])
+const TAILSCALE_IPV6_PREFIX = 'fd7a:115c:a1e0:'
 
 function getConfiguredBindHost(
   preferences: AppPreferences | undefined
@@ -52,6 +53,32 @@ function isWildcardBindHost(host: string | null | undefined): boolean {
   return host != null && WILDCARD_BIND_HOSTS.has(host.trim().toLowerCase())
 }
 
+function isTailscaleIpv4Host(host: string): boolean {
+  const parts = host.split('.').map(part => Number(part))
+  if (
+    parts.length !== 4 ||
+    !parts.every(part => Number.isInteger(part) && part >= 0 && part <= 255)
+  ) {
+    return false
+  }
+
+  const [firstOctet, secondOctet] = parts as [number, number, number, number]
+  return firstOctet === 100 && secondOctet >= 64 && secondOctet <= 127
+}
+
+function isTailscaleIpv6Host(host: string): boolean {
+  return host.toLowerCase().startsWith(TAILSCALE_IPV6_PREFIX)
+}
+
+function isTailscaleBindHost(host: string | null | undefined): boolean {
+  if (!host) return false
+  const normalized = host
+    .trim()
+    .replace(/^\[|\]$/g, '')
+    .toLowerCase()
+  return isTailscaleIpv4Host(normalized) || isTailscaleIpv6Host(normalized)
+}
+
 function getUrlHostname(url: string | null | undefined): string | null {
   if (!url) return null
 
@@ -65,6 +92,27 @@ function getUrlHostname(url: string | null | undefined): string | null {
 function hasUsableBoundUrl(url: string | null | undefined): boolean {
   const hostname = getUrlHostname(url)
   return hostname != null && !isWildcardBindHost(hostname)
+}
+
+function isMagicDnsReachableBindHost(host: string | null | undefined): boolean {
+  return isWildcardBindHost(host) || isTailscaleBindHost(host)
+}
+
+function formatHttpUrl(host: string, port: number): string {
+  const normalizedHost = host.trim().replace(/^\[|\]$/g, '')
+  const displayHost = normalizedHost.includes(':')
+    ? `[${normalizedHost}]`
+    : normalizedHost
+  return `http://${displayHost}:${port}`
+}
+
+function withAccessToken(
+  url: string,
+  tokenRequired: boolean,
+  token: string | null | undefined
+): string {
+  if (!tokenRequired || !token) return url
+  return `${url}?token=${encodeURIComponent(token)}`
 }
 
 function getErrorMessage(error: unknown): string {
@@ -101,10 +149,17 @@ interface BindHostOption {
   label: string
 }
 
+interface TailscaleStatus {
+  running: boolean
+  hostname: string | null
+}
+
 export const WebAccessPane: React.FC = () => {
   const { data: preferences } = usePreferences()
   const patchPreferences = usePatchPreferences()
   const [serverStatus, setServerStatus] = useState<ServerStatus | null>(null)
+  const [tailscaleStatus, setTailscaleStatus] =
+    useState<TailscaleStatus | null>(null)
   const [bindHostOptions, setBindHostOptions] = useState<BindHostOption[]>([])
   const [tokenVisible, setTokenVisible] = useState(false)
   const [isToggling, setIsToggling] = useState(false)
@@ -127,6 +182,22 @@ export const WebAccessPane: React.FC = () => {
     const interval = setInterval(refreshStatus, 3000)
     return () => clearInterval(interval)
   }, [refreshStatus])
+
+  const refreshTailscaleStatus = useCallback(async () => {
+    if (!isNativeApp()) return
+    try {
+      const status = await invoke<TailscaleStatus>('get_tailscale_status')
+      setTailscaleStatus(status)
+    } catch {
+      setTailscaleStatus(null)
+    }
+  }, [])
+
+  useEffect(() => {
+    refreshTailscaleStatus()
+    const interval = setInterval(refreshTailscaleStatus, 30000)
+    return () => clearInterval(interval)
+  }, [refreshTailscaleStatus])
 
   useEffect(() => {
     let cancelled = false
@@ -209,11 +280,7 @@ export const WebAccessPane: React.FC = () => {
 
   const handleCopyUrl = useCallback(
     (url: string) => {
-      const fullUrl =
-        tokenRequired && serverStatus?.token
-          ? `${url}?token=${serverStatus.token}`
-          : url
-      copyToClipboard(fullUrl)
+      copyToClipboard(withAccessToken(url, tokenRequired, serverStatus?.token))
       toast.success('URL copied to clipboard')
     },
     [serverStatus?.token, tokenRequired]
@@ -340,6 +407,23 @@ export const WebAccessPane: React.FC = () => {
     isLoopbackBindHost(activeBindHost) || isWildcardBindHost(activeBindHost)
   const showBoundUrl =
     hasUsableBoundUrl(boundUrl) && !isLoopbackBindHost(activeBindHost)
+  const magicDnsBaseUrl =
+    serverStatus?.running &&
+    serverStatus.port &&
+    tailscaleStatus?.running &&
+    tailscaleStatus.hostname &&
+    isMagicDnsReachableBindHost(activeBindHost)
+      ? formatHttpUrl(tailscaleStatus.hostname, serverStatus.port)
+      : null
+  const magicDnsUrl = magicDnsBaseUrl
+    ? withAccessToken(magicDnsBaseUrl, tokenRequired, serverStatus?.token)
+    : null
+  const showMagicDnsUnavailableHint = Boolean(
+    serverStatus?.running &&
+    tailscaleStatus?.running &&
+    tailscaleStatus.hostname &&
+    !magicDnsUrl
+  )
 
   return (
     <div className="space-y-6">
@@ -529,9 +613,11 @@ export const WebAccessPane: React.FC = () => {
                           onClick={() => {
                             const base = `http://localhost:${serverStatus.port}`
                             openExternal(
-                              tokenRequired && serverStatus.token
-                                ? `${base}?token=${serverStatus.token}`
-                                : base
+                              withAccessToken(
+                                base,
+                                tokenRequired,
+                                serverStatus.token
+                              )
                             )
                           }}
                         >
@@ -575,9 +661,11 @@ export const WebAccessPane: React.FC = () => {
                           onClick={() => {
                             const base = boundUrl
                             openExternal(
-                              tokenRequired && serverStatus.token
-                                ? `${base}?token=${serverStatus.token}`
-                                : base
+                              withAccessToken(
+                                base,
+                                tokenRequired,
+                                serverStatus.token
+                              )
                             )
                           }}
                         >
@@ -598,6 +686,52 @@ export const WebAccessPane: React.FC = () => {
                       </TooltipTrigger>
                       <TooltipContent>Copy URL</TooltipContent>
                     </Tooltip>
+                  </div>
+                )}
+
+                {magicDnsUrl && magicDnsBaseUrl && (
+                  <div className="flex items-center gap-2">
+                    <Input
+                      type="text"
+                      className="w-64 font-mono text-base md:text-xs"
+                      value={magicDnsUrl}
+                      readOnly
+                    />
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => openExternal(magicDnsUrl)}
+                        >
+                          <ExternalLink className="h-4 w-4" />
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>Open MagicDNS URL</TooltipContent>
+                    </Tooltip>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => handleCopyUrl(magicDnsBaseUrl)}
+                        >
+                          <Copy className="h-4 w-4" />
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>Copy MagicDNS URL</TooltipContent>
+                    </Tooltip>
+                  </div>
+                )}
+
+                {showMagicDnsUnavailableHint && (
+                  <div className="text-xs text-muted-foreground">
+                    Tailscale MagicDNS is available. Bind to All interfaces or a
+                    Tailscale address to use{' '}
+                    <span className="font-mono">
+                      {tailscaleStatus?.hostname}
+                    </span>
+                    .
                   </div>
                 )}
               </div>

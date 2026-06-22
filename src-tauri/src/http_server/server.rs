@@ -97,6 +97,12 @@ pub struct BindHostOption {
     pub label: String,
 }
 
+#[derive(Serialize, Clone, Default, Debug, PartialEq, Eq)]
+pub struct TailscaleStatus {
+    pub running: bool,
+    pub hostname: Option<String>,
+}
+
 #[derive(Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
 struct WebBuildInfo {
@@ -1459,6 +1465,61 @@ fn is_tailscale_ipv6(ip: Ipv6Addr) -> bool {
     segments[0] == 0xfd7a && segments[1] == 0x115c && segments[2] == 0xa1e0
 }
 
+fn parse_tailscale_status_json(value: &Value) -> TailscaleStatus {
+    let backend_running = value
+        .get("BackendState")
+        .and_then(Value::as_str)
+        .is_some_and(|state| state.eq_ignore_ascii_case("Running"));
+    let self_online = value
+        .pointer("/Self/Online")
+        .and_then(Value::as_bool)
+        .unwrap_or(backend_running);
+    let magic_dns_enabled = value
+        .pointer("/CurrentTailnet/MagicDNSEnabled")
+        .and_then(Value::as_bool)
+        .unwrap_or(true);
+    let hostname = value
+        .pointer("/Self/DNSName")
+        .and_then(Value::as_str)
+        .map(|dns_name| dns_name.trim().trim_end_matches('.').to_string())
+        .filter(|dns_name| !dns_name.is_empty() && magic_dns_enabled);
+
+    TailscaleStatus {
+        running: backend_running && self_online,
+        hostname,
+    }
+}
+
+pub async fn get_tailscale_status() -> TailscaleStatus {
+    let output = tokio::time::timeout(
+        std::time::Duration::from_secs(2),
+        tokio::task::spawn_blocking(|| {
+            crate::platform::silent_command("tailscale")
+                .args(["status", "--self", "--json"])
+                .output()
+        }),
+    )
+    .await;
+
+    let Ok(join_result) = output else {
+        return TailscaleStatus::default();
+    };
+    let Ok(command_result) = join_result else {
+        return TailscaleStatus::default();
+    };
+    let Ok(output) = command_result else {
+        return TailscaleStatus::default();
+    };
+
+    if !output.status.success() {
+        return TailscaleStatus::default();
+    }
+
+    serde_json::from_slice::<Value>(&output.stdout)
+        .map(|value| parse_tailscale_status_json(&value))
+        .unwrap_or_default()
+}
+
 /// Get current server status. Called from dispatch.
 pub async fn get_server_status(app: AppHandle) -> ServerStatus {
     match app.try_state::<Arc<Mutex<Option<HttpServerHandle>>>>() {
@@ -1499,8 +1560,8 @@ mod tests {
     use super::{
         bind_host_option_label, bind_host_option_rank, display_host_for_bind_ip,
         display_ip_for_bind_ip_with_candidates, embedded_asset_path_for_request, format_http_url,
-        is_tailscale_ipv4, parse_bind_ip, path_is_in_known_roots, token_from_query_or_bearer,
-        validate_bind_host,
+        is_tailscale_ipv4, parse_bind_ip, parse_tailscale_status_json, path_is_in_known_roots,
+        token_from_query_or_bearer, validate_bind_host,
     };
     use axum::http::{HeaderMap, HeaderValue};
     use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
@@ -1757,6 +1818,26 @@ mod tests {
     }
 
     #[test]
+    fn parse_tailscale_status_reads_magic_dns_hostname() {
+        let status = parse_tailscale_status_json(&serde_json::json!({
+            "BackendState": "Running",
+            "Self": {
+                "Online": true,
+                "DNSName": "macbook-pro-m5.anaconda-beaver.ts.net."
+            },
+            "CurrentTailnet": {
+                "MagicDNSEnabled": true
+            }
+        }));
+
+        assert!(status.running);
+        assert_eq!(
+            status.hostname.as_deref(),
+            Some("macbook-pro-m5.anaconda-beaver.ts.net")
+        );
+    }
+
+    #[test]
     fn selected_project_id_for_init_falls_back_to_ui_state() {
         let ui_state = crate::UIState {
             active_project_id: Some("disk-project".to_string()),
@@ -1788,6 +1869,36 @@ mod tests {
             crate::server_platform_name(),
             "mac" | "windows" | "linux"
         ));
+    }
+
+    #[test]
+    fn parse_tailscale_status_hides_hostname_when_magic_dns_is_disabled() {
+        let status = parse_tailscale_status_json(&serde_json::json!({
+            "BackendState": "Running",
+            "Self": {
+                "Online": true,
+                "DNSName": "macbook-pro-m5.anaconda-beaver.ts.net."
+            },
+            "CurrentTailnet": {
+                "MagicDNSEnabled": false
+            }
+        }));
+
+        assert!(status.running);
+        assert_eq!(status.hostname, None);
+    }
+
+    #[test]
+    fn parse_tailscale_status_treats_logged_out_backend_as_not_running() {
+        let status = parse_tailscale_status_json(&serde_json::json!({
+            "BackendState": "NeedsLogin",
+            "Self": {
+                "Online": false,
+                "DNSName": "macbook-pro-m5.anaconda-beaver.ts.net."
+            }
+        }));
+
+        assert!(!status.running);
     }
 
     #[test]

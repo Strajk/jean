@@ -3503,6 +3503,11 @@ fn validate_http_bind_host(host: String) -> Result<String, String> {
 }
 
 #[tauri::command]
+async fn get_tailscale_status() -> Result<http_server::server::TailscaleStatus, String> {
+    Ok(http_server::server::get_tailscale_status().await)
+}
+
+#[tauri::command]
 async fn regenerate_http_token(app: AppHandle) -> Result<String, String> {
     let new_token = http_server::auth::generate_token();
     let mut prefs = load_preferences(app.clone()).await?;
@@ -5208,6 +5213,7 @@ pub fn run() {
             get_http_server_status,
             list_http_bind_host_options,
             validate_http_bind_host,
+            get_tailscale_status,
             regenerate_http_token,
             get_jean_mcp_config_snippet,
             install_jean_mcp_config,
