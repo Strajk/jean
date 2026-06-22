@@ -1753,6 +1753,10 @@ pub async fn dispatch_command(
             let result = crate::http_server::server::validate_bind_host(&host)?;
             to_value(result)
         }
+        "get_tailscale_status" => {
+            let result = crate::http_server::server::get_tailscale_status().await;
+            to_value(result)
+        }
 
         // =====================================================================
         // Core / Utility
