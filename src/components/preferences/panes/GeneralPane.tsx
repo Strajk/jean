@@ -4345,6 +4345,22 @@ export const GeneralPane: React.FC<{ scope?: PreferencesPaneScope }> = ({
                   }}
                 />
               </InlineField>
+
+              <InlineField
+                label="Simplify shell tool commands"
+                description="Hide backend shell wrappers like /bin/zsh -lc in Bash tool calls and show the script directly"
+              >
+                <Switch
+                  checked={preferences?.simplify_shell_tool_commands ?? true}
+                  onCheckedChange={checked => {
+                    if (preferences) {
+                      patchPreferences.mutate({
+                        simplify_shell_tool_commands: checked,
+                      })
+                    }
+                  }}
+                />
+              </InlineField>
             </div>
           </SettingsSection>
 

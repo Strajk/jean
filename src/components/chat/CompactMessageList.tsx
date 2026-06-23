@@ -37,6 +37,8 @@ import { AskUserQuestion } from './AskUserQuestion'
 import { SteeredPromptGroup } from './SteeredPromptGroup'
 import { buildTimeline, coalesceContentBlocks } from './tool-call-utils'
 import { formatDuration, getAssistantDurationMs } from './time-utils'
+import { getDisplayCommand } from '@/lib/shell-command-display'
+import { usePreferences } from '@/services/preferences'
 import {
   TOOL_CALL_ROW_CLASS,
   TOOL_CALL_DETAIL_PILL_CLASS,
@@ -288,12 +290,17 @@ function truncatePath(text: string, max: number): string {
   return `${oneLine.slice(0, max - 1)}…`
 }
 
-function summarizeToolCall(tc: ToolCall): { label: string; detail?: string } {
+function summarizeToolCall(
+  tc: ToolCall,
+  simplifyShellToolCommands: boolean
+): { label: string; detail?: string } {
   const input = (tc.input ?? {}) as Record<string, unknown>
   const filePath =
     typeof input.file_path === 'string' ? input.file_path : undefined
   const path = typeof input.path === 'string' ? input.path : undefined
-  const command = typeof input.command === 'string' ? input.command : undefined
+  const rawCommand =
+    typeof input.command === 'string' ? input.command : undefined
+  const command = getDisplayCommand(rawCommand, simplifyShellToolCommands)
   const url = typeof input.url === 'string' ? input.url : undefined
   const pattern = typeof input.pattern === 'string' ? input.pattern : undefined
   const description =
@@ -316,7 +323,8 @@ function summarizeToolCall(tc: ToolCall): { label: string; detail?: string } {
  * or "Thinking…").
  */
 function summarizeGroup(
-  group: { message: ChatMessage; globalIndex: number }[]
+  group: { message: ChatMessage; globalIndex: number }[],
+  simplifyShellToolCommands: boolean
 ): { label: string; detail?: string; isThinking: boolean } {
   for (let g = group.length - 1; g >= 0; g--) {
     const message = group[g]?.message
@@ -328,7 +336,7 @@ function summarizeGroup(
       if (block.type === 'tool_use') {
         const tc = message.tool_calls?.find(t => t.id === block.tool_call_id)
         if (tc) {
-          const summary = summarizeToolCall(tc)
+          const summary = summarizeToolCall(tc, simplifyShellToolCommands)
           return { ...summary, isThinking: false }
         }
         continue
@@ -343,7 +351,7 @@ function summarizeGroup(
 
     const lastTool = message.tool_calls?.[message.tool_calls.length - 1]
     if (lastTool) {
-      const summary = summarizeToolCall(lastTool)
+      const summary = summarizeToolCall(lastTool, simplifyShellToolCommands)
       return { ...summary, isThinking: false }
     }
 
@@ -382,6 +390,7 @@ interface CompactActivityRowProps {
    * strip it from the latest assistant message inside the expanded body to
    * avoid duplicating the recap. */
   recapShownExternally?: boolean
+  simplifyShellToolCommands: boolean
 }
 
 function CompactActivityRow({
@@ -391,9 +400,13 @@ function CompactActivityRow({
   hasFollowUpFor,
   durationFor,
   recapShownExternally,
+  simplifyShellToolCommands,
 }: CompactActivityRowProps) {
   const [isOpen, setIsOpen] = useState(false)
-  const summary = useMemo(() => summarizeGroup(group), [group])
+  const summary = useMemo(
+    () => summarizeGroup(group, simplifyShellToolCommands),
+    [group, simplifyShellToolCommands]
+  )
   const stepCount = useMemo(() => countSteps(group), [group])
   const messageCount = group.length
   const hasCancelledMessage = useMemo(
@@ -526,6 +539,7 @@ interface CompactQuestionMessageProps {
   ) => React.ReactNode
   hasFollowUpFor: (globalIndex: number) => boolean
   durationFor: (globalIndex: number, message: ChatMessage) => number | null
+  simplifyShellToolCommands: boolean
 }
 
 /**
@@ -550,6 +564,7 @@ function CompactQuestionMessage({
   renderMessage,
   hasFollowUpFor,
   durationFor,
+  simplifyShellToolCommands,
 }: CompactQuestionMessageProps) {
   const stripped = useMemo(() => stripQuestionsFromMessage(message), [message])
 
@@ -583,6 +598,7 @@ function CompactQuestionMessage({
           renderMessage={renderMessage}
           hasFollowUpFor={hasFollowUpFor}
           durationFor={durationFor}
+          simplifyShellToolCommands={simplifyShellToolCommands}
         />
       )}
       {questionItems.map(item => {
@@ -688,6 +704,9 @@ export const CompactMessageList = memo(
       },
       ref
     ) {
+      const { data: preferences } = usePreferences()
+      const simplifyShellToolCommands =
+        preferences?.simplify_shell_tool_commands ?? true
       const messageRefs = useRef<Map<number, HTMLDivElement>>(new Map())
       const pendingPrependAnchorRef = useRef<PrependScrollAnchor | null>(null)
       const pendingPrependMessagesLengthRef = useRef<number | null>(null)
@@ -1091,6 +1110,7 @@ export const CompactMessageList = memo(
                     renderMessage={renderMessageItem}
                     hasFollowUpFor={hasFollowUpFor}
                     durationFor={durationFor}
+                    simplifyShellToolCommands={simplifyShellToolCommands}
                   />
                 </div>
               )
@@ -1186,6 +1206,7 @@ export const CompactMessageList = memo(
                   hasFollowUpFor={hasFollowUpFor}
                   durationFor={durationFor}
                   recapShownExternally={surfaceRecap}
+                  simplifyShellToolCommands={simplifyShellToolCommands}
                 />
                 {showLatestText && (
                   <div className="pb-4">

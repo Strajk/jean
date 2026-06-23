@@ -19,6 +19,8 @@ import {
   isDuplicatePlanTextBlock,
   resolvePlanContent,
 } from './tool-call-utils'
+import { getDisplayCommand } from '@/lib/shell-command-display'
+import { usePreferences } from '@/services/preferences'
 import type { ComponentProps } from 'react'
 
 type StreamingMessageProps = ComponentProps<typeof StreamingMessage>
@@ -30,7 +32,8 @@ type StreamingMessageProps = ComponentProps<typeof StreamingMessage>
 function summarizeLatest(
   contentBlocks: ContentBlock[],
   toolCalls: ToolCall[],
-  streamingContent: string
+  streamingContent: string,
+  simplifyShellToolCommands: boolean
 ): { label: string; detail?: string } {
   // Prefer the most recent content block (preserves order of text + tools).
   const normalizedBlocks = coalesceContentBlocks(contentBlocks)
@@ -39,7 +42,7 @@ function summarizeLatest(
     if (!block) continue
     if (block.type === 'tool_use') {
       const tc = toolCalls.find(t => t.id === block.tool_call_id)
-      if (tc) return summarizeToolCall(tc)
+      if (tc) return summarizeToolCall(tc, simplifyShellToolCommands)
       continue
     }
     if (block.type === 'thinking') {
@@ -52,19 +55,24 @@ function summarizeLatest(
 
   // No blocks yet — fall back to last tool call or raw streaming text.
   const lastTool = toolCalls[toolCalls.length - 1]
-  if (lastTool) return summarizeToolCall(lastTool)
+  if (lastTool) return summarizeToolCall(lastTool, simplifyShellToolCommands)
   if (streamingContent.trim()) {
     return { label: truncate(streamingContent.trim(), 120) }
   }
   return { label: 'Working…' }
 }
 
-function summarizeToolCall(tc: ToolCall): { label: string; detail?: string } {
+function summarizeToolCall(
+  tc: ToolCall,
+  simplifyShellToolCommands: boolean
+): { label: string; detail?: string } {
   const input = (tc.input ?? {}) as Record<string, unknown>
   const filePath =
     typeof input.file_path === 'string' ? input.file_path : undefined
   const path = typeof input.path === 'string' ? input.path : undefined
-  const command = typeof input.command === 'string' ? input.command : undefined
+  const rawCommand =
+    typeof input.command === 'string' ? input.command : undefined
+  const command = getDisplayCommand(rawCommand, simplifyShellToolCommands)
   const url = typeof input.url === 'string' ? input.url : undefined
   const pattern = typeof input.pattern === 'string' ? input.pattern : undefined
   const description =
@@ -153,6 +161,9 @@ export const CompactStreamingTicker = memo(function CompactStreamingTicker(
     onCopySteeredText,
     worktreePath,
   } = props
+  const { data: preferences } = usePreferences()
+  const simplifyShellToolCommands =
+    preferences?.simplify_shell_tool_commands ?? true
   const [isOpen, setIsOpen] = useState(false)
 
   const {
@@ -211,7 +222,8 @@ export const CompactStreamingTicker = memo(function CompactStreamingTicker(
   const { label, detail } = summarizeLatest(
     activityBlocks,
     activityToolCalls,
-    hasPlan ? '' : streamingContent
+    hasPlan ? '' : streamingContent,
+    simplifyShellToolCommands
   )
   const stepCount = activityToolCalls.length
 

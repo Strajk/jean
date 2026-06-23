@@ -11,6 +11,7 @@ import {
 } from '@/types/chat'
 import { AskUserQuestion } from './AskUserQuestion'
 import { stripAnsi } from '@/lib/strip-ansi'
+import { formatToolInputForDisplay } from '@/lib/shell-command-display'
 import {
   getToolCallsDisplayExpansionId,
   useRememberedToolCallExpansion,
@@ -95,6 +96,8 @@ export const ToolCallsDisplay = memo(function ToolCallsDisplay({
   areQuestionsSkipped,
 }: ToolCallsDisplayProps) {
   const { data: preferences } = usePreferences()
+  const simplifyShellToolCommands =
+    preferences?.simplify_shell_tool_commands ?? true
 
   // Separate special tools from regular tools
   // Note: plan approval tools are handled separately outside this component (after content)
@@ -144,9 +147,10 @@ export const ToolCallsDisplay = memo(function ToolCallsDisplay({
                     <div className="overflow-x-auto">
                       <pre className="mt-0.5 max-w-full text-[0.625rem] leading-tight whitespace-pre-wrap break-words">
                         {stripAnsi(
-                          typeof tool.input === 'string'
-                            ? tool.input
-                            : JSON.stringify(tool.input, null, 2)
+                          formatToolInputForDisplay(
+                            tool,
+                            simplifyShellToolCommands
+                          )
                         )}
                       </pre>
                     </div>

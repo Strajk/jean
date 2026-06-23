@@ -1,4 +1,6 @@
 import { Button } from '@/components/ui/button'
+import { usePreferences } from '@/services/preferences'
+import { getDisplayCommand } from '@/lib/shell-command-display'
 import type { CodexCommandApprovalRequest } from '@/types/chat'
 
 interface CodexCommandApprovalRequestProps {
@@ -16,6 +18,11 @@ export function CodexCommandApprovalRequestCard({
   onDecline,
   onCancel,
 }: CodexCommandApprovalRequestProps) {
+  const { data: preferences } = usePreferences()
+  const displayCommand = getDisplayCommand(
+    request.command,
+    preferences?.simplify_shell_tool_commands ?? true
+  )
   const availableDecisionStrings = new Set(
     request.available_decisions?.filter(
       (decision): decision is string => typeof decision === 'string'
@@ -36,7 +43,7 @@ export function CodexCommandApprovalRequestCard({
 
       {request.command ? (
         <pre className="mb-3 overflow-x-auto rounded bg-background px-3 py-2 text-xs">
-          {request.command}
+          {displayCommand}
         </pre>
       ) : null}
 
