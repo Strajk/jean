@@ -2446,6 +2446,21 @@ pub async fn set_sessions_last_opened_bulk(
     Ok(())
 }
 
+/// Clear the last_opened_at timestamp so an actionable session becomes unread again.
+/// This intentionally only reverts the read marker; it does not change run, waiting,
+/// or review state, because the user may want to come back to already-glanced work.
+#[tauri::command]
+pub async fn clear_session_last_opened(app: AppHandle, session_id: String) -> Result<(), String> {
+    log::trace!("Clearing last_opened_at for session: {session_id}");
+
+    if let Ok(Some(mut metadata)) = load_metadata(&app, &session_id) {
+        metadata.last_opened_at = None;
+        save_metadata(&app, &metadata)?;
+    }
+
+    Ok(())
+}
+
 // ============================================================================
 // Chat Commands (now session-based)
 // ============================================================================

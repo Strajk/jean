@@ -5028,6 +5028,7 @@ pub fn run() {
             chat::set_active_session,
             chat::set_session_last_opened,
             chat::set_sessions_last_opened_bulk,
+            chat::clear_session_last_opened,
             // [STRAJK FORK] Highlight-thread commands (ephemeral side discussions).
             // Use the full module path: `generate_handler!` looks up the
             // `__cmd__<name>` shim Tauri generates in the *defining* module,

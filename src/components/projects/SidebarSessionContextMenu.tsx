@@ -1,6 +1,9 @@
 import { type ReactNode, useCallback } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import {
   Archive,
+  Bell,
+  BellOff,
   Eye,
   EyeOff,
   FileText,
@@ -13,6 +16,7 @@ import {
 import { toast } from 'sonner'
 import { copyToClipboard } from '@/lib/clipboard'
 import { useChatStore } from '@/store/chat-store'
+import { isActionable, isUnread } from '@/lib/session-utils'
 import {
   ContextMenu,
   ContextMenuContent,
@@ -25,6 +29,7 @@ import {
   type SessionCardData,
 } from '@/components/chat/session-card-utils'
 import { useWorktree } from '@/services/projects'
+import { setSessionUnreadState } from '@/services/session-read-state'
 
 interface SidebarSessionContextMenuProps {
   card: SessionCardData
@@ -46,6 +51,9 @@ export function SidebarSessionContextMenu({
   children,
 }: SidebarSessionContextMenuProps) {
   const { session, status, label } = card
+  const queryClient = useQueryClient()
+  const sessionIsUnread = isUnread(session)
+  const sessionCanBeUnread = isActionable(session)
   // Upstream rewrote the recap system to render inline from `## Recap` sections in messages;
   // the old `card.hasRecap` flag no longer exists. Leave the menu item enabled — the recap
   // handler will gracefully no-op (or open the empty recap UI) when there's nothing to show.
@@ -54,6 +62,30 @@ export function SidebarSessionContextMenu({
   // Resume command prepends `cd <worktree-path>` so it works from any cwd.
   const { data: worktree } = useWorktree(worktreeId)
   const resumeCommand = getResumeCommand(session, worktree?.path)
+
+  const handleToggleUnread = useCallback(async () => {
+    if (!sessionCanBeUnread) return
+
+    const markUnread = !sessionIsUnread
+
+    try {
+      await setSessionUnreadState(
+        queryClient,
+        worktreeId,
+        session.id,
+        markUnread
+      )
+      toast.success(markUnread ? 'Marked unread' : 'Marked read')
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      toast.error(
+        markUnread ? 'Failed to mark unread' : 'Failed to mark read',
+        {
+          description: message,
+        }
+      )
+    }
+  }, [queryClient, session.id, sessionCanBeUnread, sessionIsUnread, worktreeId])
 
   const handleRename = useCallback(() => {
     onSessionSelect(session.id)
@@ -112,6 +144,21 @@ export function SidebarSessionContextMenu({
             </>
           )}
         </ContextMenuItem>
+        {sessionCanBeUnread && (
+          <ContextMenuItem onSelect={handleToggleUnread}>
+            {sessionIsUnread ? (
+              <>
+                <BellOff className="mr-2 h-4 w-4" />
+                Mark as Read
+              </>
+            ) : (
+              <>
+                <Bell className="mr-2 h-4 w-4" />
+                Mark as Unread
+              </>
+            )}
+          </ContextMenuItem>
+        )}
         {resumeCommand && (
           <ContextMenuItem
             onSelect={() => {
