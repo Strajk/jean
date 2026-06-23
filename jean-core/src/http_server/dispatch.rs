@@ -3334,6 +3334,12 @@ pub async fn dispatch_command(
             crate::chat::set_sessions_last_opened_bulk(app.clone(), session_ids).await?;
             Ok(Value::Null)
         }
+        "clear_session_last_opened" => {
+            let session_id: String = field(&args, "sessionId", "session_id")?;
+            crate::chat::clear_session_last_opened(app.clone(), session_id).await?;
+            emit_cache_invalidation(app, &["session", "sessions"]);
+            Ok(Value::Null)
+        }
 
         // =====================================================================
         // Git & Project (additional)

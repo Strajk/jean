@@ -35,6 +35,7 @@ export type KeybindingAction =
   | 'open_model_dropdown'
   | 'open_thinking_dropdown'
   | 'open_unread_sessions'
+  | 'toggle_active_session_unread'
   | 'cancel_prompt'
   | 'scroll_chat_up'
   | 'scroll_chat_down'
@@ -115,6 +116,7 @@ export const DEFAULT_KEYBINDINGS: KeybindingsMap = {
   open_model_dropdown: 'mod+shift+m',
   open_thinking_dropdown: 'mod+shift+e',
   open_unread_sessions: 'mod+shift+f',
+  toggle_active_session_unread: 'mod+shift+u',
   cancel_prompt: 'mod+alt+backspace',
   scroll_chat_up: 'mod+arrowup',
   scroll_chat_down: 'mod+arrowdown',
@@ -388,6 +390,13 @@ export const KEYBINDING_DEFINITIONS: KeybindingDefinition[] = [
     description: 'Open the finished/unread sessions popover',
     default_shortcut: 'mod+shift+f',
     category: 'navigation',
+  },
+  {
+    action: 'toggle_active_session_unread',
+    label: 'Toggle read/unread',
+    description: 'Mark the current actionable session read or unread',
+    default_shortcut: 'mod+shift+u',
+    category: 'chat',
   },
   {
     action: 'cancel_prompt',

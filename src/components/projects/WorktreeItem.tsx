@@ -1046,7 +1046,9 @@ export function WorktreeItem({
                                 className={cn(
                                   'flex w-full items-center gap-1.5 pl-5 py-1 cursor-pointer text-sm truncate text-left',
                                   isActiveSelected &&
-                                    'text-foreground bg-primary/10 font-medium',
+                                    (isFinished
+                                      ? 'text-foreground bg-green-500/[0.12] font-medium'
+                                      : 'text-foreground bg-primary/10 font-medium'),
                                   !isActiveSelected &&
                                     isActive &&
                                     'text-foreground/80 hover:text-foreground',
@@ -1128,7 +1130,9 @@ export function WorktreeItem({
                           className={cn(
                             'flex w-full items-center gap-1.5 pl-5 py-1 cursor-pointer text-sm truncate text-left',
                             isActiveSelected &&
-                              'text-foreground bg-primary/10 font-medium',
+                              (isFinished
+                                ? 'text-foreground bg-green-500/[0.12] font-medium'
+                                : 'text-foreground bg-primary/10 font-medium'),
                             !isActiveSelected &&
                               isActive &&
                               'text-foreground/80 hover:text-foreground',

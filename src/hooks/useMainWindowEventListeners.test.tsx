@@ -1,3 +1,4 @@
+import { QueryClient } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderHook } from '@testing-library/react'
 import { useChatStore } from '@/store/chat-store'
@@ -248,6 +249,50 @@ describe('useMainWindowEventListeners terminal shortcuts', () => {
     expect(findKeybindingAction('mod+alt+e', DEFAULT_KEYBINDINGS)).toBe(
       'regenerate_session_title'
     )
+  })
+
+  it('maps Cmd/Ctrl+Shift+U to toggle current session read/unread', () => {
+    expect(findKeybindingAction('mod+shift+u', DEFAULT_KEYBINDINGS)).toBe(
+      'toggle_active_session_unread'
+    )
+  })
+
+  it('toggles the active actionable session unread state', async () => {
+    const queryClient = new QueryClient()
+    const session = {
+      id: 'session-1',
+      name: 'Session one',
+      order: 0,
+      created_at: 1,
+      updated_at: 2_000,
+      last_opened_at: 3_000,
+      messages: [],
+      last_run_status: 'completed',
+    } as Session
+    const sessions: WorktreeSessions = {
+      worktree_id: 'worktree-1',
+      active_session_id: 'session-1',
+      version: 2,
+      sessions: [session],
+    }
+    queryClient.setQueryData(chatQueryKeys.sessions('worktree-1'), sessions)
+    useChatStore.setState({
+      activeWorktreeId: 'worktree-1',
+      activeSessionIds: { 'worktree-1': 'session-1' },
+    })
+
+    await expect(
+      toggleActiveSessionUnreadForShortcut(queryClient)
+    ).resolves.toBe(true)
+
+    expect(mockInvoke).toHaveBeenCalledWith('clear_session_last_opened', {
+      sessionId: 'session-1',
+    })
+    expect(
+      queryClient.getQueryData<WorktreeSessions>(
+        chatQueryKeys.sessions('worktree-1')
+      )?.sessions[0]?.last_opened_at
+    ).toBeUndefined()
   })
 
   it('does not resolve terminal shortcuts when the terminal is open but unfocused', () => {

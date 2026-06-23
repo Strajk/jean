@@ -17,6 +17,11 @@ import type {
   Session,
   WorktreeSessions,
 } from '@/types/chat'
+import {
+  getCachedSession,
+  setSessionUnreadState,
+} from '@/services/session-read-state'
+import { isActionable, isUnread } from '@/lib/session-utils'
 import { disposeTerminal, startHeadless } from '@/lib/terminal-instances'
 import { toast } from 'sonner'
 import { useCommandContext } from './use-command-context'
@@ -252,6 +257,52 @@ export function blurFocusedTerminalForShortcut(): boolean {
   }
 
   document.body.focus({ preventScroll: true })
+  return true
+}
+
+export async function toggleActiveSessionUnreadForShortcut(
+  queryClient: QueryClient
+): Promise<boolean> {
+  const uiState = useUIStore.getState()
+  const chatState = useChatStore.getState()
+  const worktreeId =
+    (uiState.sessionChatModalOpen
+      ? uiState.sessionChatModalWorktreeId
+      : null) ??
+    chatState.activeWorktreeId ??
+    useProjectsStore.getState().selectedWorktreeId
+
+  if (!worktreeId) {
+    notify('No session selected', undefined, { type: 'error' })
+    return false
+  }
+
+  const sessionId = chatState.activeSessionIds[worktreeId]
+  if (!sessionId) {
+    notify('No session selected', undefined, { type: 'error' })
+    return false
+  }
+
+  const session = getCachedSession(queryClient, worktreeId, sessionId)
+  if (!session) {
+    notify('Session details are still loading', undefined, { type: 'error' })
+    return false
+  }
+
+  if (!isActionable(session)) {
+    notify(
+      'Session has no finished or waiting activity to mark unread',
+      undefined,
+      {
+        type: 'error',
+      }
+    )
+    return false
+  }
+
+  const markUnread = !isUnread(session)
+  await setSessionUnreadState(queryClient, worktreeId, sessionId, markUnread)
+  toast.success(markUnread ? 'Marked unread' : 'Marked read')
   return true
 }
 
@@ -679,6 +730,14 @@ function executeKeybindingAction(
       logger.debug('Keybinding: open_unread_sessions')
       window.dispatchEvent(new CustomEvent('command:open-unread-sessions'))
       break
+    case 'toggle_active_session_unread': {
+      logger.debug('Keybinding: toggle_active_session_unread')
+      void toggleActiveSessionUnreadForShortcut(queryClient).catch(error => {
+        const message = error instanceof Error ? error.message : String(error)
+        toast.error('Failed to toggle read/unread', { description: message })
+      })
+      break
+    }
     case 'toggle_terminal': {
       logger.debug('Keybinding: toggle_terminal')
       const uiState = useUIStore.getState()

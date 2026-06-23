@@ -33,6 +33,8 @@ preferences pane.
 | `restore_last_archived`            | `Cmd+Shift+Alt+T` | Restore most recently archived item     |
 | `toggle_selected_sidebar_expanded` | `Cmd+Alt+W`       | Expand/collapse selected sidebar item   |
 | `toggle_all_worktrees_expanded`    | `Cmd+Shift+W`     | Expand/collapse all worktree lists      |
+| `open_unread_sessions`             | `Cmd+Shift+F`     | Open finished/unread sessions           |
+| `toggle_active_session_unread`     | `Cmd+Shift+U`     | Mark current session read/unread        |
 
 **Note:** `Cmd` on Mac, `Ctrl` on Windows/Linux.
 
