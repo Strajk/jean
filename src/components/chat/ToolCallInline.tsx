@@ -36,6 +36,7 @@ import { Markdown } from '@/components/ui/markdown'
 import { cn } from '@/lib/utils'
 import { stripAnsi } from '@/lib/strip-ansi'
 import { getFilename } from '@/lib/path-utils'
+import { getDisplayCommand } from '@/lib/shell-command-display'
 import {
   Collapsible,
   CollapsibleContent,
@@ -418,8 +419,12 @@ export function ToolCallInline({
     getToolCallExpansionId(toolCall),
     preferences?.expand_tool_calls_by_default ?? false
   )
-  const { icon, label, detail, filePath, expandedContent } =
-    getToolDisplay(toolCall)
+  const simplifyShellToolCommands =
+    preferences?.simplify_shell_tool_commands ?? true
+  const { icon, label, detail, filePath, expandedContent } = getToolDisplay(
+    toolCall,
+    simplifyShellToolCommands
+  )
 
   const handleFileClick = (e: React.MouseEvent) => {
     e.preventDefault()
@@ -802,8 +807,12 @@ function SubToolItem({ toolCall, onFileClick }: SubToolItemProps) {
     getToolCallExpansionId(toolCall),
     preferences?.expand_tool_calls_by_default ?? false
   )
-  const { icon, label, detail, filePath, expandedContent } =
-    getToolDisplay(toolCall)
+  const simplifyShellToolCommands =
+    preferences?.simplify_shell_tool_commands ?? true
+  const { icon, label, detail, filePath, expandedContent } = getToolDisplay(
+    toolCall,
+    simplifyShellToolCommands
+  )
 
   const handleFileClick = (e: React.MouseEvent) => {
     e.preventDefault()
@@ -1258,7 +1267,10 @@ function ScheduleWakeupCountdown({ toolCallId }: ScheduleWakeupIndicatorProps) {
   return <span>fired</span>
 }
 
-function getToolDisplay(toolCall: ToolCall): ToolDisplay {
+function getToolDisplay(
+  toolCall: ToolCall,
+  simplifyShellToolCommands = true
+): ToolDisplay {
   const normalized = normalizeToolCallForDisplay(
     toolCall.name,
     (toolCall.input ?? {}) as Record<string, unknown>
@@ -1323,9 +1335,15 @@ function getToolDisplay(toolCall: ToolCall): ToolDisplay {
     case 'Bash': {
       const command = input.command as string | undefined
       const description = input.description as string | undefined
+      // Codex app-server reports the actual shell invocation (`/bin/zsh -lc ...`).
+      // Display the user script by default while preserving raw input in history.
+      const displayCommand = getDisplayCommand(
+        command,
+        simplifyShellToolCommands
+      )
       const header = description
-        ? `${description}\n\n$ ${command ?? '(no command)'}`
-        : `$ ${command ?? '(no command)'}`
+        ? `${description}\n\n$ ${displayCommand ?? '(no command)'}`
+        : `$ ${displayCommand ?? '(no command)'}`
       // Surface stdout/stderr in the main expanded body so bash results are
       // visible without relying on a separate "Output:" panel (issue #572).
       const output = toolCall.output?.trim()
@@ -1333,7 +1351,7 @@ function getToolDisplay(toolCall: ToolCall): ToolDisplay {
       return {
         icon: <Terminal className="h-4 w-4 shrink-0" />,
         label: 'Bash',
-        detail: command, // CSS truncate handles overflow — no JS truncation needed
+        detail: displayCommand, // CSS truncate handles overflow — no JS truncation needed
         expandedContent: hasOutput ? (
           <div className="space-y-2">
             <div className="whitespace-pre-wrap">{header}</div>

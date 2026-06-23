@@ -15,12 +15,20 @@ import type { ToolCall } from '@/types/chat'
 import { resetToolCallExpansionStateForTests } from './tool-call-expansion-state'
 
 const inlineFileDiffProps = vi.hoisted(() => [] as Record<string, unknown>[])
+const preferenceState = vi.hoisted(() => ({
+  data: undefined as
+    | {
+        expand_tool_calls_by_default?: boolean
+        simplify_shell_tool_commands?: boolean
+      }
+    | undefined,
+}))
 type InlineFileDiffProps = ComponentProps<
   typeof InlineFileDiffModule.InlineFileDiff
 >
 
 vi.mock('@/services/preferences', () => ({
-  usePreferences: () => ({ data: undefined }),
+  usePreferences: () => ({ data: preferenceState.data }),
 }))
 
 vi.mock('./InlineFileDiff', async importOriginal => {
@@ -47,6 +55,7 @@ function clickExpandTrigger() {
 describe('ToolCallInline', () => {
   beforeEach(() => {
     inlineFileDiffProps.length = 0
+    preferenceState.data = undefined
     resetToolCallExpansionStateForTests()
   })
 
@@ -169,6 +178,42 @@ describe('ToolCallInline', () => {
     render(<ToolCallInline toolCall={toolCall} />)
 
     expect(screen.getByText('Path: /tmp/remount.ts')).toBeVisible()
+  })
+
+  it('simplifies Codex shell-wrapped Bash commands by default', () => {
+    render(
+      <ToolCallInline
+        toolCall={{
+          id: 'tool-shell-wrapper-1',
+          name: 'Bash',
+          input: { command: '/bin/zsh -lc "git status --short"' },
+        }}
+      />
+    )
+
+    expect(screen.getByText('git status --short')).toBeInTheDocument()
+    expect(screen.queryByText(/\/bin\/zsh -lc/)).not.toBeInTheDocument()
+
+    clickExpandTrigger()
+    expect(screen.getByText('$ git status --short')).toBeInTheDocument()
+  })
+
+  it('can show raw shell-wrapped Bash commands when simplification is disabled', () => {
+    preferenceState.data = { simplify_shell_tool_commands: false }
+
+    render(
+      <ToolCallInline
+        toolCall={{
+          id: 'tool-shell-wrapper-raw',
+          name: 'Bash',
+          input: { command: '/bin/zsh -lc "git status --short"' },
+        }}
+      />
+    )
+
+    expect(
+      screen.getByText('/bin/zsh -lc "git status --short"')
+    ).toBeInTheDocument()
   })
 
   it('renders Cursor EnterPlanMode instructions', () => {

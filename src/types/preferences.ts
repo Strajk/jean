@@ -1299,6 +1299,7 @@ export interface AppPreferences {
   wsl_distro: string // WSL distro name, e.g. "Ubuntu"
   coderabbit_cli_source?: 'jean' | 'path' // CodeRabbit CLI source: 'jean' (managed) or 'path' (system PATH)
   expand_tool_calls_by_default: boolean // Expand all tool call collapsibles by default
+  simplify_shell_tool_commands: boolean // Hide shell wrapper prefixes like /bin/zsh -lc in Bash tool calls
   window_vibrancy: boolean // macOS window vibrancy effect (high GPU cost, default false)
   /** Bell ring animation on the finished-sessions titlebar badge (default true) */
   finished_session_animation_enabled?: boolean
@@ -2442,6 +2443,7 @@ export const defaultPreferences: AppPreferences = {
   wsl_distro: '', // Default: empty
   coderabbit_cli_source: 'jean', // Default: Jean-managed
   expand_tool_calls_by_default: false, // Default: collapsed
+  simplify_shell_tool_commands: true, // Default: show the script, not Codex shell wrapper
   window_vibrancy: false, // Default: disabled (high GPU cost)
   finished_session_animation_enabled: true, // Default: bell ring on finished-sessions badge
   terminal_background: 'auto',

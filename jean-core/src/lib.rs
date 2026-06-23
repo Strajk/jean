@@ -459,6 +459,8 @@ pub struct AppPreferences {
     pub linear_mcporter_binary: Option<String>,
     #[serde(default = "default_highlight_thread_backend")]
     pub highlight_thread_backend: String, // Backend for "Ask about this" highlight side-threads: "claude" or "codex"
+    #[serde(default = "default_simplify_shell_tool_commands")]
+    pub simplify_shell_tool_commands: bool, // Hide shell wrapper prefixes like /bin/zsh -lc in Bash tool calls
 }
 
 fn default_finished_session_animation_enabled() -> bool {
@@ -733,6 +735,10 @@ fn default_esc_closes_session() -> bool {
 
 fn default_highlight_thread_backend() -> String {
     "claude".to_string()
+}
+
+fn default_simplify_shell_tool_commands() -> bool {
+    true
 }
 
 fn default_execution_mode() -> String {
@@ -2836,6 +2842,7 @@ impl Default for AppPreferences {
             linear_mcporter_team: None,
             linear_mcporter_binary: None,
             highlight_thread_backend: default_highlight_thread_backend(),
+            simplify_shell_tool_commands: default_simplify_shell_tool_commands(),
         }
     }
 }
