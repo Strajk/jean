@@ -56,6 +56,7 @@ export type KeybindingAction =
   | 'regenerate_session_title'
   | 'navigate_back'
   | 'navigate_forward'
+  | 'toggle_selected_sidebar_expanded'
   | 'toggle_all_worktrees_expanded'
   | 'open_session_history'
   | 'toggle_session_scratchpad'
@@ -133,6 +134,7 @@ export const DEFAULT_KEYBINDINGS: KeybindingsMap = {
   regenerate_session_title: 'mod+alt+e',
   navigate_back: 'mod+bracketleft',
   navigate_forward: 'mod+bracketright',
+  toggle_selected_sidebar_expanded: 'mod+alt+w',
   toggle_all_worktrees_expanded: 'mod+shift+w',
   open_session_history: 'mod+shift+h',
   toggle_session_scratchpad: 'mod+j',
@@ -520,6 +522,14 @@ export const KEYBINDING_DEFINITIONS: KeybindingDefinition[] = [
     label: 'Go forward',
     description: 'Navigate forward in session history',
     default_shortcut: 'mod+bracketright',
+    category: 'navigation',
+  },
+  {
+    action: 'toggle_selected_sidebar_expanded',
+    label: 'Toggle selected sidebar item',
+    description:
+      'Expand or collapse the selected project or worktree session list',
+    default_shortcut: 'mod+alt+w',
     category: 'navigation',
   },
   {

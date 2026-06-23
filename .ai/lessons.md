@@ -18,3 +18,7 @@ When verifying local Jean builds, use the release bundle at `/Users/strajk/dev/c
 ## Lesson: Jean local TCC permissions need stable signing
 
 When rebuilding Jean locally, preserve macOS TCC permissions by ensuring the direct release bundle is signed with the stable `Jean Local Dev` certificate, not ad-hoc `signingIdentity: "-"`. Verify with `codesign -d -r- src-tauri/target/release/bundle/macos/Jean.app`; it should contain `identifier "com.jean.desktop" and certificate leaf = H"c52407f2120310b4e81e74c47c9fae70e6576d07"`.
+
+## Lesson: Keep related Jean keybindings in the same shortcut family
+
+When adding a Jean keyboard shortcut, first inspect adjacent existing keybindings and choose a default that fits that family. For sidebar worktree expansion, prefer the `Cmd/Ctrl+W` family: `mod+shift+w` toggles all worktrees, so `mod+alt+w` is the better default for toggling the selected project/worktree instead of an unrelated key like `mod+shift+x`.

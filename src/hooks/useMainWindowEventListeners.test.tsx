@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useChatStore } from '@/store/chat-store'
 import { useTerminalStore } from '@/store/terminal-store'
 import { useUIStore } from '@/store/ui-store'
+import { useProjectsStore } from '@/store/projects-store'
 import {
   addTerminalTabForShortcut,
   blurFocusedTerminalForShortcut,
@@ -14,6 +15,7 @@ import {
   shouldLetPlanDialogHandleAction,
   switchActiveTerminalTabByIndexForShortcut,
   toggleActiveSessionUnreadForShortcut,
+  toggleSelectedSidebarExpansionForShortcut,
 } from './useMainWindowEventListeners'
 import { DEFAULT_KEYBINDINGS } from '@/types/keybindings'
 import { chatQueryKeys } from '@/services/chat'
@@ -130,6 +132,15 @@ describe('useMainWindowEventListeners terminal shortcuts', () => {
       modalTerminalDockMode: 'floating',
       modalTerminalWidth: 400,
       modalTerminalHeight: 280,
+    })
+
+    useProjectsStore.setState({
+      selectedProjectId: null,
+      selectedWorktreeId: null,
+      expandedProjectIds: new Set<string>(),
+      expandedWorktreeIds: new Set<string>(),
+      expandedFolderIds: new Set<string>(),
+      projectSettingsDialogOpen: false,
     })
 
     useUIStore.setState({
@@ -478,6 +489,88 @@ describe('dialog overlay keybinding passthrough', () => {
         'open_in_modal',
         useUIStore.getState()
       )
+    ).toBe(false)
+  })
+})
+
+describe('selected sidebar expansion shortcut', () => {
+  beforeEach(() => {
+    document.body.innerHTML = ''
+    useProjectsStore.setState({
+      selectedProjectId: null,
+      selectedWorktreeId: null,
+      expandedProjectIds: new Set<string>(),
+      expandedWorktreeIds: new Set<string>(),
+    })
+    useChatStore.setState({
+      activeWorktreeId: null,
+      activeWorktreePath: null,
+    })
+    useUIStore.setState({
+      sessionChatModalOpen: false,
+      sessionChatModalWorktreeId: null,
+    })
+  })
+
+  it('maps Cmd/Ctrl+Alt+W to the selected sidebar toggle action', () => {
+    expect(findKeybindingAction('mod+alt+w', DEFAULT_KEYBINDINGS)).toBe(
+      'toggle_selected_sidebar_expanded'
+    )
+  })
+
+  it('toggles the selected project when no worktree is selected', () => {
+    useProjectsStore.setState({ selectedProjectId: 'project-1' })
+
+    expect(toggleSelectedSidebarExpansionForShortcut()).toBe(true)
+    expect(
+      useProjectsStore.getState().expandedProjectIds.has('project-1')
+    ).toBe(true)
+
+    expect(toggleSelectedSidebarExpansionForShortcut()).toBe(true)
+    expect(
+      useProjectsStore.getState().expandedProjectIds.has('project-1')
+    ).toBe(false)
+  })
+
+  it('expands the selected project before toggling selected worktree sessions', () => {
+    useProjectsStore.setState({
+      selectedProjectId: 'project-1',
+      selectedWorktreeId: 'worktree-1',
+    })
+
+    expect(toggleSelectedSidebarExpansionForShortcut()).toBe(true)
+    expect(
+      useProjectsStore.getState().expandedProjectIds.has('project-1')
+    ).toBe(true)
+    expect(
+      useProjectsStore.getState().expandedWorktreeIds.has('worktree-1')
+    ).toBe(true)
+
+    expect(toggleSelectedSidebarExpansionForShortcut()).toBe(true)
+    expect(
+      useProjectsStore.getState().expandedWorktreeIds.has('worktree-1')
+    ).toBe(false)
+    expect(
+      useProjectsStore.getState().expandedProjectIds.has('project-1')
+    ).toBe(true)
+  })
+
+  it('prefers the active session modal worktree over sidebar selection', () => {
+    useProjectsStore.setState({
+      selectedProjectId: 'project-1',
+      selectedWorktreeId: 'sidebar-worktree',
+    })
+    useUIStore.setState({
+      sessionChatModalOpen: true,
+      sessionChatModalWorktreeId: 'modal-worktree',
+    })
+
+    expect(toggleSelectedSidebarExpansionForShortcut()).toBe(true)
+    expect(
+      useProjectsStore.getState().expandedWorktreeIds.has('modal-worktree')
+    ).toBe(true)
+    expect(
+      useProjectsStore.getState().expandedWorktreeIds.has('sidebar-worktree')
     ).toBe(false)
   })
 })

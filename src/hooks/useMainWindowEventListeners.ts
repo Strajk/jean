@@ -211,6 +211,32 @@ export function switchActiveTerminalTabByIndexForShortcut(
   return true
 }
 
+export function toggleSelectedSidebarExpansionForShortcut(): boolean {
+  const projectsStore = useProjectsStore.getState()
+  const uiStore = useUIStore.getState()
+  const chatStore = useChatStore.getState()
+
+  const targetWorktreeId = uiStore.sessionChatModalOpen
+    ? (uiStore.sessionChatModalWorktreeId ?? chatStore.activeWorktreeId)
+    : (chatStore.activeWorktreeId ?? projectsStore.selectedWorktreeId)
+
+  if (targetWorktreeId) {
+    if (!projectsStore.expandedWorktreeIds.has(targetWorktreeId)) {
+      const projectId = projectsStore.selectedProjectId
+      if (projectId) projectsStore.expandProject(projectId)
+    }
+    projectsStore.toggleWorktreeExpanded(targetWorktreeId)
+    return true
+  }
+
+  if (projectsStore.selectedProjectId) {
+    projectsStore.toggleProjectExpanded(projectsStore.selectedProjectId)
+    return true
+  }
+
+  return false
+}
+
 /**
  * Main window event listeners - handles global keyboard shortcuts and other app-level events
  *
@@ -702,6 +728,11 @@ function executeKeybindingAction(
           )
         }, 50)
       }
+      break
+    }
+    case 'toggle_selected_sidebar_expanded': {
+      logger.debug('Keybinding: toggle_selected_sidebar_expanded')
+      toggleSelectedSidebarExpansionForShortcut()
       break
     }
     case 'toggle_all_worktrees_expanded': {
