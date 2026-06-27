@@ -45,6 +45,7 @@ describe('computeSessionCardData', () => {
       reviewingSessions: {},
       pendingPermissionDenials: {},
       sessionLabels: {},
+      sessionDigests: {},
       ...overrides,
     }
   }

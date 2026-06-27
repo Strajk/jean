@@ -114,6 +114,7 @@ import { OpenPRsBadge } from '@/components/shared/OpenPRsBadge'
 import { FailedRunsBadge } from '@/components/shared/FailedRunsBadge'
 import { SecurityAlertsBadge } from '@/components/shared/SecurityAlertsBadge'
 import { PlanDialog } from '@/components/chat/PlanDialog'
+import { RecapDialog } from '@/components/chat/RecapDialog'
 import { SessionChatModal } from '@/components/chat/SessionChatModal'
 
 import { LabelModal } from '@/components/chat/LabelModal'
@@ -2197,6 +2198,11 @@ export function ProjectCanvasView({ projectId }: ProjectCanvasViewProps) {
     planApprovalContext,
     planDialogCard,
     closePlanDialog,
+    recapDialogDigest,
+    isRecapDialogOpen,
+    isGeneratingRecap,
+    regenerateRecap,
+    closeRecapDialog,
   } = useCanvasShortcutEvents({
     selectedCard,
     enabled: !selectedWorktreeModal && selectedIndex !== null,
@@ -3535,6 +3541,15 @@ export function ProjectCanvasView({ projectId }: ProjectCanvasViewProps) {
           }
         />
       ) : null}
+
+      {/* Recap Dialog (on-demand recap on canvas). See xx-recap-banner.md. */}
+      <RecapDialog
+        digest={recapDialogDigest}
+        isOpen={isRecapDialogOpen}
+        onClose={closeRecapDialog}
+        isGenerating={isGeneratingRecap}
+        onRegenerate={regenerateRecap}
+      />
 
       {/* Worktree Label Modal */}
       <LabelModal

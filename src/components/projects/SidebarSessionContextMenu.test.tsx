@@ -95,6 +95,7 @@ function card(sessionData: Session): SessionCardData {
     planContent: null,
     pendingPlanMessageId: null,
     label: null,
+    recapDigest: null,
   }
 }
 

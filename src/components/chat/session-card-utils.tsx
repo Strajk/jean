@@ -11,6 +11,7 @@ import {
   type ContentBlock,
   type PermissionDenial,
   type LabelData,
+  type SessionDigest,
 } from '@/types/chat'
 import { getNativeTerminalResumeLaunch } from '@/lib/native-cli-session'
 import { findPlanFilePath, resolvePlanContent } from './tool-call-utils'
@@ -39,6 +40,8 @@ export interface SessionCardData {
   planContent: string | null
   pendingPlanMessageId: string | null
   label: LabelData | null
+  /** On-demand recap digest (Zustand cache, falling back to persisted). See xx-recap-banner.md. */
+  recapDigest: SessionDigest | null
 }
 
 export interface SessionCardProps {
@@ -130,6 +133,7 @@ export interface ChatStoreState {
   reviewingSessions: Record<string, boolean>
   pendingPermissionDenials: Record<string, PermissionDenial[]>
   sessionLabels: Record<string, LabelData>
+  sessionDigests: Record<string, SessionDigest>
 }
 
 export function sessionCanBeWaiting(session: Session): boolean {
@@ -202,6 +206,7 @@ export function computeSessionCardData(
     reviewingSessions,
     pendingPermissionDenials,
     sessionLabels,
+    sessionDigests,
   } = storeState
 
   const sessionSending = sendingSessionIds[session.id] ?? false
@@ -395,6 +400,10 @@ export function computeSessionCardData(
   // Label from Zustand store (populated from persisted data on load)
   const label = sessionLabels[session.id] ?? null
 
+  // On-demand recap digest: Zustand cache (freshly generated) has priority,
+  // falling back to the persisted digest. See xx-recap-banner.md.
+  const recapDigest = sessionDigests[session.id] ?? session.digest ?? null
+
   return {
     session,
     status,
@@ -409,6 +418,7 @@ export function computeSessionCardData(
     planContent,
     pendingPlanMessageId,
     label,
+    recapDigest,
   }
 }
 

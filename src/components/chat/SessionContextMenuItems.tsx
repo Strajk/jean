@@ -73,9 +73,9 @@ export function SessionContextMenuItems({
   const queryClient = useQueryClient()
   const sessionIsUnread = isUnread(session)
   const sessionCanBeUnread = isActionable(session)
-  // Upstream rewrote recap to render inline from `## Recap` message sections, so
-  // the Recap item is always enabled; the open-recap handler sends an on-demand
-  // recap-request prompt to the active session.
+  // [strajk-fork] On-demand recap is always available; the open-recap handler
+  // generates a SessionDigest and surfaces it via the recap banner (chat) or
+  // dialog (canvas). See xx-recap-banner.md.
   const hasPlan = !!(card.planFilePath || card.planContent)
   // Resume command prepends `cd <worktree-path>` so it works from any cwd.
   const resumeCommand = getResumeCommand(session, worktreePath)

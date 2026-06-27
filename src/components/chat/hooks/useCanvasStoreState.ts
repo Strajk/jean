@@ -36,6 +36,7 @@ export function useCanvasStoreState(): ChatStoreState {
     state => state.pendingPermissionDenials
   )
   const sessionLabels = useChatStore(state => state.sessionLabels)
+  const sessionDigests = useChatStore(state => state.sessionDigests)
 
   return useMemo(
     () => ({
@@ -49,6 +50,7 @@ export function useCanvasStoreState(): ChatStoreState {
       reviewingSessions,
       pendingPermissionDenials,
       sessionLabels,
+      sessionDigests,
     }),
     [
       sendingSessionIds,
@@ -60,6 +62,7 @@ export function useCanvasStoreState(): ChatStoreState {
       reviewingSessions,
       pendingPermissionDenials,
       sessionLabels,
+      sessionDigests,
     ]
   )
 }

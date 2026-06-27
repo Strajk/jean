@@ -1160,6 +1160,11 @@ pub struct MagicPrompts {
     pub code_review: Option<String>,
     #[serde(default)]
     pub context_summary: Option<String>,
+    // [strajk-fork] On-demand session recap (RecapBanner/RecapDialog) digest
+    // prompt. None = use built-in default_session_recap_prompt. See
+    // xx-recap-banner.md.
+    #[serde(default)]
+    pub session_recap: Option<String>,
     #[serde(default)]
     pub resolve_conflicts: Option<String>,
     #[serde(default)]
@@ -1434,6 +1439,22 @@ Format as clean markdown. Be concise but capture reasoning.
 <conversation>
 {conversation}
 </conversation>"#
+        .to_string()
+}
+
+// [strajk-fork] Default prompt for on-demand session recap digest generation.
+// {conversation} is replaced with the formatted transcript. See xx-recap-banner.md.
+fn default_session_recap_prompt() -> String {
+    r#"You are a summarization assistant. Your ONLY job is to summarize the following conversation transcript. Do NOT continue the conversation or take any actions. Just summarize.
+
+CONVERSATION TRANSCRIPT:
+{conversation}
+
+END OF TRANSCRIPT.
+
+Now provide a brief summary with exactly two fields:
+- chat_summary: One sentence (max 100 chars) describing the overall goal and current status
+- last_action: One sentence (max 200 chars) describing what was just completed in the last exchange"#
         .to_string()
 }
 
@@ -1817,6 +1838,8 @@ pub struct MagicPromptModels {
     pub code_review_model: String,
     #[serde(default = "default_model")]
     pub context_summary_model: String,
+    #[serde(default = "default_sonnet_model")]
+    pub session_recap_model: String,
     #[serde(default = "default_model")]
     pub resolve_conflicts_model: String,
     #[serde(default = "default_sonnet_model")]
@@ -1847,6 +1870,7 @@ impl Default for MagicPromptModels {
             commit_message_model: default_sonnet_model(),
             code_review_model: default_model(),
             context_summary_model: default_model(),
+            session_recap_model: default_sonnet_model(),
             resolve_conflicts_model: default_model(),
             release_notes_model: default_sonnet_model(),
             session_naming_model: default_sonnet_model(),
@@ -1939,6 +1963,8 @@ pub struct MagicPromptProviders {
     #[serde(default)]
     pub context_summary_provider: Option<String>,
     #[serde(default)]
+    pub session_recap_provider: Option<String>,
+    #[serde(default)]
     pub resolve_conflicts_provider: Option<String>,
     #[serde(default)]
     pub release_notes_provider: Option<String>,
@@ -1972,6 +1998,8 @@ pub struct MagicPromptBackends {
     #[serde(default)]
     pub context_summary_backend: Option<String>,
     #[serde(default)]
+    pub session_recap_backend: Option<String>,
+    #[serde(default)]
     pub resolve_conflicts_backend: Option<String>,
     #[serde(default)]
     pub release_notes_backend: Option<String>,
@@ -2004,6 +2032,8 @@ pub struct MagicPromptReasoningEfforts {
     pub code_review_effort: Option<String>,
     #[serde(default)]
     pub context_summary_effort: Option<String>,
+    #[serde(default)]
+    pub session_recap_effort: Option<String>,
     #[serde(default)]
     pub resolve_conflicts_effort: Option<String>,
     #[serde(default)]
@@ -2069,7 +2099,7 @@ impl MagicPrompts {
     /// This ensures users who never customized a prompt get auto-updated defaults.
     fn migrate_defaults(&mut self) {
         type DefaultEntry<'a> = (fn() -> String, &'a mut Option<String>);
-        let defaults: [DefaultEntry; 17] = [
+        let defaults: [DefaultEntry; 18] = [
             (
                 default_investigate_issue_prompt,
                 &mut self.investigate_issue,
@@ -2079,6 +2109,7 @@ impl MagicPrompts {
             (default_commit_message_prompt, &mut self.commit_message),
             (default_code_review_prompt, &mut self.code_review),
             (default_context_summary_prompt, &mut self.context_summary),
+            (default_session_recap_prompt, &mut self.session_recap),
             (
                 default_resolve_conflicts_prompt,
                 &mut self.resolve_conflicts,
@@ -5110,6 +5141,9 @@ pub fn run() {
             chat::delete_context_file,
             chat::rename_saved_context,
             chat::generate_context_from_session,
+            // Chat commands - Session digest (on-demand recap)
+            chat::generate_session_digest,
+            chat::update_session_digest,
             // Chat commands - Real-time setting sync
             chat::broadcast_session_setting,
             // Chat commands - Debug info

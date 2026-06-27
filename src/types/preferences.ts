@@ -57,6 +57,8 @@ export interface MagicPrompts {
   code_review: string | null
   /** Prompt for context summarization */
   context_summary: string | null
+  /** Prompt for on-demand session recap digest generation ({conversation} placeholder) */
+  session_recap: string | null
   /** Prompt for resolving git conflicts (appended to conflict resolution messages) */
   resolve_conflicts: string | null
   /** Prompt for investigating failed GitHub Actions workflow runs */
@@ -317,6 +319,21 @@ Format as clean markdown. Be concise but capture reasoning.
 <conversation>
 {conversation}
 </conversation>`
+
+/**
+ * Default prompt for on-demand session recap digest generation.
+ * Must keep the {conversation} placeholder. [strajk-fork] See xx-recap-banner.md.
+ */
+export const DEFAULT_SESSION_RECAP_PROMPT = `You are a summarization assistant. Your ONLY job is to summarize the following conversation transcript. Do NOT continue the conversation or take any actions. Just summarize.
+
+CONVERSATION TRANSCRIPT:
+{conversation}
+
+END OF TRANSCRIPT.
+
+Now provide a brief summary with exactly two fields:
+- chat_summary: One sentence (max 100 chars) describing the overall goal and current status
+- last_action: One sentence (max 200 chars) describing what was just completed in the last exchange`
 
 /** Default prompt for resolving git conflicts */
 export const DEFAULT_RESOLVE_CONFLICTS_PROMPT = `Please help me resolve these conflicts. Analyze the diff above, explain what's conflicting in each file, and guide me through resolving each conflict.
@@ -711,6 +728,7 @@ export const DEFAULT_MAGIC_PROMPTS: MagicPrompts = {
   commit_message: null,
   code_review: null,
   context_summary: null,
+  session_recap: null,
   resolve_conflicts: null,
   investigate_workflow_run: null,
   release_notes: null,
@@ -736,6 +754,7 @@ export interface MagicPromptModels {
   commit_message_model: MagicPromptModel
   code_review_model: MagicPromptModel
   context_summary_model: MagicPromptModel
+  session_recap_model: MagicPromptModel
   resolve_conflicts_model: MagicPromptModel
   release_notes_model: MagicPromptModel
   session_naming_model: MagicPromptModel
@@ -757,6 +776,7 @@ export interface MagicPromptReasoningEfforts {
   commit_message_effort: MagicPromptReasoningEffort
   code_review_effort: MagicPromptReasoningEffort
   context_summary_effort: MagicPromptReasoningEffort
+  session_recap_effort: MagicPromptReasoningEffort
   resolve_conflicts_effort: MagicPromptReasoningEffort
   release_notes_effort: MagicPromptReasoningEffort
   session_naming_effort: MagicPromptReasoningEffort
@@ -775,6 +795,7 @@ export const DEFAULT_MAGIC_PROMPT_MODELS: MagicPromptModels = {
   commit_message_model: 'sonnet',
   code_review_model: 'claude-opus-4-8[1m]',
   context_summary_model: 'claude-opus-4-8[1m]',
+  session_recap_model: 'sonnet',
   resolve_conflicts_model: 'claude-opus-4-8[1m]',
   release_notes_model: 'sonnet',
   session_naming_model: 'sonnet',
@@ -795,6 +816,7 @@ function makeMagicPromptModelsPreset(
     commit_message_model: model,
     code_review_model: model,
     context_summary_model: model,
+    session_recap_model: model,
     resolve_conflicts_model: model,
     release_notes_model: model,
     session_naming_model: model,
@@ -822,6 +844,7 @@ export const OPENCODE_DEFAULT_MAGIC_PROMPT_MODELS: MagicPromptModels = {
   commit_message_model: 'opencode/gpt-5.5',
   code_review_model: 'opencode/gpt-5.5',
   context_summary_model: 'opencode/gpt-5.5',
+  session_recap_model: 'opencode/gpt-5.5',
   resolve_conflicts_model: 'opencode/gpt-5.5',
   release_notes_model: 'opencode/gpt-5.5',
   session_naming_model: 'opencode/gpt-5.5',
@@ -852,6 +875,7 @@ export const DEFAULT_MAGIC_PROMPT_EFFORTS: MagicPromptReasoningEfforts = {
   commit_message_effort: null,
   code_review_effort: null,
   context_summary_effort: null,
+  session_recap_effort: null,
   resolve_conflicts_effort: null,
   release_notes_effort: null,
   session_naming_effort: null,
@@ -899,6 +923,7 @@ export const CODEX_DEFAULT_MAGIC_PROMPT_EFFORTS: MagicPromptReasoningEfforts = {
   commit_message_effort: 'low',
   code_review_effort: 'medium',
   context_summary_effort: 'medium',
+  session_recap_effort: 'low',
   resolve_conflicts_effort: 'medium',
   release_notes_effort: 'low',
   session_naming_effort: 'low',
@@ -926,6 +951,7 @@ export interface MagicPromptProviders {
   commit_message_provider: string | null
   code_review_provider: string | null
   context_summary_provider: string | null
+  session_recap_provider: string | null
   resolve_conflicts_provider: string | null
   release_notes_provider: string | null
   session_naming_provider: string | null
@@ -944,6 +970,7 @@ export const DEFAULT_MAGIC_PROMPT_PROVIDERS: MagicPromptProviders = {
   commit_message_provider: null,
   code_review_provider: null,
   context_summary_provider: null,
+  session_recap_provider: null,
   resolve_conflicts_provider: null,
   release_notes_provider: null,
   session_naming_provider: null,
@@ -966,6 +993,7 @@ export interface MagicPromptBackends {
   commit_message_backend: string | null
   code_review_backend: string | null
   context_summary_backend: string | null
+  session_recap_backend: string | null
   resolve_conflicts_backend: string | null
   release_notes_backend: string | null
   session_naming_backend: string | null
@@ -984,6 +1012,7 @@ export const DEFAULT_MAGIC_PROMPT_BACKENDS: MagicPromptBackends = {
   commit_message_backend: null,
   code_review_backend: null,
   context_summary_backend: null,
+  session_recap_backend: null,
   resolve_conflicts_backend: null,
   release_notes_backend: null,
   session_naming_backend: null,
@@ -1002,6 +1031,7 @@ function makeBackendsPreset(backend: string): MagicPromptBackends {
     commit_message_backend: backend,
     code_review_backend: backend,
     context_summary_backend: backend,
+    session_recap_backend: backend,
     resolve_conflicts_backend: backend,
     release_notes_backend: backend,
     session_naming_backend: backend,

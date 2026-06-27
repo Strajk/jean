@@ -1492,6 +1492,19 @@ pub async fn dispatch_command(
             to_value(result)
         }
 
+        // Chat - Session digest (on-demand recap)
+        "generate_session_digest" => {
+            let session_id: String = field(&args, "sessionId", "session_id")?;
+            let result = crate::chat::generate_session_digest(app.clone(), session_id).await?;
+            to_value(result)
+        }
+        "update_session_digest" => {
+            let session_id: String = field(&args, "sessionId", "session_id")?;
+            let digest: crate::chat::types::SessionDigest = from_field(&args, "digest")?;
+            crate::chat::update_session_digest(app.clone(), session_id, digest).await?;
+            Ok(Value::Null)
+        }
+
         // =====================================================================
         // Chat - File operations
         // =====================================================================

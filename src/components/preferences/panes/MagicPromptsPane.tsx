@@ -51,6 +51,7 @@ import {
   DEFAULT_COMMIT_MESSAGE_PROMPT,
   DEFAULT_CODE_REVIEW_PROMPT,
   DEFAULT_CONTEXT_SUMMARY_PROMPT,
+  DEFAULT_SESSION_RECAP_PROMPT,
   DEFAULT_RESOLVE_CONFLICTS_PROMPT,
   DEFAULT_INVESTIGATE_WORKFLOW_RUN_PROMPT,
   DEFAULT_INVESTIGATE_SECURITY_ALERT_PROMPT,
@@ -447,6 +448,24 @@ const PROMPT_SECTIONS: PromptSection[] = [
           },
         ],
         defaultValue: DEFAULT_CONTEXT_SUMMARY_PROMPT,
+        defaultModel: 'sonnet',
+      },
+      {
+        // [strajk-fork] On-demand recap digest prompt. See xx-recap-banner.md.
+        key: 'session_recap',
+        modelKey: 'session_recap_model',
+        providerKey: 'session_recap_provider',
+        backendKey: 'session_recap_backend',
+        label: 'Session Recap',
+        description:
+          'Prompt for the on-demand session recap (recap banner / dialog). Must return chat_summary and last_action.',
+        variables: [
+          {
+            name: '{conversation}',
+            description: 'Full conversation transcript',
+          },
+        ],
+        defaultValue: DEFAULT_SESSION_RECAP_PROMPT,
         defaultModel: 'sonnet',
       },
       {

@@ -23,6 +23,7 @@ import {
   type CodexDynamicToolCallRequest,
   type ExecutionMode,
   type LabelData,
+  type SessionDigest,
   type ScheduledWakeup,
   type TextHighlight,
   EXECUTION_MODE_CYCLE,
@@ -104,6 +105,12 @@ interface ChatUIState {
 
   // Set of session IDs currently sending (supports multiple concurrent sessions)
   sendingSessionIds: Record<string, boolean>
+
+  // [strajk-fork] On-demand recap (RecapBanner/RecapDialog). See xx-recap-banner.md.
+  // Sessions that completed while out of focus, need digest on open
+  pendingDigestSessionIds: Record<string, boolean>
+  // Generated session digests (cached until dismissed)
+  sessionDigests: Record<string, SessionDigest>
 
   // Timestamp of last addSendingSession call per session — used to protect new sends
   // from stale completion events arriving from a previous cancelled run
@@ -392,6 +399,13 @@ interface ChatUIState {
   addSendingSession: (sessionId: string, startTime?: number) => void
   removeSendingSession: (sessionId: string) => void
   isSending: (sessionId: string) => boolean
+
+  // Actions - Session digest (on-demand recap / context recall)
+  markSessionNeedsDigest: (sessionId: string) => void
+  clearPendingDigest: (sessionId: string) => void
+  setSessionDigest: (sessionId: string, digest: SessionDigest) => void
+  hasPendingDigest: (sessionId: string) => boolean
+  getSessionDigest: (sessionId: string) => SessionDigest | undefined
 
   // Actions - User-initiated sessions (auto-mark as opened on completion)
   addUserInitiatedSession: (sessionId: string) => void
@@ -735,6 +749,8 @@ export const useChatStore = create<ChatUIState>()(
       tableCheckedRows: {},
       worktreePaths: {},
       sendingSessionIds: {},
+      pendingDigestSessionIds: {},
+      sessionDigests: {},
       sendStartedAt: {},
       completedDurations: {},
       userInitiatedSessionIds: {},
@@ -1344,6 +1360,58 @@ export const useChatStore = create<ChatUIState>()(
         ),
 
       isSending: sessionId => get().sendingSessionIds[sessionId] ?? false,
+
+      // Session digest actions (on-demand recap / context recall)
+      markSessionNeedsDigest: sessionId =>
+        set(
+          state => {
+            // Guard: avoid notifying subscribers when already marked.
+            if (state.pendingDigestSessionIds[sessionId]) return state
+            return {
+              pendingDigestSessionIds: {
+                ...state.pendingDigestSessionIds,
+                [sessionId]: true,
+              },
+            }
+          },
+          undefined,
+          'markSessionNeedsDigest'
+        ),
+
+      clearPendingDigest: sessionId =>
+        set(
+          state => {
+            const hasPending = sessionId in state.pendingDigestSessionIds
+            const hasDigest = sessionId in state.sessionDigests
+            if (!hasPending && !hasDigest) return state
+            const { [sessionId]: _, ...restPending } =
+              state.pendingDigestSessionIds
+            const { [sessionId]: __, ...restDigests } = state.sessionDigests
+            return {
+              pendingDigestSessionIds: restPending,
+              sessionDigests: restDigests,
+            }
+          },
+          undefined,
+          'clearPendingDigest'
+        ),
+
+      setSessionDigest: (sessionId, digest) =>
+        set(
+          state => ({
+            sessionDigests: {
+              ...state.sessionDigests,
+              [sessionId]: digest,
+            },
+          }),
+          undefined,
+          'setSessionDigest'
+        ),
+
+      hasPendingDigest: sessionId =>
+        get().pendingDigestSessionIds[sessionId] ?? false,
+
+      getSessionDigest: sessionId => get().sessionDigests[sessionId],
 
       // User-initiated sessions (auto-mark as opened on completion)
       addUserInitiatedSession: sessionId =>
