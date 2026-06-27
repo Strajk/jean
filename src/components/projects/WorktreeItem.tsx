@@ -1,5 +1,5 @@
 import { useCallback, useState, useRef, useEffect, useMemo } from 'react'
-import { StatusIndicator } from '@/components/ui/status-indicator'
+import { StatusLegendTooltip } from '@/components/chat/StatusLegendTooltip'
 import type {
   IndicatorStatus,
   IndicatorVariant,
@@ -10,6 +10,7 @@ import {
   ChevronDown,
   GitBranch,
   GitPullRequestArrow,
+  PanelTopOpen,
   StickyNote,
 } from 'lucide-react'
 // [STRAJK FORK] Scratchpad indicator dots
@@ -17,6 +18,7 @@ import { useNonEmptyScratchpads } from '@/services/scratchpads'
 import { cn } from '@/lib/utils'
 import { dismissibleToast } from '@/lib/dismissible-toast'
 import { openDetachedSessionWindow } from '@/lib/detached-session-window'
+import { useDetachedSessionIds } from '@/lib/detached-session-state'
 import { openExternal } from '@/lib/platform'
 import { isBaseSession, type Worktree } from '@/types/projects'
 import { useProjectsStore } from '@/store/projects-store'
@@ -36,13 +38,14 @@ import {
   decideWorktreeMiddleClose,
   decideSessionMiddleClose,
 } from './worktree-close-decision'
-import { useRenameWorktree } from '@/services/projects'
+import { useProjects, useRenameWorktree } from '@/services/projects'
 import { useSessions } from '@/services/chat'
 import { isAskUserQuestion, isPlanToolCall, type Session } from '@/types/chat'
 import {
   computeSessionCardData,
   groupCardsByStatus,
   statusConfig,
+  type SessionStatus,
 } from '@/components/chat/session-card-utils'
 import { isUnread } from '@/lib/session-utils'
 import { useCanvasStoreState } from '@/components/chat/hooks/useCanvasStoreState'
@@ -107,6 +110,14 @@ export function WorktreeItem({
   const isBase = isBaseSession(worktree)
   // [STRAJK FORK] Scratchpad: dot next to sessions that have notes.
   const { data: sessionsWithScratchpad } = useNonEmptyScratchpads('session')
+  const detachedSessionIds = useDetachedSessionIds()
+  const { data: projects } = useProjects()
+  const projectName = useMemo(() => {
+    const storedName = projects?.find(project => project.id === projectId)?.name
+    if (storedName) return storedName
+
+    return projectPath.split(/[/\\]/).filter(Boolean).at(-1)
+  }, [projectId, projectPath, projects])
 
   // Get git status for this worktree from event-driven cache
   // Note: useGitStatus reads from TanStack Query cache, no network requests
@@ -340,6 +351,21 @@ export function WorktreeItem({
     isReviewing,
   ])
 
+  // The summary dot aggregates the worktree's sessions, so derive a best-effort
+  // SessionStatus to highlight in the legend. A "loading" operation isn't a
+  // session lifecycle state, so nothing is highlighted in that case.
+  const summaryStatus = useMemo((): SessionStatus | undefined => {
+    if (indicatorStatus === 'waiting') return 'waiting'
+    if (indicatorStatus === 'running') {
+      if (indicatorVariant === 'destructive') return 'yoloing'
+      if (indicatorVariant === 'loading') return undefined
+      return runningSessionExecutionMode === 'build' ? 'vibing' : 'planning'
+    }
+    if (indicatorStatus === 'review') return 'review'
+    if (indicatorStatus === 'idle') return 'idle'
+    return undefined
+  }, [indicatorStatus, indicatorVariant, runningSessionExecutionMode])
+
   // Active session for this worktree (reactive subscription)
   const activeSessionId = useChatStore(
     state => state.activeSessionIds[worktree.id]
@@ -411,13 +437,14 @@ export function WorktreeItem({
           sessionId: session.id,
           worktreeId: worktree.id,
           worktreePath: worktree.path,
+          projectName,
           sessionName: session.name,
         })
       } catch (error) {
         toast.error(`Failed to detach session: ${error}`)
       }
     },
-    [worktree.id, worktree.path]
+    [projectName, worktree.id, worktree.path]
   )
 
   const handleSessionRowClick = useCallback(
@@ -697,9 +724,10 @@ export function WorktreeItem({
           onDoubleClick={handleDoubleClick}
         >
             {/* Chat status indicator (spinner/dot) */}
-            <StatusIndicator
+            <StatusLegendTooltip
               status={indicatorStatus}
               variant={indicatorVariant}
+              current={summaryStatus}
               className="h-2 w-2"
             />
 
@@ -727,10 +755,19 @@ export function WorktreeItem({
                 )}
               >
                 <span className="truncate">{worktree.name}</span>
-                {/* Chevron for expand/collapse sessions */}
+                {/* Chevron for expand/collapse sessions.
+                    Mobile has no hover, so the hover-reveal would leave the
+                    chevron permanently invisible — keep it visible there
+                    (mirrors the project-level chevron in ProjectTreeItem). */}
                 <button
                   type="button"
-                  className="flex size-4 shrink-0 items-center justify-center rounded opacity-0 transition-opacity group-hover:opacity-50 hover:!opacity-100 hover:bg-accent-foreground/10"
+                  aria-label={`${isExpanded ? 'Collapse' : 'Expand'} sessions`}
+                  className={cn(
+                    'flex size-4 shrink-0 items-center justify-center rounded transition-opacity hover:!opacity-100 hover:bg-accent-foreground/10',
+                    isMobile
+                      ? 'opacity-70'
+                      : 'opacity-0 group-hover:opacity-50'
+                  )}
                   onClick={handleChevronClick}
                 >
                   <ChevronDown
@@ -904,11 +941,16 @@ export function WorktreeItem({
                         const isFinished = isUnread(card.session)
                         const isActive = activeSessionId === card.session.id
                         const isActiveSelected = isActive && isSelected
+                        const isDetached = detachedSessionIds.has(
+                          card.session.id
+                        )
                         return (
                           <SidebarSessionContextMenu
                             key={card.session.id}
                             card={card}
                             worktreeId={worktree.id}
+                            worktreePath={worktree.path}
+                            projectName={projectName}
                             onArchive={handleArchiveSession}
                             onDelete={handleDeleteSession}
                             onLabelOpen={id => {
@@ -939,15 +981,21 @@ export function WorktreeItem({
                                 handleSessionRowClick(e, card.session)
                               }
                             >
-                              <StatusIndicator
+                              <StatusLegendTooltip
                                 status={config.indicatorStatus}
                                 variant={config.indicatorVariant}
-                                title={config.label}
+                                current={card.status}
                                 className="h-1.5 w-1.5 shrink-0"
                               />
                               <span className="truncate text-xs">
                                 {card.session.name || 'Untitled'}
                               </span>
+                              {isDetached && (
+                                <PanelTopOpen
+                                  className="h-3 w-3 shrink-0 text-primary/70"
+                                  aria-label="Detached session window open"
+                                />
+                              )}
                               {sessionsWithScratchpad?.has(card.session.id) && (
                                 <StickyNote
                                   className="h-3 w-3 shrink-0 text-muted-foreground/60"
@@ -972,11 +1020,14 @@ export function WorktreeItem({
                     const isFinished = isUnread(card.session)
                     const isActive = activeSessionId === card.session.id
                     const isActiveSelected = isActive && isSelected
+                    const isDetached = detachedSessionIds.has(card.session.id)
                     return (
                       <SidebarSessionContextMenu
                         key={card.session.id}
                         card={card}
                         worktreeId={worktree.id}
+                        worktreePath={worktree.path}
+                        projectName={projectName}
                         onArchive={handleArchiveSession}
                         onDelete={handleDeleteSession}
                         onLabelOpen={id => {
@@ -1005,15 +1056,21 @@ export function WorktreeItem({
                           )}
                           onClick={e => handleSessionRowClick(e, card.session)}
                         >
-                          <StatusIndicator
+                          <StatusLegendTooltip
                             status={config.indicatorStatus}
                             variant={config.indicatorVariant}
-                            title={config.label}
+                            current={card.status}
                             className="h-1.5 w-1.5 shrink-0"
                           />
                           <span className="truncate text-xs">
                             {card.session.name || 'Untitled'}
                           </span>
+                          {isDetached && (
+                            <PanelTopOpen
+                              className="h-3 w-3 shrink-0 text-primary/70"
+                              aria-label="Detached session window open"
+                            />
+                          )}
                           {sessionsWithScratchpad?.has(card.session.id) && (
                             <StickyNote
                               className="h-3 w-3 shrink-0 text-muted-foreground/60"

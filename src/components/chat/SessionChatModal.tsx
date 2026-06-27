@@ -9,21 +9,14 @@ import {
   type RefObject,
 } from 'react'
 import {
-  Archive,
   ChevronDown,
-  Eye,
-  EyeOff,
   GitBranchPlus,
   GitPullRequestArrow,
-  Pencil,
-  RefreshCw,
-  Tag,
   Terminal,
   Globe,
   PanelTopOpen,
   Play,
   Plus,
-  Trash2,
 } from 'lucide-react'
 import { ModalCloseButton } from '@/components/ui/modal-close-button'
 import { cn } from '@/lib/utils'
@@ -35,7 +28,7 @@ import {
   TooltipContent,
 } from '@/components/ui/tooltip'
 import { DismissButton } from '@/components/ui/dismiss-button'
-import { StatusIndicator } from '@/components/ui/status-indicator'
+import { StatusLegendTooltip } from '@/components/chat/StatusLegendTooltip'
 import { GitStatusBadges } from '@/components/ui/git-status-badges'
 import { NewIssuesBadge } from '@/components/shared/NewIssuesBadge'
 import { OpenPRsBadge } from '@/components/shared/OpenPRsBadge'
@@ -50,8 +43,6 @@ import {
   useSessions,
   useRenameSession,
   useReorderSessions,
-  reconnectNativeCliSession,
-  canReconnectSession,
 } from '@/services/chat'
 import { usePreferences } from '@/services/preferences'
 import { useWorktree, useProjects, useRunScripts } from '@/services/projects'
@@ -67,7 +58,6 @@ import { isBaseSession } from '@/types/projects'
 import type { Session } from '@/types/chat'
 import { isNativeApp } from '@/lib/environment'
 import { notify } from '@/lib/notifications'
-import { copyToClipboard } from '@/lib/clipboard'
 import { toast } from 'sonner'
 import { openDetachedSessionWindow } from '@/lib/detached-session-window'
 import { ChatWindow } from './ChatWindow'
@@ -84,7 +74,6 @@ import {
 import { DEFAULT_KEYBINDINGS, formatShortcutDisplay } from '@/types/keybindings'
 import {
   computeSessionCardData,
-  getResumeCommand,
   statusConfig,
   type SessionCardData,
 } from './session-card-utils'
@@ -96,10 +85,9 @@ import { useCanvasStoreState } from './hooks/useCanvasStoreState'
 import {
   ContextMenu,
   ContextMenuContent,
-  ContextMenuItem,
-  ContextMenuSeparator,
   ContextMenuTrigger,
 } from '@/components/ui/context-menu'
+import { SessionContextMenuItems } from './SessionContextMenuItems'
 import { WorktreeDropdownMenu } from '@/components/projects/WorktreeDropdownMenu'
 import { LabelModal } from './LabelModal'
 import { useSessionArchive } from './hooks/useSessionArchive'
@@ -576,13 +564,14 @@ export function SessionChatModal({
           sessionId: session.id,
           worktreeId,
           worktreePath,
+          projectName: project?.name,
           sessionName: session.name,
         })
       } catch (error) {
         toast.error(`Failed to detach session: ${error}`)
       }
     },
-    [worktreeId, worktreePath]
+    [project?.name, worktreeId, worktreePath]
   )
 
   const handleTabClick = useCallback(
@@ -1215,12 +1204,6 @@ export function SessionChatModal({
                     const isActive = session.id === currentSessionId
                     const status = card.status
                     const config = statusConfig[status]
-                    const chatState = useChatStore.getState()
-                    const sessionLabel = chatState.sessionLabels[session.id]
-                    const resumeCommand = getResumeCommand(
-                      session,
-                      worktreePath
-                    )
                     return (
                       <ContextMenu key={session.id}>
                         <ContextMenuTrigger asChild>
@@ -1262,10 +1245,11 @@ export function SessionChatModal({
                                 'bg-yellow-500/10 text-yellow-700 border-yellow-500 hover:bg-yellow-500/20 hover:text-yellow-800 dark:bg-yellow-400/10 dark:text-yellow-300 dark:border-yellow-400 dark:hover:bg-yellow-400/20 dark:hover:text-yellow-200'
                             )}
                           >
-                            <StatusIndicator
+                            <StatusLegendTooltip
                               status={config.indicatorStatus}
                               variant={config.indicatorVariant}
-                              title={config.label}
+                              current={status}
+                              side="bottom"
                               className="h-1.5 w-1.5"
                             />
                             {idx < 9 && (
@@ -1318,104 +1302,21 @@ export function SessionChatModal({
                           </div>
                         </ContextMenuTrigger>
                         <ContextMenuContent className="w-64">
-                          <ContextMenuItem
-                            onSelect={() =>
+                          <SessionContextMenuItems
+                            card={card}
+                            worktreeId={worktreeId}
+                            worktreePath={worktreePath}
+                            projectName={project?.name}
+                            onRename={() =>
                               handleStartRename(session.id, session.name)
                             }
-                          >
-                            <Pencil className="mr-2 h-4 w-4" />
-                            Rename
-                          </ContextMenuItem>
-                          <ContextMenuItem
-                            onSelect={() => {
+                            onLabelToggle={() => {
                               setLabelTargetSessionId(session.id)
                               setLabelModalOpen(true)
                             }}
-                          >
-                            <Tag className="mr-2 h-4 w-4" />
-                            {sessionLabel ? 'Remove Label' : 'Add Label'}
-                          </ContextMenuItem>
-                          <ContextMenuItem
-                            // "Mark as Idle" only clears the manual reviewing
-                            // flag. When review is driven by AI review_results,
-                            // clearing the flag leaves the session in review —
-                            // no effect — so disable it there.
-                            disabled={
-                              status === 'review' && !!session.review_results
-                            }
-                            onSelect={() => {
-                              const { reviewingSessions, setSessionReviewing } =
-                                useChatStore.getState()
-                              const isReviewing =
-                                reviewingSessions[session.id] ||
-                                !!session.review_results
-                              setSessionReviewing(session.id, !isReviewing)
-                            }}
-                          >
-                            {status === 'review' ? (
-                              <>
-                                <EyeOff className="mr-2 h-4 w-4" />
-                                Mark as Idle
-                              </>
-                            ) : (
-                              <>
-                                <Eye className="mr-2 h-4 w-4" />
-                                Mark for Review
-                              </>
-                            )}
-                          </ContextMenuItem>
-                          {isNativeApp() && (
-                            <ContextMenuItem
-                              onSelect={() => void handleDetachSession(session)}
-                            >
-                              <PanelTopOpen className="mr-2 h-4 w-4" />
-                              Detach Session
-                            </ContextMenuItem>
-                          )}
-                          {resumeCommand && (
-                            <ContextMenuItem
-                              onSelect={() => {
-                                void copyToClipboard(resumeCommand)
-                                  .then(() =>
-                                    toast.success('Resume command copied')
-                                  )
-                                  .catch(() =>
-                                    toast.error('Failed to copy resume command')
-                                  )
-                              }}
-                            >
-                              <Terminal className="mr-2 h-4 w-4" />
-                              Copy Resume Command
-                            </ContextMenuItem>
-                          )}
-                          {canReconnectSession(session) && (
-                            <ContextMenuItem
-                              onSelect={() =>
-                                void reconnectNativeCliSession(
-                                  session,
-                                  worktreeId
-                                )
-                              }
-                            >
-                              <RefreshCw className="mr-2 h-4 w-4" />
-                              Reconnect
-                            </ContextMenuItem>
-                          )}
-                          <ContextMenuSeparator />
-                          <ContextMenuItem
-                            onSelect={() => handleArchiveSession(session.id)}
-                          >
-                            <Archive className="mr-2 h-4 w-4" />
-                            Archive Session
-                          </ContextMenuItem>
-                          <ContextMenuSeparator />
-                          <ContextMenuItem
-                            variant="destructive"
-                            onSelect={() => handleDeleteSession(session.id)}
-                          >
-                            <Trash2 className="mr-2 h-4 w-4" />
-                            Delete Session
-                          </ContextMenuItem>
+                            onArchive={() => handleArchiveSession(session.id)}
+                            onDelete={() => handleDeleteSession(session.id)}
+                          />
                         </ContextMenuContent>
                       </ContextMenu>
                     )
