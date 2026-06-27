@@ -43,6 +43,7 @@ import {
   CollapsibleTrigger,
 } from '@/components/ui/collapsible'
 import { InlineFileDiff } from './InlineFileDiff'
+import { ShellCommandExpanded, ShellCommandInline } from './ShellCommandExpanded'
 import {
   getStackedGroupExpansionId,
   getThinkingExpansionId,
@@ -1355,9 +1356,6 @@ function getToolDisplay(
         command,
         simplifyShellToolCommands
       )
-      const header = description
-        ? `${description}\n\n$ ${displayCommand ?? '(no command)'}`
-        : `$ ${displayCommand ?? '(no command)'}`
       // Surface stdout/stderr in the main expanded body so bash results are
       // visible without relying on a separate "Output:" panel (issue #572).
       const output = toolCall.output?.trim()
@@ -1365,10 +1363,22 @@ function getToolDisplay(
       return {
         icon: <Terminal className="h-4 w-4 shrink-0" />,
         label: 'Bash',
-        detail: displayCommand, // CSS truncate handles overflow — no JS truncation needed
+        // Codex app-server reports the actual shell invocation (`/bin/zsh -lc ...`).
+        // Display the user script by default while preserving raw input in history.
+        // Highlighted single-line command in the collapsed pill; CSS truncate
+        // handles overflow. Falls back to raw text while highlighting loads.
+        detail: displayCommand ? (
+          <ShellCommandInline command={displayCommand} />
+        ) : undefined,
+        // Pretty-print with shfmt on expand (splits ;-chains, breaks pipelines);
+        // when the tool produced stdout/stderr, surface it below the command in
+        // the same expanded body (issue #572) instead of a separate panel.
         expandedContent: hasOutput ? (
           <div className="space-y-2">
-            <div className="whitespace-pre-wrap">{header}</div>
+            <ShellCommandExpanded
+              command={displayCommand}
+              description={description}
+            />
             <div>
               <div className="text-xs text-muted-foreground/60 mb-1">
                 Output:
@@ -1379,7 +1389,10 @@ function getToolDisplay(
             </div>
           </div>
         ) : (
-          header
+          <ShellCommandExpanded
+            command={displayCommand}
+            description={description}
+          />
         ),
       }
     }

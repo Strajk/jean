@@ -4,6 +4,7 @@ import { renderHook } from '@testing-library/react'
 import { useChatStore } from '@/store/chat-store'
 import { useTerminalStore } from '@/store/terminal-store'
 import { useUIStore } from '@/store/ui-store'
+import { useProjectsStore } from '@/store/projects-store'
 import {
   addTerminalTabForShortcut,
   allowsKeybindingRepeat,
@@ -214,6 +215,15 @@ describe('useMainWindowEventListeners terminal shortcuts', () => {
       modalTerminalDockMode: 'floating',
       modalTerminalWidth: 400,
       modalTerminalHeight: 280,
+    })
+
+    useProjectsStore.setState({
+      selectedProjectId: null,
+      selectedWorktreeId: null,
+      expandedProjectIds: new Set<string>(),
+      expandedWorktreeIds: new Set<string>(),
+      expandedFolderIds: new Set<string>(),
+      projectSettingsDialogOpen: false,
     })
 
     useUIStore.setState({
