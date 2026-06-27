@@ -17,7 +17,7 @@ import { copyToClipboard } from '@/lib/clipboard'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
-import { StatusIndicator } from '@/components/ui/status-indicator'
+import { StatusLegendTooltip } from '@/components/chat/StatusLegendTooltip'
 import { formatShortcutDisplay, DEFAULT_KEYBINDINGS } from '@/types/keybindings'
 import {
   ContextMenu,
@@ -101,10 +101,10 @@ export const SessionListRow = forwardRef<HTMLDivElement, SessionCardProps>(
             )}
           >
             {/* Status dot */}
-            <StatusIndicator
+            <StatusLegendTooltip
               status={config.indicatorStatus}
               variant={config.indicatorVariant}
-              title={config.label}
+              current={card.status}
               className="h-2 w-2 shrink-0"
             />
 
