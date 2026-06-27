@@ -3,6 +3,7 @@ export interface JeanWebBuildInfo {
   appVersion: string
   gitSha?: string
   builtAt?: string
+  isLocal?: boolean
 }
 
 export const CLIENT_BUILD_INFO: JeanWebBuildInfo = __JEAN_WEB_BUILD_INFO__

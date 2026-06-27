@@ -37,6 +37,7 @@ import { UnreadBell } from '@/components/unread/UnreadBell'
 import { FloatingDock } from '@/components/ui/floating-dock'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { FALLBACK_APP_VERSION } from '@/lib/app-version'
+import { CLIENT_BUILD_INFO } from '@/lib/build-info'
 import { LinuxWindowControls } from './LinuxWindowControls'
 
 interface TitleBarProps {
@@ -224,18 +225,8 @@ export function TitleBar({
         )}
         <CliUpdatesIndicator />
         {appVersion && <UpdateIndicator />}
-        {appVersion && (
-          <button
-            onClick={() =>
-              openExternal(
-                `https://github.com/coollabsio/jean/releases/tag/v${appVersion}`
-              )
-            }
-            className="px-1.5 text-[0.625rem] text-foreground/40 transition-colors cursor-pointer hover:text-foreground/60"
-          >
-            v{appVersion}
-          </button>
-        )}
+        {/* Version label hidden on mobile — space is premium there */}
+        {appVersion && !isMobile && <VersionIndicator appVersion={appVersion} />}
         {native && isLinux && <LinuxWindowControls />}
       </div>
     </div>
@@ -349,6 +340,52 @@ function UpdateIndicator() {
       </TooltipTrigger>
       <TooltipContent side="bottom">Update to v{pendingVersion}</TooltipContent>
     </Tooltip>
+  )
+}
+
+// Local rebuilds share the same package version, so `v0.1.56` can't tell whether
+// a running window reflects the latest build. For local (non-CI) builds, show the
+// build datetime instead of the release-tag link (which doesn't exist locally).
+function VersionIndicator({ appVersion }: { appVersion: string }) {
+  const { isLocal, builtAt, gitSha } = CLIENT_BUILD_INFO
+
+  if (isLocal && builtAt) {
+    const built = new Date(builtAt)
+    const label = built.toLocaleString(undefined, {
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    })
+    return (
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <span className="px-1.5 text-[0.625rem] text-foreground/40 cursor-default">
+            {label}
+          </span>
+        </TooltipTrigger>
+        <TooltipContent side="bottom">
+          Local build · v{appVersion}
+          {gitSha && gitSha !== 'unknown' ? ` · ${gitSha.slice(0, 7)}` : ''}
+          <br />
+          {built.toLocaleString()}
+        </TooltipContent>
+      </Tooltip>
+    )
+  }
+
+  return (
+    <button
+      onClick={() =>
+        openExternal(
+          `https://github.com/coollabsio/jean/releases/tag/v${appVersion}`
+        )
+      }
+      className="px-1.5 text-[0.625rem] text-foreground/40 transition-colors cursor-pointer hover:text-foreground/60"
+    >
+      v{appVersion}
+    </button>
   )
 }
 

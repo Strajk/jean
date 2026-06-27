@@ -36,3 +36,7 @@ playwright/.cache
 # Rust build artifacts for standalone server wrapper
 src-server/target/
 src-server/Cargo.lock
+
+# Compiled vite config artifacts (stale .js shadows vite.config.ts in Vite resolution)
+vite.config.js
+vite.config.d.ts

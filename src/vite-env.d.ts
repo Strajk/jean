@@ -10,6 +10,7 @@ interface JeanWebBuildInfo {
   appVersion: string
   gitSha?: string
   builtAt?: string
+  isLocal?: boolean
 }
 
 declare const __JEAN_WEB_BUILD_INFO__: JeanWebBuildInfo
