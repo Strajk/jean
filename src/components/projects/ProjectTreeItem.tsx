@@ -118,7 +118,7 @@ export function ProjectTreeItem({ project }: ProjectTreeItemProps) {
     }
   }, [isMobile, project.id, selectProject, clearActiveWorktree])
 
-  const handleChevronClick = useCallback(
+  const handleProjectToggleClick = useCallback(
     (e: React.MouseEvent) => {
       e.stopPropagation()
       toggleProjectExpanded(project.id)
@@ -169,6 +169,24 @@ export function ProjectTreeItem({ project }: ProjectTreeItemProps) {
     [pickRemoteOrRun, project.id, project.path]
   )
 
+  const avatar = avatarUrl ? (
+    <img
+      src={avatarUrl}
+      alt={hasWorktrees ? '' : project.name}
+      className="size-4 shrink-0 rounded object-cover"
+      onError={() => setImgErrorKey(avatarKey)}
+    />
+  ) : (
+    <div className="flex size-4 shrink-0 items-center justify-center rounded bg-muted-foreground/20">
+      <span
+        className="text-[10px] font-medium uppercase"
+        aria-hidden={hasWorktrees ? 'true' : undefined}
+      >
+        {project.name[0]}
+      </span>
+    </div>
+  )
+
   return (
     <ProjectContextMenu project={project}>
       <div>
@@ -183,19 +201,18 @@ export function ProjectTreeItem({ project }: ProjectTreeItemProps) {
           onClick={handleClick}
         >
           {/* Avatar */}
-          {avatarUrl ? (
-            <img
-              src={avatarUrl}
-              alt={project.name}
-              className="size-4 shrink-0 rounded object-cover"
-              onError={() => setImgErrorKey(avatarKey)}
-            />
+          {hasWorktrees ? (
+            <button
+              type="button"
+              aria-label={`${isExpanded ? 'Collapse' : 'Expand'} ${project.name} from project icon`}
+              className="flex size-4 shrink-0 items-center justify-center rounded transition-colors hover:bg-accent-foreground/10 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              onClick={handleProjectToggleClick}
+            >
+              {/* The left icon has a stable X position, unlike the label-side caret, making repeated bulk toggles easier with the mouse. */}
+              {avatar}
+            </button>
           ) : (
-            <div className="flex size-4 shrink-0 items-center justify-center rounded bg-muted-foreground/20">
-              <span className="text-[10px] font-medium uppercase">
-                {project.name[0]}
-              </span>
-            </div>
+            avatar
           )}
 
           {/* Name + Chevron */}
@@ -209,13 +226,15 @@ export function ProjectTreeItem({ project }: ProjectTreeItemProps) {
             )}
             {hasWorktrees && (
               <button
+                type="button"
                 className={cn(
                   'flex size-4 shrink-0 items-center justify-center rounded transition-opacity hover:bg-accent-foreground/10',
                   isMobile
                     ? 'opacity-70'
                     : 'opacity-0 group-hover:opacity-50 hover:!opacity-100'
                 )}
-                onClick={handleChevronClick}
+                aria-label={`${isExpanded ? 'Collapse' : 'Expand'} ${project.name}`}
+                onClick={handleProjectToggleClick}
               >
                 <ChevronDown
                   className={cn(
