@@ -5,11 +5,14 @@
 - Always use the narrow/compact indentation for sidebar worktree items, regardless of sidebar width. The default indentation feels too generous.
 - Remove background "pill" styling from all sidebar badges (issues, PRs, workflow runs, security alerts, push/pull commits). Keep the colored text and icons, just drop the rounded background, padding, and hover-background. The pills take up too much visual space in the sidebar.
 - Remove aggressive JS hard-truncation on collapsed tool call rows, letting CSS handle responsive truncation instead. The JS truncation cuts text at 50-60 chars regardless of available width, wasting space on wide windows.
+- On mobile, reclaim title bar space: hide the Sponsor (heart), GitHub, and version-label affordances, collapse the finished-sessions indicator to just the bell + count (no "finished session(s)" label), and add recent-sessions and search icons on the far right that open the session history and session palette respectively (their keyboard shortcuts have no touch equivalent).
+- On mobile, keep the worktree expand/collapse session chevron visible. The default reveals it only on hover, which never fires on touch, so the control is unreachable. (The project-level chevron already does this.)
 
 ## Why
 
 - **Compact indentation**: The wide padding mode wastes horizontal space, causing worktree names and badges to truncate unnecessarily.
 - **Badge de-pilling**: With pill backgrounds removed, badges become lightweight colored text that blends into the sidebar row without dominating it. The color and icon are already enough to communicate meaning.
+- **Mobile title bar compaction**: On a phone-width window the title bar is severely space-constrained. Sponsor/GitHub/version are low-value on the go, the long "finished sessions" label is redundant next to the count, and a tappable search icon replaces the unavailable `mod+p` shortcut.
 
 ## Scope
 
