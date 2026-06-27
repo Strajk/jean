@@ -28,9 +28,180 @@ import {
 } from '@/components/ui/tooltip'
 import { Checkbox } from '@/components/ui/checkbox'
 import { cn } from '@/lib/utils'
+import { getModifierSymbol } from '@/lib/platform'
 import { useChatStore } from '@/store/chat-store'
 import { useUIStore } from '@/store/ui-store'
-import { convertFileSrc } from '@/lib/transport'
+import { useProjectsStore } from '@/store/projects-store'
+import { queryClient } from '@/lib/query-client'
+import { projectsQueryKeys } from '@/services/projects'
+import { preferencesQueryKeys } from '@/services/preferences'
+import type { Project } from '@/types/projects'
+import type { AppPreferences } from '@/types/preferences'
+import { convertFileSrc, invoke } from '@/lib/transport'
+
+// Match a file-looking path, optionally followed by `:line` or `:line-line`.
+// The path must contain a separator AND a file extension, so we don't try to
+// open everyday inline code (`useState`, `console.log`) as a file. Range form
+// trims to the start line.
+const FILE_LINE_RE =
+  /^([^\s:]+[/\\][^\s:]*?\.[A-Za-z0-9]+)(?::(\d+)(?:-\d+)?)?$/
+const ABSOLUTE_PATH_RE = /^(\/|[a-zA-Z]:[\\/])/
+
+// Strip wrapping backticks/quotes/parens that often arrive from copy-paste or
+// rendered inline code that includes the markers in textContent.
+function stripWrappers(input: string): string {
+  let s = input.trim()
+  // Repeatedly strip matching outer wrappers
+  for (let i = 0; i < 4; i++) {
+    const first = s[0]
+    const last = s[s.length - 1]
+    if (!first || !last) break
+    if (
+      (first === '`' && last === '`') ||
+      (first === '"' && last === '"') ||
+      (first === "'" && last === "'") ||
+      (first === '(' && last === ')') ||
+      (first === '[' && last === ']')
+    ) {
+      s = s.slice(1, -1).trim()
+    } else {
+      break
+    }
+  }
+  return s
+}
+
+function tryOpenFileRef(text: string): boolean {
+  const trimmed = stripWrappers(text)
+  console.log('[file-ref] click', { text, trimmed })
+  const match = trimmed.match(FILE_LINE_RE)
+  if (!match) {
+    console.log('[file-ref] no regex match', { trimmed, regex: FILE_LINE_RE })
+    return false
+  }
+  const path = match[1] ?? ''
+  if (!path) return false
+  const lineStr = match[2] // may be undefined when no line number was given
+  const line = lineStr ? Number.parseInt(lineStr, 10) : undefined
+  console.log('[file-ref] matched', { path, line })
+  let resolved = path
+  if (!ABSOLUTE_PATH_RE.test(path)) {
+    const projectId = useProjectsStore.getState().selectedProjectId
+    const projects = queryClient.getQueryData<Project[]>(
+      projectsQueryKeys.list()
+    )
+    const project = projects?.find(p => p.id === projectId)
+    let basePath = project?.path
+    // Fallback to worktree path if no project path is available.
+    if (!basePath) {
+      const chat = useChatStore.getState()
+      const wid = chat.activeWorktreeId
+      basePath = wid ? chat.getWorktreePath(wid) : undefined
+    }
+    console.log('[file-ref] resolving relative', {
+      path,
+      projectId,
+      projectPath: project?.path,
+      basePath,
+    })
+    if (!basePath) {
+      console.warn('[file-ref] no base path; aborting')
+      return false
+    }
+    resolved = `${basePath.replace(/\/+$/, '')}/${path}`
+  }
+  // Reuse the existing editor preference / spawning logic from open_file_in_default_app
+  // so this behaves the same as the "Open in Editor" button in FileContentModal,
+  // gaining line-jump support across editors (Cursor/VS Code/Zed/IntelliJ/Xcode).
+  const prefs = queryClient.getQueryData<AppPreferences>(
+    preferencesQueryKeys.preferences()
+  )
+  const editor = prefs?.editor
+  console.log('[file-ref] opening', { path: resolved, editor, line })
+  invoke('open_file_in_default_app', { path: resolved, editor, line })
+    .then(() => console.log('[file-ref] open_file_in_default_app resolved'))
+    .catch(err =>
+      console.error('[file-ref] open_file_in_default_app failed', err)
+    )
+  return true
+}
+
+// Option/Alt+click variant: open the file's git diff in the global FileDiffModal
+// instead of the editor. Unlike opening in an editor (which resolves against the
+// canonical project path), a diff must resolve against the *worktree* — that's
+// the working tree carrying the uncommitted changes, and FileDiffModal matches
+// the file by stripping the worktree prefix.
+function tryOpenFileDiff(text: string): boolean {
+  const trimmed = stripWrappers(text)
+  const match = trimmed.match(FILE_LINE_RE)
+  if (!match) return false
+  const path = match[1] ?? ''
+  if (!path) return false
+  const chat = useChatStore.getState()
+  const wid = chat.activeWorktreeId
+  const worktreePath = wid ? chat.getWorktreePath(wid) : undefined
+  if (!worktreePath) return false
+  const abs = ABSOLUTE_PATH_RE.test(path)
+    ? path
+    : `${worktreePath.replace(/\/+$/, '')}/${path}`
+  useUIStore.getState().openFileDiff(abs, worktreePath)
+  return true
+}
+
+// A single file-looking token inside a fenced code block, rendered as a link.
+// Cmd/Ctrl+click opens it in the editor; Option/Alt+click opens its git diff.
+// Plain clicks are left alone so selecting text inside a code block stays easy —
+// without a modifier the link is too aggressive and hijacks selection (mirrors
+// editor "follow link" behavior). The default text cursor is kept for the same
+// reason; the dotted underline + title are the affordance.
+function FileRefLink({ token }: { token: string }) {
+  return (
+    <span
+      className="underline decoration-dotted underline-offset-2 hover:decoration-solid hover:text-foreground"
+      title={`${getModifierSymbol()}+click to open · ⌥+click for diff`}
+      onClick={e => {
+        if (e.altKey) {
+          tryOpenFileDiff(token)
+          return
+        }
+        if (!e.metaKey && !e.ctrlKey) return
+        tryOpenFileRef(token)
+      }}
+    >
+      {token}
+    </span>
+  )
+}
+
+// Scan fenced code block text and wrap file-shaped tokens (path with a
+// separator + extension, optional `:line`) in clickable links. Splitting on
+// whitespace with a capturing group preserves every space/newline verbatim, so
+// the rendered block and the copy button text stay byte-identical to the source.
+function linkifyFileRefs(text: string): ReactNode {
+  const parts = text.split(/(\s+)/)
+  let key = 0
+  return parts.map(part => {
+    if (!part || /\s/.test(part)) return part
+    const stripped = stripWrappers(part)
+    if (FILE_LINE_RE.test(stripped)) {
+      return <FileRefLink key={key++} token={part} />
+    }
+    return part
+  })
+}
+
+// Memoize the (potentially large) tokenization per code block so streaming
+// re-renders of a message don't re-scan unchanged blocks.
+function CodeBlockContent({
+  text,
+  className,
+}: {
+  text: string
+  className?: string
+}) {
+  const content = useMemo(() => linkifyFileRefs(text), [text])
+  return <code className={className}>{content}</code>
+}
 
 interface MarkdownProps {
   children: string
@@ -405,14 +576,32 @@ const components: Components = {
 
   // Code - inline and blocks
   code: ({ children, className }) => {
-    // Fenced code blocks have a className like "language-js"
-    const isBlock = className?.startsWith('language-')
+    // Fenced code blocks have a className like "language-js". A fence without a
+    // language hint has no such className, so we also treat any multi-line code
+    // as a block — inline code is always single-line, so this never misclassifies
+    // it. Inside blocks, file-looking tokens become clickable links (same path
+    // resolution / editor machinery as inline refs).
+    const text = extractText(children)
+    const isBlock = className?.startsWith('language-') || text.includes('\n')
     if (isBlock) {
-      return <code className={className}>{children}</code>
+      return <CodeBlockContent text={text} className={className} />
     }
-    // Inline code
+    // Inline code. Click checks for a `path:line[-line]` ref and opens it in
+    // the editor; Option/Alt+click opens its git diff instead. Matching happens
+    // on click only because chats can contain a lot of inline code that almost
+    // never matches and we don't want per-render parsing.
     return (
-      <code className="rounded-md bg-muted px-1.5 py-0.5 text-[0.875em]">
+      <code
+        className="rounded-md bg-muted px-1.5 py-0.5 text-[0.875em] cursor-pointer hover:bg-muted/70"
+        onClick={e => {
+          const text = e.currentTarget.textContent ?? ''
+          if (e.altKey) {
+            tryOpenFileDiff(text)
+            return
+          }
+          tryOpenFileRef(text)
+        }}
+      >
         {children}
       </code>
     )

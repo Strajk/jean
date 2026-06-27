@@ -40,6 +40,7 @@ import { cleanupOldFiles } from './lib/recovery'
 import './App.css'
 import MainWindow from './components/layout/MainWindow'
 import { DetachedSessionWindow } from './components/chat/DetachedSessionWindow'
+import { GlobalFileDiffModal } from './components/chat/GlobalFileDiffModal'
 import { ThemeProvider } from './components/ThemeProvider'
 import ErrorBoundary from './components/ErrorBoundary'
 import { shouldSurfaceGlobalError } from '@/lib/global-error-utils'
@@ -1687,6 +1688,7 @@ function MainApp() {
     <ErrorBoundary>
       <ThemeProvider>
         <MainWindow />
+        <GlobalFileDiffModal />
         {webBackend && <WsAuthErrorOverlay />}
         {/* App-level dialog so quit confirmation wins over loading overlay
             even if MainWindow's copy is covered / not yet mounted. */}
@@ -1710,6 +1712,7 @@ function DetachedSessionApp({ params }: { params: DetachedSessionParams }) {
     <ErrorBoundary>
       <ThemeProvider>
         <DetachedSessionWindow params={params} />
+        <GlobalFileDiffModal />
       </ThemeProvider>
     </ErrorBoundary>
   )
