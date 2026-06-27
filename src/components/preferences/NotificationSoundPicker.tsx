@@ -66,7 +66,7 @@ export const NotificationSoundPicker: React.FC<{
         value={value}
         onValueChange={v => onChange(v as NotificationSound)}
       >
-        <SelectTrigger className="w-full sm:min-w-96">
+        <SelectTrigger className="w-full sm:w-80">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>

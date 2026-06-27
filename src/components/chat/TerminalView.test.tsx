@@ -42,6 +42,9 @@ vi.mock('@/lib/terminal-instances', () => ({
   disposePanelWorktreeTerminals: vi.fn(),
   writeTerminalInput: vi.fn(),
   focusTerminal: vi.fn(),
+  // [strajk-fork] word-wrap toggle customization — TerminalView reads these.
+  setWordWrap: vi.fn(),
+  isWordWrapEnabled: vi.fn(() => false),
 }))
 
 class ResizeObserverMock {

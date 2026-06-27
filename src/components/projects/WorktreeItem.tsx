@@ -148,14 +148,7 @@ export function WorktreeItem({
   // WorktreeContextMenu so the hook isn't run twice per row. The middle-click
   // close reuses `handleArchiveOrClose` (same as the context menu).
   const menuActions = useWorktreeMenuActions({ worktree, projectId })
-  const { handleArchiveOrClose, preferences } = menuActions
-
-  // Delete/archive a single conversation (session) respecting removal_behavior.
-  const { handleArchiveSession, handleDeleteSession } = useSessionArchive({
-    worktreeId: worktree.id,
-    worktreePath: worktree.path,
-    removalBehavior: preferences?.removal_behavior,
-  })
+  const { handleArchiveOrClose } = menuActions
 
   // Confirmation dialog shared by middle-click close of a worktree or a
   // conversation — mirrors the canvas/session-tab "validation" flow. Stores the
@@ -379,6 +372,13 @@ export function WorktreeItem({
 
   const { data: preferences } = usePreferences()
   const groupByStatus = preferences?.sidebar_group_by_status ?? true
+
+  // Delete/archive a single conversation (session) respecting removal_behavior.
+  const { handleArchiveSession, handleDeleteSession } = useSessionArchive({
+    worktreeId: worktree.id,
+    worktreePath: worktree.path,
+    removalBehavior: preferences?.removal_behavior,
+  })
 
   // Card data is only rendered by the expanded session list, so skip the
   // O(sessions × messages) computation entirely for collapsed rows. Both the

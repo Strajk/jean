@@ -363,6 +363,9 @@ export const GeneralPane: React.FC<{ scope?: PreferencesPaneScope }> = ({
     : []
   const patchPreferences = usePatchPreferences()
   const webAccessSoundsEnabled = preferences?.web_access_sounds_enabled ?? true
+  // Notification sound preview is gated: always allowed natively; in web access
+  // it honors the "web access sounds" toggle. Consumed by NotificationSoundPicker.
+  const soundsEnabledInCurrentView = isNativeApp() || webAccessSoundsEnabled
   const [showDeleteAllDialog, setShowDeleteAllDialog] = useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
   const [deleteCliTarget, setDeleteCliTarget] = useState<
@@ -3916,7 +3919,7 @@ export const GeneralPane: React.FC<{ scope?: PreferencesPaneScope }> = ({
                 value={preferences?.highlight_thread_backend ?? 'claude'}
                 onValueChange={handleHighlightThreadBackendChange}
               >
-                <SelectTrigger className="w-full sm:min-w-96">
+                <SelectTrigger className="w-full sm:w-80">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -4530,7 +4533,7 @@ export const GeneralPane: React.FC<{ scope?: PreferencesPaneScope }> = ({
                   value={preferences?.editor_secondary ?? 'none'}
                   onValueChange={handleEditorSecondaryChange}
                 >
-                  <SelectTrigger className="w-full sm:min-w-96">
+                  <SelectTrigger className="w-full sm:w-80">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -4579,7 +4582,7 @@ export const GeneralPane: React.FC<{ scope?: PreferencesPaneScope }> = ({
                   value={preferences?.terminal_secondary ?? 'none'}
                   onValueChange={handleTerminalSecondaryChange}
                 >
-                  <SelectTrigger className="w-full sm:min-w-96">
+                  <SelectTrigger className="w-full sm:w-80">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>

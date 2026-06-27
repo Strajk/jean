@@ -82,11 +82,11 @@ const handleAction = useCallback(() => {
 
 #### Local Release App Usage
 
-The user usually runs Jean directly from the built release app bundle:
+The user usually runs Jean directly from the fast local release app bundle:
 
-`/Users/strajk/dev/coollabsio--jean/src-tauri/target/release/bundle/macos/Jean.app`
+`/Users/strajk/dev/coollabsio--jean/src-tauri/target/release-fast/bundle/macos/Jean.app`
 
-For local verification, building the Tauri app is enough. Do not install or launch `/System/Volumes/Data/Applications/Jean.app` unless the user explicitly asks for an installed-app check. Local rebuilds should use the stable `Jean Local Dev` signing identity so macOS TCC permissions survive rebuilds.
+For local verification, building the Tauri app is enough. A bare "rebuild" request means `bun run tauri:build:fast` by default, then verify the `release-fast` bundle. Do not install or launch `/System/Volumes/Data/Applications/Jean.app` unless the user explicitly asks for an installed-app check. Local rebuilds should use the stable `Jean Local Dev` signing identity so macOS TCC permissions survive rebuilds. Use `bun run tauri:build` only when the user explicitly wants the normal `target/release` app bundle.
 
 #### Rust-TypeScript Serialization Convention
 
