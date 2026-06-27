@@ -16,9 +16,11 @@ import {
   FolderTree,
   Github,
   Heart,
+  History,
   Minimize2,
   PanelLeft,
   PanelLeftClose,
+  Search,
   Settings,
   X,
 } from 'lucide-react'
@@ -200,21 +202,24 @@ export function TitleBar({
               </Tooltip>
             )}
             {native && <RemoteConnectionsDialog />}
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  onClick={() =>
-                    openExternal('https://jean.build/sponsorships/')
-                  }
-                  variant="ghost"
-                  size="icon"
-                  className="h-6 w-6 rounded-none text-pink-500 hover:text-pink-400"
-                >
-                  <Heart className="size-3.5" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>Sponsor</TooltipContent>
-            </Tooltip>
+            {/* Heart/Sponsor hidden on mobile — space is premium there */}
+            {!isMobile && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    onClick={() =>
+                      openExternal('https://jean.build/sponsorships/')
+                    }
+                    variant="ghost"
+                    size="icon"
+                    className="h-6 w-6 rounded-none text-pink-500 hover:text-pink-400"
+                  >
+                    <Heart className="size-3.5" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>Sponsor</TooltipContent>
+              </Tooltip>
+            )}
             {/* Separator between upstream links and dock actions */}
             <div className="mx-1 h-3.5 w-px bg-border/50" />
             <FloatingDock />
@@ -271,25 +276,44 @@ export function TitleBar({
             </TooltipContent>
           </Tooltip>
         )}
+        {/* Recent sessions + search triggers on mobile — the mod+shift+h and
+            mod+p shortcuts have no keyboard equivalent on touch devices */}
+        {isMobile && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                onClick={() =>
+                  useUIStore.getState().setSessionHistoryOpen(true)
+                }
+                variant="ghost"
+                size="icon"
+                className="h-6 w-6 rounded-none text-foreground/70 hover:text-foreground"
+              >
+                <History className="size-3.5" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Recent sessions</TooltipContent>
+          </Tooltip>
+        )}
+        {isMobile && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                onClick={() =>
+                  useUIStore.getState().setSessionPaletteOpen(true)
+                }
+                variant="ghost"
+                size="icon"
+                className="h-6 w-6 rounded-none text-foreground/70 hover:text-foreground"
+              >
+                <Search className="size-3.5" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Search sessions</TooltipContent>
+          </Tooltip>
+        )}
         {!zenMode && (
           <>
-            {isMobile && (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    onClick={() =>
-                      openExternal('https://github.com/coollabsio/jean')
-                    }
-                    variant="ghost"
-                    size="icon"
-                    className="h-6 w-6 rounded-none text-foreground/70 hover:text-foreground"
-                  >
-                    <Github className="h-3 w-3" />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>GitHub</TooltipContent>
-              </Tooltip>
-            )}
             <CliUpdatesIndicator />
             <ServerUpdateIndicator />
             {appVersion && <UpdateIndicator />}

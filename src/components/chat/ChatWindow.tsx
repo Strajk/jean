@@ -32,7 +32,14 @@ import {
 import { ErrorBoundary } from '@/components/ui/ErrorBoundary'
 import { invoke, listen } from '@/lib/transport'
 import { hydrateRunningSnapshot } from '@/lib/hydrate-running-snapshot'
-import { GitBranch, GitMerge, Layers, Loader2 } from 'lucide-react'
+import {
+  ChevronDown,
+  GitBranch,
+  GitMerge,
+  Layers,
+  Loader2,
+  MessageSquare,
+} from 'lucide-react'
 import {
   useSession,
   useSessions,
@@ -1018,6 +1025,11 @@ export function ChatWindow({
   // ChatInput notifies on mount, session change, and empty/non-empty boundary changes
   const [hasInputValue, setHasInputValue] = useState(false)
   const [steerModifierActive, setSteerModifierActive] = useState(false)
+  // [STRAJK FORK] Collapsible prompt input. The input area is always-on and
+  // takes a lot of vertical space (especially on mobile); collapsing it into a
+  // small bottom-right bubble frees the view to read the conversation. Local
+  // (transient) state — resets to expanded on remount, which is the safe default.
+  const [inputCollapsed, setInputCollapsed] = useState(false)
   // Per-session execution mode (defaults to preference or 'plan' for new sessions)
   // Uses deferredSessionId for display consistency with other content
   const defaultExecutionMode = preferences?.default_execution_mode ?? 'plan'
@@ -3103,7 +3115,7 @@ export function ChatWindow({
                   minSize={isMobile || isModal ? 0 : 30}
                   className="min-h-0"
                 >
-                  <div className="flex h-full min-h-0 flex-col">
+                  <div className="relative flex h-full min-h-0 flex-col">
                     {/* Messages area */}
                     <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
                       {/* Session label badge - absolute positioned to avoid covering content */}
@@ -3648,8 +3660,13 @@ export function ChatWindow({
                       />
                     )}
 
-                    {/* Input container - full width, centered content */}
-                    <div className="bg-background">
+                    {/* Input container - full width, centered content.
+                        [STRAJK FORK] When collapsed, the entire container is
+                        unmounted so the flex-1 messages area above expands all
+                        the way to the bottom edge. The expand affordance is a
+                        floating bubble overlay rendered separately below. */}
+                    {!inputCollapsed && (
+                      <div className="bg-background">
                       <div className="mx-auto max-w-7xl">
                         <div
                           ref={setChatComposerNode}
@@ -4004,6 +4021,18 @@ export function ChatWindow({
                                 </div>
                               )}
                             </div>
+
+                            {/* [STRAJK FORK] Collapse button — bottom-right
+                                corner of the input. Tapping it hides the whole
+                                input into the bottom-right bubble. */}
+                            <button
+                              type="button"
+                              onClick={() => setInputCollapsed(true)}
+                              aria-label="Collapse prompt input"
+                              className="absolute bottom-2 right-2 z-20 flex size-7 items-center justify-center rounded-md text-muted-foreground/60 transition-colors hover:bg-accent/50 hover:text-foreground"
+                            >
+                              <ChevronDown className="size-4" />
+                            </button>
                           </form>
 
                           {/* Side panel widgets (Tasks + Agents) for wide screens */}
@@ -4051,6 +4080,35 @@ export function ChatWindow({
                         </div>
                       </div>
                     </div>
+                    )}
+
+                    {/* [STRAJK FORK] Floating expand bubble shown while the
+                        input is collapsed. Absolutely positioned over the chat
+                        column's bottom edge so it doesn't consume layout height
+                        (the messages area fills to the bottom). */}
+                    {inputCollapsed && (
+                      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-30">
+                        <div className="mx-auto max-w-7xl">
+                          <div
+                            className="flex justify-end px-2 pb-2 sm:mx-auto sm:max-w-3xl xl:max-w-4xl"
+                            style={
+                              isMobile
+                                ? { paddingBottom: 'var(--safe-area-bottom)' }
+                                : undefined
+                            }
+                          >
+                            <button
+                              type="button"
+                              onClick={() => setInputCollapsed(false)}
+                              aria-label="Expand prompt input"
+                              className="pointer-events-auto flex size-11 items-center justify-center rounded-full border border-border bg-card text-muted-foreground shadow-lg transition-colors hover:text-foreground"
+                            >
+                              <MessageSquare className="size-5" />
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </ResizablePanel>
 
