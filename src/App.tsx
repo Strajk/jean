@@ -28,6 +28,7 @@ import { cleanupOldFiles } from './lib/recovery'
 import './App.css'
 import MainWindow from './components/layout/MainWindow'
 import { DetachedSessionWindow } from './components/chat/DetachedSessionWindow'
+import { GlobalFileDiffModal } from './components/chat/GlobalFileDiffModal'
 import { ThemeProvider } from './components/ThemeProvider'
 import ErrorBoundary from './components/ErrorBoundary'
 import { useClaudeCliStatus, useClaudeCliAuth } from './services/claude-cli'
@@ -1321,6 +1322,7 @@ function MainApp() {
     <ErrorBoundary>
       <ThemeProvider>
         <MainWindow />
+        <GlobalFileDiffModal />
         {!isNativeApp() && !isPreloading && !wsDataReady && (
           <WsReconnectOverlay />
         )}
@@ -1344,6 +1346,7 @@ function DetachedSessionApp({ params }: { params: DetachedSessionParams }) {
     <ErrorBoundary>
       <ThemeProvider>
         <DetachedSessionWindow params={params} />
+        <GlobalFileDiffModal />
       </ThemeProvider>
     </ErrorBoundary>
   )

@@ -136,6 +136,12 @@ interface UIState {
   newSessionModeTarget: NewSessionModeTarget | null
   /** Whether a git diff modal is open (blocks execute_run keybinding) */
   gitDiffModalOpen: boolean
+  /**
+   * Target for the global single-file diff modal (Option/Alt+click on a file
+   * reference). Null means closed. Carries the worktree so a deeply-nested
+   * markdown link can open the diff without prop-drilling the worktree path.
+   */
+  fileDiffTarget: { filePath: string; worktreePath: string } | null
   /** File paths selected for commit in GitDiffModal (uncommitted tab only) */
   gitDiffSelectedFiles: Set<string>
   /** Whether a plan dialog is open (blocks canvas approve keybindings) */
@@ -231,6 +237,8 @@ interface UIState {
   closeNewSessionModeModal: () => void
   setChatToolbarMounted: (mounted: boolean) => void
   setGitDiffModalOpen: (open: boolean) => void
+  openFileDiff: (filePath: string, worktreePath: string) => void
+  closeFileDiff: () => void
   toggleGitDiffSelectedFile: (filePath: string) => void
   clearGitDiffSelectedFiles: () => void
   setPlanDialogOpen: (open: boolean) => void
@@ -316,6 +324,7 @@ export const useUIStore = create<UIState>()(
       newSessionModeTarget: null,
       chatToolbarMounted: false,
       gitDiffModalOpen: false,
+      fileDiffTarget: null,
       gitDiffSelectedFiles: new Set<string>(),
       planDialogOpen: false,
       contextViewerOpen: false,
@@ -943,6 +952,24 @@ export const useUIStore = create<UIState>()(
               : { gitDiffModalOpen: open },
           undefined,
           'setGitDiffModalOpen'
+        ),
+
+      openFileDiff: (filePath: string, worktreePath: string) =>
+        set(
+          state =>
+            state.fileDiffTarget?.filePath === filePath &&
+            state.fileDiffTarget?.worktreePath === worktreePath
+              ? state
+              : { fileDiffTarget: { filePath, worktreePath } },
+          undefined,
+          'openFileDiff'
+        ),
+
+      closeFileDiff: () =>
+        set(
+          state => (state.fileDiffTarget === null ? state : { fileDiffTarget: null }),
+          undefined,
+          'closeFileDiff'
         ),
 
       toggleGitDiffSelectedFile: (filePath: string) =>

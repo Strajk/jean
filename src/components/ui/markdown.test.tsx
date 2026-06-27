@@ -1,6 +1,15 @@
-import { describe, expect, it } from 'vitest'
-import { render, screen } from '@/test/test-utils'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { render, screen, fireEvent } from '@/test/test-utils'
+import { invoke } from '@/lib/transport'
+import { useChatStore } from '@/store/chat-store'
+import { useUIStore } from '@/store/ui-store'
 import { Markdown } from './markdown'
+
+vi.mock('@/lib/transport', () => ({
+  invoke: vi.fn().mockResolvedValue(undefined),
+}))
+
+const invokeMock = vi.mocked(invoke)
 
 describe('Markdown', () => {
   it('preserves ordered-list start attributes from parsed markdown', () => {
@@ -91,4 +100,82 @@ describe('Markdown', () => {
     )
   })
 
+  describe('file links in fenced code blocks', () => {
+    beforeEach(() => {
+      invokeMock.mockClear()
+      useUIStore.getState().closeFileDiff()
+    })
+
+    it('opens a file-shaped token at its line on Cmd/Ctrl+click', () => {
+      invokeMock.mockClear()
+      render(
+        <Markdown>{'```bash\nls /abs/src/App.tsx:42\n```'}</Markdown>
+      )
+
+      const link = screen.getByText('/abs/src/App.tsx:42')
+      fireEvent.click(link, { metaKey: true })
+
+      expect(invokeMock).toHaveBeenCalledWith(
+        'open_file_in_default_app',
+        expect.objectContaining({ path: '/abs/src/App.tsx', line: 42 })
+      )
+    })
+
+    it('does not open on a plain click (leaves selection alone)', () => {
+      invokeMock.mockClear()
+      render(
+        <Markdown>{'```bash\nls /abs/src/App.tsx:42\n```'}</Markdown>
+      )
+
+      const link = screen.getByText('/abs/src/App.tsx:42')
+      fireEvent.click(link)
+
+      expect(invokeMock).not.toHaveBeenCalled()
+    })
+
+    it('opens the git diff on Option/Alt+click, resolved against the worktree', () => {
+      useChatStore.setState({
+        activeWorktreeId: 'wt1',
+        worktreePaths: { wt1: '/abs/worktree' },
+      })
+      useUIStore.getState().closeFileDiff()
+      invokeMock.mockClear()
+
+      render(<Markdown>{'```bash\nedit src/App.tsx\n```'}</Markdown>)
+
+      const link = screen.getByText('src/App.tsx')
+      fireEvent.click(link, { altKey: true })
+
+      // Diff resolves against the worktree (not the editor's canonical project
+      // path) and routes through the global modal store, not open_file_in_default_app.
+      expect(useUIStore.getState().fileDiffTarget).toEqual({
+        filePath: '/abs/worktree/src/App.tsx',
+        worktreePath: '/abs/worktree',
+      })
+      expect(invokeMock).not.toHaveBeenCalled()
+    })
+
+    it('does not linkify non-path tokens like commands', () => {
+      render(
+        <Markdown>{'```bash\necho useState && console.log\n```'}</Markdown>
+      )
+
+      // Plain command tokens are rendered as text, not clickable links.
+      expect(screen.queryByText('useState')).toBeNull()
+      expect(screen.queryByText('console.log')).toBeNull()
+    })
+
+    it('treats a fence without a language hint as a block', () => {
+      invokeMock.mockClear()
+      render(<Markdown>{'```\ncat /abs/foo/bar.rs\n```'}</Markdown>)
+
+      const link = screen.getByText('/abs/foo/bar.rs')
+      fireEvent.click(link, { ctrlKey: true })
+
+      expect(invokeMock).toHaveBeenCalledWith(
+        'open_file_in_default_app',
+        expect.objectContaining({ path: '/abs/foo/bar.rs' })
+      )
+    })
+  })
 })
