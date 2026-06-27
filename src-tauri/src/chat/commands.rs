@@ -7979,7 +7979,7 @@ fn execute_digest_claude(
 
     log::trace!("Executing one-shot Claude digest with JSON schema");
 
-    let mut cmd = silent_command(&cli_path);
+    let mut cmd = crate::platform::silent_command(&cli_path);
     crate::chat::claude::apply_custom_profile_settings(&mut cmd, custom_profile_name);
     cmd.args([
         "--print",

@@ -109,7 +109,12 @@ describe('ToolCallInline', () => {
     expect(screen.queryByText(/\/bin\/zsh -lc/)).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button'))
-    expect(screen.getByText('$ git status --short')).toBeInTheDocument()
+    // Expanded (pretty-printed) view shows the simplified script — it now appears
+    // in both the collapsed detail pill and the expanded body — and never the raw
+    // `/bin/zsh -lc` wrapper. (The expanded view no longer prefixes a `$ ` prompt
+    // since the pretty-print/shfmt highlighter replaced the old plain rendering.)
+    expect(screen.getAllByText('git status --short').length).toBeGreaterThan(0)
+    expect(screen.queryByText(/\/bin\/zsh -lc/)).not.toBeInTheDocument()
   })
 
   it('can show raw shell-wrapped Bash commands when simplification is disabled', () => {

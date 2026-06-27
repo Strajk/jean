@@ -74,6 +74,7 @@ interface WorktreeItemProps {
 export function WorktreeItem({
   worktree,
   projectId,
+  projectPath,
   defaultBranch,
 }: WorktreeItemProps) {
   const isMobile = useIsMobile()
@@ -144,14 +145,7 @@ export function WorktreeItem({
   // WorktreeContextMenu so the hook isn't run twice per row. The middle-click
   // close reuses `handleArchiveOrClose` (same as the context menu).
   const menuActions = useWorktreeMenuActions({ worktree, projectId })
-  const { handleArchiveOrClose, preferences } = menuActions
-
-  // Delete/archive a single conversation (session) respecting removal_behavior.
-  const { handleDeleteSession } = useSessionArchive({
-    worktreeId: worktree.id,
-    worktreePath: worktree.path,
-    removalBehavior: preferences?.removal_behavior,
-  })
+  const { handleArchiveOrClose } = menuActions
 
   // Confirmation dialog shared by middle-click close of a worktree or a
   // conversation — mirrors the canvas/session-tab "validation" flow. Stores the
@@ -709,20 +703,20 @@ export function WorktreeItem({
 
   return (
     <>
-    <div>
-      <WorktreeContextMenu actions={menuActions}>
-        <div
-          className={cn(
-            'group relative flex cursor-pointer items-center gap-1.5 py-1 pr-2 overflow-hidden transition-colors duration-150',
-            'pl-3',
-            isSelected
-              ? 'bg-primary/10 text-foreground before:absolute before:left-0 before:top-0 before:h-full before:w-[3px] before:bg-primary'
-              : 'text-muted-foreground hover:text-foreground hover:bg-accent/50'
-          )}
-          onClick={handleClick}
-          {...middleClickClose(handleWorktreeMiddleClose)}
-          onDoubleClick={handleDoubleClick}
-        >
+      <div>
+        <WorktreeContextMenu actions={menuActions}>
+          <div
+            className={cn(
+              'group relative flex cursor-pointer items-center gap-1.5 py-1 pr-2 overflow-hidden transition-colors duration-150',
+              'pl-3',
+              isSelected
+                ? 'bg-primary/10 text-foreground before:absolute before:left-0 before:top-0 before:h-full before:w-[3px] before:bg-primary'
+                : 'text-muted-foreground hover:text-foreground hover:bg-accent/50'
+            )}
+            onClick={handleClick}
+            {...middleClickClose(handleWorktreeMiddleClose)}
+            onDoubleClick={handleDoubleClick}
+          >
             {/* Chat status indicator (spinner/dot) */}
             <StatusLegendTooltip
               status={indicatorStatus}
@@ -764,9 +758,7 @@ export function WorktreeItem({
                   aria-label={`${isExpanded ? 'Collapse' : 'Expand'} sessions`}
                   className={cn(
                     'flex size-4 shrink-0 items-center justify-center rounded transition-opacity hover:!opacity-100 hover:bg-accent-foreground/10',
-                    isMobile
-                      ? 'opacity-70'
-                      : 'opacity-0 group-hover:opacity-50'
+                    isMobile ? 'opacity-70' : 'opacity-0 group-hover:opacity-50'
                   )}
                   onClick={handleChevronClick}
                 >
@@ -980,6 +972,9 @@ export function WorktreeItem({
                               onClick={e =>
                                 handleSessionRowClick(e, card.session)
                               }
+                              {...middleClickClose(() =>
+                                handleSessionMiddleClose(card.session)
+                              )}
                             >
                               <StatusLegendTooltip
                                 status={config.indicatorStatus}
@@ -1055,6 +1050,9 @@ export function WorktreeItem({
                                 : 'hover:bg-accent/50')
                           )}
                           onClick={e => handleSessionRowClick(e, card.session)}
+                          {...middleClickClose(() =>
+                            handleSessionMiddleClose(card.session)
+                          )}
                         >
                           <StatusLegendTooltip
                             status={config.indicatorStatus}
@@ -1088,102 +1086,28 @@ export function WorktreeItem({
                       </SidebarSessionContextMenu>
                     )
                   })}
-                </div>
-              ))
-            : flatCards.map(card => {
-                const config = statusConfig[card.status]
-                const isFinished = isUnread(card.session)
-                const isActive = activeSessionId === card.session.id
-                const isActiveSelected = isActive && isSelected
-                return (
-                  <SidebarSessionContextMenu
-                    key={card.session.id}
-                    card={card}
-                    worktreeId={worktree.id}
-                    onArchive={handleArchiveSession}
-                    onDelete={handleDeleteSession}
-                    onLabelOpen={id => {
-                      setLabelTargetSessionId(id)
-                      setLabelModalOpen(true)
-                    }}
-                    onSessionSelect={handleSessionSelect}
-                  >
-                    <div
-                      className={cn(
-                        'flex items-center gap-1.5 pl-5 py-1 cursor-pointer text-sm truncate',
-                        isActiveSelected &&
-                          'text-foreground bg-primary/10 font-medium',
-                        !isActiveSelected &&
-                          isActive &&
-                          'text-foreground/80 hover:text-foreground',
-                        !isActiveSelected &&
-                          !isActive &&
-                          'text-muted-foreground hover:text-foreground',
-                        !isActiveSelected &&
-                          (isFinished
-                            ? 'bg-green-500/[0.09] hover:bg-green-500/[0.15]'
-                            : 'hover:bg-accent/50')
-                      )}
-                      onClick={e => {
-                        e.stopPropagation()
-                        handleSessionSelect(card.session.id)
-                      }}
-                      // middleClickClose spreads onMouseDown/onAuxClick handlers; our
-                      // SidebarSessionContextMenu doesn't forward arbitrary props, so they
-                      // must attach to this clickable row element directly (upstream
-                      // previously spread them onto the row before our context menu wrap).
-                      {...middleClickClose(() =>
-                        handleSessionMiddleClose(card.session)
-                      )}
-                    >
-                      <StatusIndicator
-                        status={config.indicatorStatus}
-                        variant={config.indicatorVariant}
-                        title={config.label}
-                        className="h-1.5 w-1.5 shrink-0"
-                      />
-                      <span className="truncate text-xs">
-                        {card.session.name || 'Untitled'}
-                      </span>
-                      {sessionsWithScratchpad?.has(card.session.id) && (
-                        <StickyNote
-                          className="h-3 w-3 shrink-0 text-muted-foreground/60"
-                          aria-label="Has scratchpad notes"
-                        />
-                      )}
-                      {card.label && (
-                        <div
-                          className="ml-auto h-2 w-2 shrink-0 rounded-full"
-                          style={{ backgroundColor: card.label.color }}
-                          title={card.label.name}
-                        />
-                      )}
-                    </div>
-                  </SidebarSessionContextMenu>
-                )
-              })}
-        </div>
-      )}
+            </div>
+          )}
 
-      <CloseWorktreeDialog
-        open={!!closeConfirm}
-        onOpenChange={open => {
-          if (!open) setCloseConfirm(null)
-        }}
-        onConfirm={() => {
-          const intent = closeConfirm
-          setCloseConfirm(null)
-          if (!intent) return
-          if (intent.mode === 'session' && intent.sessionId) {
-            handleDeleteSession(intent.sessionId)
-          } else {
-            handleArchiveOrClose()
-          }
-        }}
-        branchName={worktree.branch}
-        mode={closeConfirm?.mode ?? 'worktree'}
-      />
-    </div>
+        <CloseWorktreeDialog
+          open={!!closeConfirm}
+          onOpenChange={open => {
+            if (!open) setCloseConfirm(null)
+          }}
+          onConfirm={() => {
+            const intent = closeConfirm
+            setCloseConfirm(null)
+            if (!intent) return
+            if (intent.mode === 'session' && intent.sessionId) {
+              handleDeleteSession(intent.sessionId)
+            } else {
+              handleArchiveOrClose()
+            }
+          }}
+          branchName={worktree.branch}
+          mode={closeConfirm?.mode ?? 'worktree'}
+        />
+      </div>
 
       <LabelModal
         isOpen={labelModalOpen}
