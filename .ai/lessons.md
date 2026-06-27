@@ -22,3 +22,7 @@ When rebuilding Jean locally, preserve macOS TCC permissions by ensuring the dir
 ## Lesson: Keep related Jean keybindings in the same shortcut family
 
 When adding a Jean keyboard shortcut, first inspect adjacent existing keybindings and choose a default that fits that family. For sidebar worktree expansion, prefer the `Cmd/Ctrl+W` family: `mod+shift+w` toggles all worktrees, so `mod+alt+w` is the better default for toggling the selected project/worktree instead of an unrelated key like `mod+shift+x`.
+
+## Lesson: Default autonomous cron reports to execution mode yolo
+
+When creating Jean project crons that are expected to inspect files, run scripts, query databases, or fetch live data, set `execution_mode: yolo` explicitly in the cron YAML unless the user asks for a planning-only dry run. The scheduler defaults missing `execution_mode` to `plan`, which produces plan-mode sessions that may brief what to do instead of executing the checks.

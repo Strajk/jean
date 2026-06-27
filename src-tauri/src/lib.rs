@@ -59,6 +59,7 @@ mod opencode_server;
 mod opinionated;
 mod pi_cli;
 mod platform;
+mod project_crons;
 mod projects;
 mod scratchpad;
 mod system_sounds;
@@ -4684,6 +4685,7 @@ pub fn run() {
             task_manager.start();
             app.manage(task_manager);
             auto_fix::scheduler::start_auto_fix_scheduler(app.handle().clone());
+            project_crons::start_project_cron_scheduler(app.handle().clone());
             log::trace!("Background task manager initialized");
 
             // Initialize HTTP server infrastructure
