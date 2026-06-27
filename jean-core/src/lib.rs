@@ -62,6 +62,7 @@ mod opinionated;
 mod pi_cli;
 mod platform;
 mod prerequisites;
+mod project_crons;
 mod projects;
 mod scratchpad;
 mod server_update;
@@ -4444,6 +4445,7 @@ pub fn initialize_runtime(context: &RuntimeContext) -> Result<(), String> {
     context.manage(task_manager);
     auto_fix::scheduler::start_auto_fix_scheduler(context.clone());
     nightshift::engine::start_scheduler(context.clone());
+    project_crons::start_project_cron_scheduler(context.clone());
 
     let cleanup_context = context.clone();
     async_runtime::spawn_blocking(move || {
