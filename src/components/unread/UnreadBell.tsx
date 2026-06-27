@@ -131,9 +131,23 @@ export function UnreadBell({ title, hideTitle }: UnreadBellProps) {
     return () => window.removeEventListener('session-opened', handler)
   }, [queryClient])
 
-  // Clear snapshot when popover fully closes
+  // Clear snapshot AND optimistic-read ids when the popover fully closes.
+  //
+  // `optimisticallyReadIds` is write-only (nothing ever removes ids), so if it
+  // survives across opens it permanently desyncs the two count sources: the
+  // open view (`displayUnreadCount` + the unread/read split) subtracts the set,
+  // while the closed trigger count from `useUnreadCount` ignores it. A session
+  // that was read earlier but later regains activity (genuinely unread again)
+  // then stays suppressed only in the open view — header shows N, opening shows
+  // fewer items and a lower count, closing restores N. The set only needs to
+  // live for one open interaction (instant feedback before the ['all-sessions']
+  // cache reconciles via optimistic setQueryData + refetch-on-open), so scoping
+  // it to the open lifetime keeps both counts reading from the same cache.
   useEffect(() => {
-    if (!open) setSnapshotItems(null)
+    if (!open) {
+      setSnapshotItems(null)
+      setOptimisticallyReadIds(new Set())
+    }
   }, [open])
 
   // Prune deleted sessions from the open snapshot. A session removed from the
@@ -359,8 +373,16 @@ export function UnreadBell({ title, hideTitle }: UnreadBellProps) {
               className="relative z-[1] flex items-center gap-1.5 truncate rounded-md bg-background px-1.5 text-sm font-medium text-yellow-400 cursor-pointer"
             >
               <BellDot className="h-3.5 w-3.5 shrink-0 animate-[bell-ring_2s_ease-in-out_infinite]" />
-              {triggerUnreadCount} finished{' '}
-              {triggerUnreadCount === 1 ? 'session' : 'sessions'}
+              {/* On mobile, space is premium: show just the count, drop the
+                  "finished session(s)" label */}
+              {isMobile ? (
+                triggerUnreadCount
+              ) : (
+                <>
+                  {triggerUnreadCount} finished{' '}
+                  {triggerUnreadCount === 1 ? 'session' : 'sessions'}
+                </>
+              )}
               {showDesktopKeyboardAffordances && (
                 <Kbd className="ml-1 h-4 px-1 text-[10px] opacity-60">
                   {formatShortcutDisplay('mod+shift+f')}
