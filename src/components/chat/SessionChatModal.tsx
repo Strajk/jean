@@ -11,21 +11,17 @@ import {
   type RefObject,
 } from 'react'
 import {
-  Archive,
   ChevronDown,
-  Copy,
   GitBranchPlus,
   GitPullRequestArrow,
   Maximize2,
   Minimize2,
-  Pencil,
-  RefreshCw,
-  Tag,
   Terminal,
   Globe,
   PanelTopOpen,
   Play,
   Plus,
+  RotateCcw,
   Trash2,
 } from 'lucide-react'
 import { ModalCloseButton } from '@/components/ui/modal-close-button'
@@ -38,7 +34,7 @@ import {
   TooltipContent,
 } from '@/components/ui/tooltip'
 import { DismissButton } from '@/components/ui/dismiss-button'
-import { StatusIndicator } from '@/components/ui/status-indicator'
+import { StatusLegendTooltip } from '@/components/chat/StatusLegendTooltip'
 import { GitStatusBadges } from '@/components/ui/git-status-badges'
 import { NewIssuesBadge } from '@/components/shared/NewIssuesBadge'
 import { OpenPRsBadge } from '@/components/shared/OpenPRsBadge'
@@ -51,13 +47,11 @@ import { useBrowserStore } from '@/store/browser-store'
 import { useUIStore } from '@/store/ui-store'
 import {
   useSessions,
-  useCreateSession,
   useClearSessionHistory,
   useRenameSession,
   reconnectNativeCliSession,
   canReconnectSession,
 } from '@/services/chat'
-import { resolveBackendCliPath } from '@/services/cli-binary'
 import { usePreferences } from '@/services/preferences'
 import {
   useWorktree,
@@ -78,7 +72,6 @@ import { isBaseSession } from '@/types/projects'
 import type { Session } from '@/types/chat'
 import { isNativeApp } from '@/lib/environment'
 import { notify } from '@/lib/notifications'
-import { copyToClipboard } from '@/lib/clipboard'
 import { toast } from 'sonner'
 import { openDetachedSessionWindow } from '@/lib/detached-session-window'
 import { ChatWindow } from './ChatWindow'
@@ -95,15 +88,11 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { DEFAULT_KEYBINDINGS, formatShortcutDisplay } from '@/types/keybindings'
 import {
-  buildNativeClientSessionInput,
   computeSessionCardData,
-  getResumeCommand,
   isActionableWaitingStatus,
   statusConfig,
-  type ManualSessionStatus,
   type SessionCardData,
 } from './session-card-utils'
-import { SessionStatusMenu } from './SessionStatusMenu'
 import {
   resolveModalSessionId,
   sortSessionCardsForTabs,
@@ -112,10 +101,9 @@ import { useCanvasStoreState } from './hooks/useCanvasStoreState'
 import {
   ContextMenu,
   ContextMenuContent,
-  ContextMenuItem,
-  ContextMenuSeparator,
   ContextMenuTrigger,
 } from '@/components/ui/context-menu'
+import { SessionContextMenuItems } from './SessionContextMenuItems'
 import { WorktreeDropdownMenu } from '@/components/projects/WorktreeDropdownMenu'
 import { LabelModal } from './LabelModal'
 import { useSessionArchive } from './hooks/useSessionArchive'
@@ -432,7 +420,6 @@ export function SessionChatModal({
 
   // Rename session state
   const renameSession = useRenameSession()
-  const createSession = useCreateSession()
   const clearSessionHistory = useClearSessionHistory()
   const [renamingSessionId, setRenamingSessionId] = useState<string | null>(
     null
@@ -674,13 +661,14 @@ export function SessionChatModal({
           sessionId: session.id,
           worktreeId,
           worktreePath,
+          projectName: project?.name,
           sessionName: session.name,
         })
       } catch (error) {
         toast.error(`Failed to detach session: ${error}`)
       }
     },
-    [worktreeId, worktreePath]
+    [project?.name, worktreeId, worktreePath]
   )
 
   const handleTabClick = useCallback(
@@ -722,39 +710,6 @@ export function SessionChatModal({
     return () =>
       window.removeEventListener('clear-session-context', handleClearContext)
   }, [handleClearContext, isOpen])
-
-  const handleOpenInNativeClient = useCallback(
-    (session: Session) => {
-      void (async () => {
-        // Prefer Jean-managed / resolved absolute path so bare names like
-        // `grok` work when the CLI is not on PATH (default jean install).
-        const resolvedCommand = await resolveBackendCliPath(session.backend)
-        const input = buildNativeClientSessionInput(
-          session,
-          worktreeId,
-          worktreePath,
-          { resolvedCommand }
-        )
-        if (!input) {
-          toast.error('No native resume command is available for this session')
-          return
-        }
-
-        createSession.mutate(input, {
-          onSuccess: nativeSession => {
-            useChatStore
-              .getState()
-              .setSelectedBackend(nativeSession.id, input.backend)
-            void reconnectNativeCliSession(nativeSession, worktreeId, {
-              openModal: false,
-              showToast: false,
-            }).then(() => toast.success('Opened in native client'))
-          },
-        })
-      })()
-    },
-    [createSession, worktreeId, worktreePath]
-  )
 
   useEffect(() => {
     if (!isOpen) return
@@ -1451,12 +1406,6 @@ export function SessionChatModal({
                     const isActive = session.id === currentSessionId
                     const status = card.status
                     const config = statusConfig[status]
-                    const chatState = useChatStore.getState()
-                    const sessionLabel = chatState.sessionLabels[session.id]
-                    const resumeCommand = getResumeCommand(
-                      session,
-                      worktreePath
-                    )
                     return (
                       <ContextMenu key={session.id}>
                         <ContextMenuTrigger asChild>
@@ -1483,11 +1432,11 @@ export function SessionChatModal({
                                 'bg-yellow-500/10 text-yellow-700 border-yellow-500 hover:bg-yellow-500/20 hover:text-yellow-800 dark:bg-yellow-400/10 dark:text-yellow-300 dark:border-yellow-400 dark:hover:bg-yellow-400/20 dark:hover:text-yellow-200'
                             )}
                           >
-                            <StatusIndicator
+                            <StatusLegendTooltip
                               status={config.indicatorStatus}
                               variant={config.indicatorVariant}
-                              shape={config.indicatorShape}
-                              label={config.label}
+                              current={status}
+                              side="bottom"
                               className="h-1.5 w-1.5"
                             />
                             {idx < 9 && (
@@ -1536,111 +1485,21 @@ export function SessionChatModal({
                           </div>
                         </ContextMenuTrigger>
                         <ContextMenuContent className="w-64">
-                          <ContextMenuItem
-                            onSelect={() =>
+                          <SessionContextMenuItems
+                            card={card}
+                            worktreeId={worktreeId}
+                            worktreePath={worktreePath}
+                            projectName={project?.name}
+                            onRename={() =>
                               handleStartRename(session.id, session.name)
                             }
-                          >
-                            <Pencil className="mr-2 h-4 w-4" />
-                            Rename
-                          </ContextMenuItem>
-                          <ContextMenuItem
-                            onSelect={() => {
+                            onLabelToggle={() => {
                               setLabelTargetSessionId(session.id)
                               setLabelModalOpen(true)
                             }}
-                          >
-                            <Tag className="mr-2 h-4 w-4" />
-                            {sessionLabel ? 'Remove Label' : 'Add Label'}
-                          </ContextMenuItem>
-                          <SessionStatusMenu
-                            statusOverride={card.statusOverride}
-                            automaticStatus={card.automaticStatus}
-                            onSetStatusOverride={(
-                              next: ManualSessionStatus | null
-                            ) => {
-                              useChatStore
-                                .getState()
-                                .setSessionStatusOverride(session.id, next)
-                            }}
+                            onArchive={() => handleArchiveSession(session.id)}
+                            onDelete={() => handleDeleteSession(session.id)}
                           />
-                          {isNativeApp() && (
-                            <ContextMenuItem
-                              onSelect={() => void handleDetachSession(session)}
-                            >
-                              <PanelTopOpen className="mr-2 h-4 w-4" />
-                              Detach Session
-                            </ContextMenuItem>
-                          )}
-                          {resumeCommand && (
-                            <>
-                              <ContextMenuItem
-                                disabled={createSession.isPending}
-                                onSelect={() =>
-                                  handleOpenInNativeClient(session)
-                                }
-                              >
-                                <Play className="mr-2 h-4 w-4" />
-                                Open in Native Client
-                              </ContextMenuItem>
-                              <ContextMenuItem
-                                onSelect={() => {
-                                  void copyToClipboard(resumeCommand)
-                                    .then(() =>
-                                      toast.success('Resume command copied')
-                                    )
-                                    .catch(() =>
-                                      toast.error(
-                                        'Failed to copy resume command'
-                                      )
-                                    )
-                                }}
-                              >
-                                <Copy className="mr-2 h-4 w-4" />
-                                Native Resume Command
-                              </ContextMenuItem>
-                            </>
-                          )}
-                          {canReconnectSession(session) && (
-                            <ContextMenuItem
-                              onSelect={() =>
-                                void reconnectNativeCliSession(
-                                  session,
-                                  worktreeId
-                                )
-                              }
-                            >
-                              <RefreshCw className="mr-2 h-4 w-4" />
-                              Reconnect
-                            </ContextMenuItem>
-                          )}
-                          <ContextMenuSeparator />
-                          <ContextMenuItem
-                            onSelect={() => handleArchiveSession(session.id)}
-                          >
-                            <Archive className="mr-2 h-4 w-4" />
-                            Archive Session
-                          </ContextMenuItem>
-                          <ContextMenuItem
-                            onSelect={() => {
-                              void copyToClipboard(session.id)
-                                .then(() => toast.success('Session ID copied'))
-                                .catch(() =>
-                                  toast.error('Failed to copy session ID')
-                                )
-                            }}
-                          >
-                            <Copy className="mr-2 h-4 w-4" />
-                            Copy Session ID
-                          </ContextMenuItem>
-                          <ContextMenuSeparator />
-                          <ContextMenuItem
-                            variant="destructive"
-                            onSelect={() => handleDeleteSession(session.id)}
-                          >
-                            <Trash2 className="mr-2 h-4 w-4" />
-                            Delete Session
-                          </ContextMenuItem>
                         </ContextMenuContent>
                       </ContextMenu>
                     )
