@@ -944,6 +944,13 @@ pub async fn load_linear_issue_context(
     // (no PAT). The actual fetch happens via get_linear_issue below, which routes correctly.
     let project_name = get_linear_project_name(&app, &project_id)?;
 
+    // [strajk-fork] Image caching authenticates Linear CDN fetches with the PAT.
+    // Under the mcporter backend there is no PAT, so fall back to an empty key —
+    // images that require auth simply won't be cached (rest of the context still loads).
+    let api_key = get_linear_config(&app, &project_id)
+        .map(|config| config.api_key)
+        .unwrap_or_default();
+
     let mut detail = get_linear_issue(app.clone(), project_id, issue_id).await?;
 
     // Write to shared git-context directory
@@ -956,7 +963,7 @@ pub async fn load_linear_issue_context(
         .join("linear-context-images")
         .join(&project_name)
         .join(&identifier_lower);
-    cache_linear_context_images(&mut detail, &config.api_key, &image_cache_dir).await;
+    cache_linear_context_images(&mut detail, &api_key, &image_cache_dir).await;
 
     let context_file = contexts_dir.join(format!("{project_name}-linear-{identifier_lower}.md"));
     let context_content = format_linear_issue_context_markdown(&detail);

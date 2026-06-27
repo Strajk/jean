@@ -278,7 +278,7 @@ export function buildFileTree(files: FlattenedFile[]): FileTreeNode[] {
     const parts = dirPath.split('/')
     const dir: FileTreeDir = {
       type: 'dir',
-      name: parts[parts.length - 1]!,
+      name: parts[parts.length - 1] ?? '',
       path: dirPath,
       children: [],
       additions: 0,
@@ -295,7 +295,8 @@ export function buildFileTree(files: FlattenedFile[]): FileTreeNode[] {
   }
 
   for (let i = 0; i < files.length; i++) {
-    const file = files[i]!
+    const file = files[i]
+    if (!file) continue
     const normalized = file.fileName.replace(/\\/g, '/')
     const slashIdx = normalized.lastIndexOf('/')
     const name = slashIdx === -1 ? normalized : normalized.slice(slashIdx + 1)

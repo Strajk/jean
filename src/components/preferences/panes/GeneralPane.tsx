@@ -362,9 +362,7 @@ export const GeneralPane: React.FC<{ scope?: PreferencesPaneScope }> = ({
     ? withAdaptiveEffortOption(claudeReasoning.levels, selectedClaudeModel)
     : []
   const patchPreferences = usePatchPreferences()
-  const isWebAccessView = !isNativeApp()
   const webAccessSoundsEnabled = preferences?.web_access_sounds_enabled ?? true
-  const soundsEnabledInCurrentView = !isWebAccessView || webAccessSoundsEnabled
   const [showDeleteAllDialog, setShowDeleteAllDialog] = useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
   const [deleteCliTarget, setDeleteCliTarget] = useState<

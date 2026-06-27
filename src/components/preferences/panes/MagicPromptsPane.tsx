@@ -71,6 +71,7 @@ import {
   DEFAULT_COMMIT_MESSAGE_PROMPT,
   DEFAULT_CODE_REVIEW_PROMPT,
   DEFAULT_CONTEXT_SUMMARY_PROMPT,
+  DEFAULT_SESSION_RECAP_PROMPT,
   DEFAULT_RESOLVE_CONFLICTS_PROMPT,
   DEFAULT_INVESTIGATE_WORKFLOW_RUN_PROMPT,
   DEFAULT_INVESTIGATE_SECURITY_ALERT_PROMPT,
@@ -83,6 +84,7 @@ import {
   DEFAULT_PARALLEL_EXECUTION_PROMPT,
   DEFAULT_GLOBAL_SYSTEM_PROMPT,
   DEFAULT_PROVIDER_SWITCH_HANDOFF_PROMPT,
+  DEFAULT_RECAP_INSTRUCTION,
   DEFAULT_MAGIC_PROMPTS,
   DEFAULT_MAGIC_PROMPT_MODELS,
   DEFAULT_MAGIC_PROMPT_PROVIDERS,
@@ -537,6 +539,24 @@ const PROMPT_SECTIONS: PromptSection[] = [
         defaultModel: 'sonnet',
       },
       {
+        // [strajk-fork] On-demand recap digest prompt. See xx-recap-banner.md.
+        key: 'session_recap',
+        modelKey: 'session_recap_model',
+        providerKey: 'session_recap_provider',
+        backendKey: 'session_recap_backend',
+        label: 'Session Recap',
+        description:
+          'Prompt for the on-demand session recap (recap banner / dialog). Must return chat_summary and last_action.',
+        variables: [
+          {
+            name: '{conversation}',
+            description: 'Full conversation transcript',
+          },
+        ],
+        defaultValue: DEFAULT_SESSION_RECAP_PROMPT,
+        defaultModel: 'sonnet',
+      },
+      {
         key: 'session_naming',
         modelKey: 'session_naming_model',
         effortKey: 'session_naming_effort',
@@ -595,6 +615,18 @@ const PROMPT_SECTIONS: PromptSection[] = [
           },
         ],
         defaultValue: DEFAULT_PROVIDER_SWITCH_HANDOFF_PROMPT,
+      },
+      {
+        // [strajk-fork] Recap instruction is appended to every session's system
+        // prompt across all backends; the compact-view component then extracts
+        // the `## Recap` block as the visible turn summary. Editable here so
+        // power users can shorten/translate/style the recap without rebuilding.
+        key: 'recap_instruction',
+        label: 'End-of-turn Recap',
+        description:
+          'Instruction appended to every session telling the assistant to terminate multi-step turns with a `## Recap` markdown block. The compact view surfaces that block as the visible summary.',
+        variables: [],
+        defaultValue: DEFAULT_RECAP_INSTRUCTION,
       },
     ],
   },

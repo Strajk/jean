@@ -244,6 +244,7 @@ describe('computeSessionCardData', () => {
       pendingCodexMcpElicitationRequests: {},
       pendingCodexDynamicToolCallRequests: {},
       sessionLabels: {},
+      sessionDigests: {},
       ...overrides,
     }
   }

@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { SessionCardData } from '../session-card-utils'
-import type { LabelData } from '@/types/chat'
+import type { LabelData, SessionDigest } from '@/types/chat'
 import type { ApprovalContext } from '../PlanDialog'
 import { useUIStore } from '@/store/ui-store'
+import { useChatStore } from '@/store/chat-store'
+import { invoke } from '@/lib/transport'
 import { toast } from 'sonner'
 
 interface UseCanvasShortcutEventsOptions {
@@ -60,6 +62,19 @@ interface UseCanvasShortcutEventsResult {
   closeLabelModal: () => void
   /** Open label modal for a card */
   handleOpenLabelModal: (card: SessionCardData) => void
+  // On-demand recap (RecapDialog on canvas). See xx-recap-banner.md.
+  /** Recap dialog digest (if open) */
+  recapDialogDigest: SessionDigest | null
+  /** Whether the recap dialog is open (includes loading state) */
+  isRecapDialogOpen: boolean
+  /** Whether a recap is being generated */
+  isGeneratingRecap: boolean
+  /** Regenerate the recap for the currently open dialog */
+  regenerateRecap: () => void
+  /** Close recap dialog */
+  closeRecapDialog: () => void
+  /** Handle recap view button click */
+  handleRecapView: (card: SessionCardData) => void
 }
 
 /**
@@ -95,6 +110,17 @@ export function useCanvasShortcutEvents({
   )
   const [labelModalCurrentLabel, setLabelModalCurrentLabel] =
     useState<LabelData | null>(null)
+
+  // Recap dialog state (on-demand recap on canvas). See xx-recap-banner.md.
+  const [recapDialogDigest, setRecapDialogDigest] =
+    useState<SessionDigest | null>(null)
+  const [recapDialogSessionId, setRecapDialogSessionId] = useState<
+    string | null
+  >(null)
+  const [isGeneratingRecap, setIsGeneratingRecap] = useState(false)
+  const [recapDialogMessageCount, setRecapDialogMessageCount] = useState<
+    number | null
+  >(null)
 
   // Handle plan view
   const handlePlanView = useCallback(
@@ -136,6 +162,136 @@ export function useCanvasShortcutEvents({
     setLabelModalSessionId(card.session.id)
     setLabelModalCurrentLabel(card.label)
   }, [])
+
+  // Handle recap view — show existing digest or generate on-demand
+  const handleRecapView = useCallback(async (card: SessionCardData) => {
+    const sessionId = card.session.id
+    const currentMessageCount =
+      card.session.message_count ?? card.session.messages.length
+
+    if (card.recapDigest) {
+      setRecapDialogDigest(card.recapDigest)
+      setRecapDialogSessionId(sessionId)
+      setRecapDialogMessageCount(currentMessageCount)
+      return
+    }
+
+    // Need at least 2 messages to generate a recap
+    if (currentMessageCount < 2) {
+      toast.info('Not enough messages to generate a recap')
+      return
+    }
+
+    // Open dialog in loading state and generate on-demand
+    setRecapDialogSessionId(sessionId)
+    setRecapDialogDigest(null)
+    setRecapDialogMessageCount(currentMessageCount)
+    setIsGeneratingRecap(true)
+
+    try {
+      const digest = await invoke<SessionDigest>('generate_session_digest', {
+        sessionId,
+      })
+
+      useChatStore.getState().markSessionNeedsDigest(sessionId)
+      useChatStore.getState().setSessionDigest(sessionId, digest)
+
+      // Persist to disk (fire and forget)
+      invoke('update_session_digest', { sessionId, digest }).catch(err => {
+        console.error('[useCanvasShortcutEvents] Failed to persist digest:', err)
+      })
+
+      setRecapDialogDigest(digest)
+    } catch (error) {
+      setRecapDialogDigest(null)
+      setRecapDialogSessionId(null)
+      toast.error(`Failed to generate recap: ${error}`)
+    } finally {
+      setIsGeneratingRecap(false)
+    }
+  }, [])
+
+  // Regenerate recap for the currently open session
+  const regenerateRecap = useCallback(async () => {
+    const sessionId = recapDialogSessionId
+    if (!sessionId || isGeneratingRecap) return
+
+    // Check if there's new context since last generation
+    if (
+      recapDialogDigest?.message_count != null &&
+      recapDialogMessageCount != null &&
+      recapDialogDigest.message_count >= recapDialogMessageCount
+    ) {
+      toast.info('No new messages since last recap')
+      return
+    }
+
+    setRecapDialogDigest(null)
+    setIsGeneratingRecap(true)
+
+    try {
+      const digest = await invoke<SessionDigest>('generate_session_digest', {
+        sessionId,
+      })
+
+      useChatStore.getState().markSessionNeedsDigest(sessionId)
+      useChatStore.getState().setSessionDigest(sessionId, digest)
+
+      invoke('update_session_digest', { sessionId, digest }).catch(err => {
+        console.error('[useCanvasShortcutEvents] Failed to persist digest:', err)
+      })
+
+      setRecapDialogDigest(digest)
+    } catch (error) {
+      toast.error(`Failed to generate recap: ${error}`)
+    } finally {
+      setIsGeneratingRecap(false)
+    }
+  }, [
+    recapDialogSessionId,
+    isGeneratingRecap,
+    recapDialogDigest,
+    recapDialogMessageCount,
+  ])
+
+  const closeRecapDialog = useCallback(() => {
+    setRecapDialogDigest(null)
+    setRecapDialogSessionId(null)
+    setIsGeneratingRecap(false)
+    setRecapDialogMessageCount(null)
+  }, [])
+
+  // While the dialog is open, the R key dispatches open-recap to regenerate.
+  // (The main keyboard listener below is gated on selectedCard.)
+  useEffect(() => {
+    if (!recapDialogSessionId) return
+
+    const handleRegenerateViaEvent = () => {
+      regenerateRecap()
+    }
+
+    window.addEventListener('open-recap', handleRegenerateViaEvent)
+    return () =>
+      window.removeEventListener('open-recap', handleRegenerateViaEvent)
+  }, [recapDialogSessionId, regenerateRecap])
+
+  // Close recap dialog when the associated session starts sending
+  useEffect(() => {
+    if (!recapDialogSessionId) return
+
+    let wasSending =
+      useChatStore.getState().sendingSessionIds[recapDialogSessionId] ?? false
+    const unsubscribe = useChatStore.subscribe(state => {
+      const isSending = state.sendingSessionIds[recapDialogSessionId] ?? false
+      if (isSending && !wasSending) {
+        setRecapDialogDigest(null)
+        setRecapDialogSessionId(null)
+      }
+      wasSending = isSending
+    })
+
+    return unsubscribe
+  }, [recapDialogSessionId])
 
   // Listen for keyboard shortcut events
   useEffect(() => {
@@ -217,6 +373,13 @@ export function useCanvasShortcutEvents({
       }
     }
 
+    const handleOpenRecapEvent = () => {
+      // When the dialog is already open, the dedicated regenerate effect handles
+      // open-recap; skip here so R doesn't both regenerate and re-show.
+      if (recapDialogSessionId) return
+      handleRecapView(selectedCard)
+    }
+
     const handleToggleLabelEvent = () => {
       setLabelModalSessionId(selectedCard.session.id)
       setLabelModalCurrentLabel(selectedCard.label)
@@ -241,6 +404,7 @@ export function useCanvasShortcutEvents({
       handleWorktreeApproveYoloEvent
     )
     window.addEventListener('open-plan', handleOpenPlanEvent)
+    window.addEventListener('open-recap', handleOpenRecapEvent)
     if (!skipLabelHandling) {
       window.addEventListener('toggle-session-label', handleToggleLabelEvent)
     }
@@ -268,6 +432,7 @@ export function useCanvasShortcutEvents({
         handleWorktreeApproveYoloEvent
       )
       window.removeEventListener('open-plan', handleOpenPlanEvent)
+      window.removeEventListener('open-recap', handleOpenRecapEvent)
       if (!skipLabelHandling) {
         window.removeEventListener(
           'toggle-session-label',
@@ -285,6 +450,8 @@ export function useCanvasShortcutEvents({
     onWorktreeApproval,
     onWorktreeApprovalYolo,
     handlePlanView,
+    handleRecapView,
+    recapDialogSessionId,
     skipLabelHandling,
   ])
 
@@ -300,5 +467,11 @@ export function useCanvasShortcutEvents({
     labelModalCurrentLabel,
     closeLabelModal,
     handleOpenLabelModal,
+    recapDialogDigest,
+    isRecapDialogOpen: !!recapDialogSessionId,
+    isGeneratingRecap,
+    regenerateRecap,
+    closeRecapDialog,
+    handleRecapView,
   }
 }

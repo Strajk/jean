@@ -139,6 +139,7 @@ import { QueuedPromptsPanel } from './QueuedPromptsPanel'
 import { useQueuedPromptActions } from './hooks/useQueuedPromptActions'
 import { FloatingButtons } from './FloatingButtons'
 import { PlanDialog } from './PlanDialog'
+import { RecapBanner } from './RecapBanner'
 import type { ApprovalModelOverride } from './ApprovalModelSubmenu'
 import { resolveApprovalLabel } from './approval-label-utils'
 import { StreamingMessage } from './StreamingMessage'
@@ -187,7 +188,12 @@ import {
 import { useAvailablePiModels } from '@/services/pi-cli'
 import { usePrStatus, usePrStatusEvents } from '@/services/pr-status'
 import type { PrDisplayStatus, CheckStatus } from '@/types/pr-status'
-import type { QueuedMessage, Session, WorktreeSessions } from '@/types/chat'
+import type {
+  QueuedMessage,
+  Session,
+  SessionDigest,
+  WorktreeSessions,
+} from '@/types/chat'
 import type { DiffRequest } from '@/types/git-diff'
 import {
   getEffectiveSessionWaiting,
@@ -1404,6 +1410,13 @@ export function ChatWindow({
   const [planDialogContent, setPlanDialogContent] = useState<string | null>(
     null
   )
+
+  // [strajk-fork] On-demand recap (RecapBanner) state. Driven by the open-recap
+  // event handler in useChatWindowEvents. See xx-recap-banner.md.
+  const [isRecapDialogOpen, setIsRecapDialogOpen] = useState(false)
+  const [recapDialogDigest, setRecapDialogDigest] =
+    useState<SessionDigest | null>(null)
+  const [isGeneratingRecap, setIsGeneratingRecap] = useState(false)
 
   // Plan dialog approval handlers (DRYs 4x-duplicated onApprove/onApproveYolo callbacks)
   const { handlePlanDialogApprove, handlePlanDialogApproveYolo } =
@@ -2766,6 +2779,11 @@ export function ChatWindow({
     patchPreferences,
     handleSaveContext,
     handleLoadContext,
+    isRecapDialogOpen,
+    recapDialogDigest,
+    setRecapDialogDigest,
+    setIsRecapDialogOpen,
+    setIsGeneratingRecap,
     runScripts,
     hasPendingPlanApproval,
     pendingPlanMessage,
@@ -3112,6 +3130,18 @@ export function ChatWindow({
 
                       {/* Bottom fade gradient so messages don't hard-cut at the input area */}
                       <div className="pointer-events-none absolute bottom-0 left-0 right-0 z-10 h-8 bg-gradient-to-b from-transparent to-background" />
+                      {/* [strajk-fork] Non-blocking recap banner pinned above the
+                          scroll area (replaces the modal RecapDialog in chat).
+                          See xx-recap-banner.md. */}
+                      <RecapBanner
+                        digest={recapDialogDigest}
+                        isOpen={isRecapDialogOpen}
+                        onClose={() => {
+                          setIsRecapDialogOpen(false)
+                          setRecapDialogDigest(null)
+                        }}
+                        isGenerating={isGeneratingRecap}
+                      />
                       <ScrollArea
                         className="h-full w-full"
                         viewportRef={scrollViewportRef}

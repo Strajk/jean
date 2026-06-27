@@ -19,11 +19,7 @@
 import { create } from 'zustand'
 import { devtools } from 'zustand/middleware'
 
-export type HighlightThreadStatus =
-  | 'streaming'
-  | 'done'
-  | 'error'
-  | 'cancelled'
+export type HighlightThreadStatus = 'streaming' | 'done' | 'error' | 'cancelled'
 
 /** One question/answer exchange within a thread. */
 export interface HighlightTurn {

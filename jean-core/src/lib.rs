@@ -742,6 +742,22 @@ fn default_simplify_shell_tool_commands() -> bool {
     true
 }
 
+// [strajk-fork] Default prompt for on-demand session recap digest generation.
+// {conversation} is replaced with the formatted transcript. See xx-recap-banner.md.
+fn default_session_recap_prompt() -> String {
+    r#"You are a summarization assistant. Your ONLY job is to summarize the following conversation transcript. Do NOT continue the conversation or take any actions. Just summarize.
+
+CONVERSATION TRANSCRIPT:
+{conversation}
+
+END OF TRANSCRIPT.
+
+Now provide a brief summary with exactly two fields:
+- chat_summary: One sentence (max 100 chars) describing the overall goal and current status
+- last_action: One sentence (max 200 chars) describing what was just completed in the last exchange"#
+        .to_string()
+}
+
 fn default_execution_mode() -> String {
     "plan".to_string()
 }
@@ -1497,6 +1513,18 @@ pub struct MagicPrompts {
     pub investigate_sentry_issue: Option<String>,
     #[serde(default)]
     pub review_comments: Option<String>,
+    #[serde(default)]
+    pub automate_github_bugs: Option<String>,
+    #[serde(default)]
+    pub automate_security_advisories: Option<String>,
+    // [strajk-fork] On-demand session recap (RecapBanner/RecapDialog) digest
+    // prompt. None = use built-in default_session_recap_prompt. See xx-recap-banner.md.
+    #[serde(default)]
+    pub session_recap: Option<String>,
+    // [strajk-fork] User-overridable end-of-turn recap instruction. None = use
+    // built-in chat::RECAP_INSTRUCTION default. See xx-recap-banner.md.
+    #[serde(default)]
+    pub recap_instruction: Option<String>,
 }
 
 pub(crate) fn default_investigate_issue_prompt() -> String {
@@ -2278,6 +2306,12 @@ pub struct MagicPromptModels {
     pub investigate_sentry_issue_model: String,
     #[serde(default = "default_model")]
     pub review_comments_model: String,
+    #[serde(default = "default_model")]
+    pub automate_github_bugs_model: String,
+    #[serde(default = "default_model")]
+    pub automate_security_advisories_model: String,
+    #[serde(default = "default_sonnet_model")]
+    pub session_recap_model: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -2315,6 +2349,9 @@ impl Default for MagicPromptModels {
             investigate_linear_issue_model: default_model(),
             investigate_sentry_issue_model: default_model(),
             review_comments_model: default_model(),
+            automate_github_bugs_model: default_model(),
+            automate_security_advisories_model: default_model(),
+            session_recap_model: default_sonnet_model(),
         }
     }
 }
@@ -2429,6 +2466,12 @@ pub struct MagicPromptProviders {
     pub investigate_sentry_issue_provider: Option<String>,
     #[serde(default)]
     pub review_comments_provider: Option<String>,
+    #[serde(default)]
+    pub automate_github_bugs_provider: Option<String>,
+    #[serde(default)]
+    pub automate_security_advisories_provider: Option<String>,
+    #[serde(default)]
+    pub session_recap_provider: Option<String>,
 }
 
 /// Per-prompt backend overrides for magic prompts (None = use project/global default_backend)
@@ -2466,6 +2509,12 @@ pub struct MagicPromptBackends {
     pub investigate_sentry_issue_backend: Option<String>,
     #[serde(default)]
     pub review_comments_backend: Option<String>,
+    #[serde(default)]
+    pub automate_github_bugs_backend: Option<String>,
+    #[serde(default)]
+    pub automate_security_advisories_backend: Option<String>,
+    #[serde(default)]
+    pub session_recap_backend: Option<String>,
 }
 
 /// Per-prompt reasoning effort overrides for magic prompts (None = use model default)
@@ -2503,6 +2552,12 @@ pub struct MagicPromptReasoningEfforts {
     pub investigate_sentry_issue_effort: Option<String>,
     #[serde(default)]
     pub review_comments_effort: Option<String>,
+    #[serde(default)]
+    pub automate_github_bugs_effort: Option<String>,
+    #[serde(default)]
+    pub automate_security_advisories_effort: Option<String>,
+    #[serde(default)]
+    pub session_recap_effort: Option<String>,
 }
 
 fn default_magic_prompt_plan_mode() -> String {
@@ -2628,7 +2683,8 @@ impl MagicPrompts {
     /// This ensures users who never customized a prompt get auto-updated defaults.
     fn migrate_defaults(&mut self) {
         type DefaultEntry<'a> = (fn() -> String, &'a mut Option<String>);
-        let defaults: [DefaultEntry; 18] = [
+        let defaults: [DefaultEntry; 19] = [
+            (default_session_recap_prompt, &mut self.session_recap),
             (
                 default_investigate_issue_prompt,
                 &mut self.investigate_issue,

@@ -82,6 +82,11 @@ describe('useChatWindowEvents worktree approval shortcuts', () => {
       },
       handleSaveContext: vi.fn(),
       handleLoadContext: vi.fn(),
+      isRecapDialogOpen: false,
+      recapDialogDigest: null,
+      setRecapDialogDigest: vi.fn(),
+      setIsRecapDialogOpen: vi.fn(),
+      setIsGeneratingRecap: vi.fn(),
       runScripts: [],
       hasPendingPlanApproval: true,
       pendingPlanMessage: { id: 'msg-1' },
@@ -323,5 +328,46 @@ describe('useChatWindowEvents worktree approval shortcuts', () => {
 
     expect(params.handleWorktreeBuildApproval).not.toHaveBeenCalled()
     expect(params.handleWorktreeYoloApproval).not.toHaveBeenCalled()
+  })
+
+  it('opens the recap banner with a cached digest for open-recap events', () => {
+    const digest = {
+      chat_summary: 'Did the thing',
+      last_action: 'Wrote a test',
+      message_count: 4,
+    }
+    const params = renderUseChatWindowEvents({
+      session: {
+        messages: [{}, {}, {}, {}],
+        digest,
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      } as any,
+    })
+
+    window.dispatchEvent(new CustomEvent('open-recap'))
+
+    expect(params.setRecapDialogDigest).toHaveBeenCalledWith(digest)
+    expect(params.setIsRecapDialogOpen).toHaveBeenCalledWith(true)
+  })
+
+  it('does not open a recap when there is no active session', () => {
+    const params = renderUseChatWindowEvents({ activeSessionId: null })
+
+    window.dispatchEvent(new CustomEvent('open-recap'))
+
+    expect(params.setIsRecapDialogOpen).not.toHaveBeenCalled()
+  })
+
+  it('ignores open-recap in non-modal chat when a session modal is open', () => {
+    useUIStore.setState({
+      sessionChatModalOpen: true,
+      sessionChatModalWorktreeId: 'worktree-2',
+    })
+
+    const params = renderUseChatWindowEvents()
+
+    window.dispatchEvent(new CustomEvent('open-recap'))
+
+    expect(params.setIsRecapDialogOpen).not.toHaveBeenCalled()
   })
 })

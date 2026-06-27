@@ -69,6 +69,8 @@ export interface MagicPrompts {
   code_review: string | null
   /** Prompt for context summarization */
   context_summary: string | null
+  /** Prompt for on-demand session recap digest generation ({conversation} placeholder) */
+  session_recap: string | null
   /** Prompt for resolving git conflicts (appended to conflict resolution messages) */
   resolve_conflicts: string | null
   /** Prompt for investigating failed GitHub Actions workflow runs */
@@ -93,6 +95,15 @@ export interface MagicPrompts {
   investigate_sentry_issue: string | null
   /** Prompt for addressing inline PR review comments */
   review_comments: string | null
+  /** Prompt for automating triage of GitHub bug issues (not features) */
+  automate_github_bugs: string | null
+  /** Prompt for automating triage of repository security advisories */
+  automate_security_advisories: string | null
+  /**
+   * [strajk-fork] End-of-turn recap instruction injected into every session's
+   * system prompt. null = use built-in default. See xx-recap-banner.md.
+   */
+  recap_instruction: string | null
 }
 
 /** Default prompt for investigating GitHub issues */
@@ -326,6 +337,21 @@ Format as clean markdown. Be concise but capture reasoning.
 <conversation>
 {conversation}
 </conversation>`
+
+/**
+ * Default prompt for on-demand session recap digest generation.
+ * Must keep the {conversation} placeholder. [strajk-fork] See xx-recap-banner.md.
+ */
+export const DEFAULT_SESSION_RECAP_PROMPT = `You are a summarization assistant. Your ONLY job is to summarize the following conversation transcript. Do NOT continue the conversation or take any actions. Just summarize.
+
+CONVERSATION TRANSCRIPT:
+{conversation}
+
+END OF TRANSCRIPT.
+
+Now provide a brief summary with exactly two fields:
+- chat_summary: One sentence (max 100 chars) describing the overall goal and current status
+- last_action: One sentence (max 200 chars) describing what was just completed in the last exchange`
 
 /** Default prompt for resolving git conflicts */
 export const DEFAULT_RESOLVE_CONFLICTS_PROMPT = `Please help me resolve these conflicts. Analyze the diff above, explain what's conflicting in each file, and guide me through resolving each conflict.
@@ -613,6 +639,32 @@ Instruct each sub-agent to briefly outline its approach before implementing, so 
 
 When specifying subagent_type for Task tool calls, always use the fully qualified name exactly as listed in the system prompt (e.g., "code-simplifier:code-simplifier", not just "code-simplifier"). If the agent type contains a colon, include the full namespace:name string.`
 
+/**
+ * [strajk-fork] Default end-of-turn recap instruction. Must stay byte-identical
+ * to `RECAP_INSTRUCTION` in `src-tauri/src/chat/mod.rs` — the UI uses this for
+ * the textarea placeholder + "Reset to default" button; the actual injection is
+ * still done in Rust. See xx-recap-banner.md.
+ */
+export const DEFAULT_RECAP_INSTRUCTION = `## End-of-turn recap
+
+When you finish a turn that involved tool calls, edits, or multi-step work, end your response with a final markdown section like this:
+
+## Recap
+
+[If the user asked a question or requested a specific output, restate the actual answer/result here so the recap stands alone as the deliverable. Use a short paragraph, table, or list — whichever fits the answer best.]
+
+- 2-4 short bullets for context that doesn't fit above: caveats, follow-ups, unresolved questions, or files the user should review.
+
+[Optional \`### How to test\` subsection — include ONLY when the rules below say to.]
+
+Rules:
+- Heading must be the literal string \`## Recap\` on its own line.
+- Place it as the LAST block of the message, after any prose.
+- The recap is the user-facing deliverable — it must be self-contained. Include the actual answer/result inline. Do NOT write things like "I looked it up" or "see above" — restate the answer.
+- Add a \`### How to test\` subsection ONLY when the turn produced code, config, or behavior changes the user can verify. Make it actionable and specific (commands to run, UI flows to click through, files to inspect). OMIT the subsection entirely on read-only turns — questions, explanations, research, planning, code review without edits, or any turn where there is nothing meaningful to test. Do NOT include placeholder content like "N/A", "Nothing to test", "No tests needed", or an empty bullet list. If in doubt, leave it out.
+- Skip the recap entirely if the turn was a single one-line answer with no tool calls.
+- Do NOT repeat tool inputs, file diffs, or raw command output verbatim. Summarize.`
+
 /** Default global system prompt (must match DEFAULT_GLOBAL_SYSTEM_PROMPT in src-tauri) */
 export const DEFAULT_GLOBAL_SYSTEM_PROMPT = `Always use ASD-STE100 Simplified Technical English when you talk to me.
 
@@ -758,6 +810,7 @@ export const DEFAULT_MAGIC_PROMPTS: MagicPrompts = {
   commit_message: null,
   code_review: null,
   context_summary: null,
+  session_recap: null,
   resolve_conflicts: null,
   investigate_workflow_run: null,
   release_notes: null,
@@ -770,6 +823,9 @@ export const DEFAULT_MAGIC_PROMPTS: MagicPrompts = {
   investigate_linear_issue: null,
   investigate_sentry_issue: null,
   review_comments: null,
+  automate_github_bugs: null,
+  automate_security_advisories: null,
+  recap_instruction: null,
 }
 
 /**
@@ -783,6 +839,7 @@ export interface MagicPromptModels {
   commit_message_model: MagicPromptModel
   code_review_model: MagicPromptModel
   context_summary_model: MagicPromptModel
+  session_recap_model: MagicPromptModel
   resolve_conflicts_model: MagicPromptModel
   release_notes_model: MagicPromptModel
   session_naming_model: MagicPromptModel
@@ -805,6 +862,7 @@ export interface MagicPromptReasoningEfforts {
   commit_message_effort: MagicPromptReasoningEffort
   code_review_effort: MagicPromptReasoningEffort
   context_summary_effort: MagicPromptReasoningEffort
+  session_recap_effort: MagicPromptReasoningEffort
   resolve_conflicts_effort: MagicPromptReasoningEffort
   release_notes_effort: MagicPromptReasoningEffort
   session_naming_effort: MagicPromptReasoningEffort
@@ -824,6 +882,7 @@ export const DEFAULT_MAGIC_PROMPT_MODELS: MagicPromptModels = {
   commit_message_model: 'sonnet',
   code_review_model: 'claude-opus-4-8[1m]',
   context_summary_model: 'claude-opus-4-8[1m]',
+  session_recap_model: 'sonnet',
   resolve_conflicts_model: 'claude-opus-4-8[1m]',
   release_notes_model: 'sonnet',
   session_naming_model: 'sonnet',
@@ -845,6 +904,7 @@ function makeMagicPromptModelsPreset(
     commit_message_model: model,
     code_review_model: model,
     context_summary_model: model,
+    session_recap_model: model,
     resolve_conflicts_model: model,
     release_notes_model: model,
     session_naming_model: model,
@@ -910,6 +970,7 @@ export const DEFAULT_MAGIC_PROMPT_EFFORTS: MagicPromptReasoningEfforts = {
   commit_message_effort: null,
   code_review_effort: null,
   context_summary_effort: null,
+  session_recap_effort: null,
   resolve_conflicts_effort: null,
   release_notes_effort: null,
   session_naming_effort: null,
@@ -978,6 +1039,7 @@ export const CODEX_DEFAULT_MAGIC_PROMPT_EFFORTS: MagicPromptReasoningEfforts = {
   commit_message_effort: 'low',
   code_review_effort: 'medium',
   context_summary_effort: 'medium',
+  session_recap_effort: 'low',
   resolve_conflicts_effort: 'medium',
   release_notes_effort: 'low',
   session_naming_effort: 'low',
@@ -1006,6 +1068,7 @@ export interface MagicPromptProviders {
   commit_message_provider: string | null
   code_review_provider: string | null
   context_summary_provider: string | null
+  session_recap_provider: string | null
   resolve_conflicts_provider: string | null
   release_notes_provider: string | null
   session_naming_provider: string | null
@@ -1025,6 +1088,7 @@ export const DEFAULT_MAGIC_PROMPT_PROVIDERS: MagicPromptProviders = {
   commit_message_provider: null,
   code_review_provider: null,
   context_summary_provider: null,
+  session_recap_provider: null,
   resolve_conflicts_provider: null,
   release_notes_provider: null,
   session_naming_provider: null,
@@ -1048,6 +1112,7 @@ export interface MagicPromptBackends {
   commit_message_backend: string | null
   code_review_backend: string | null
   context_summary_backend: string | null
+  session_recap_backend: string | null
   resolve_conflicts_backend: string | null
   release_notes_backend: string | null
   session_naming_backend: string | null
@@ -1067,6 +1132,7 @@ export const DEFAULT_MAGIC_PROMPT_BACKENDS: MagicPromptBackends = {
   commit_message_backend: null,
   code_review_backend: null,
   context_summary_backend: null,
+  session_recap_backend: null,
   resolve_conflicts_backend: null,
   release_notes_backend: null,
   session_naming_backend: null,
@@ -1086,6 +1152,7 @@ function makeBackendsPreset(backend: string): MagicPromptBackends {
     commit_message_backend: backend,
     code_review_backend: backend,
     context_summary_backend: backend,
+    session_recap_backend: backend,
     resolve_conflicts_backend: backend,
     release_notes_backend: backend,
     session_naming_backend: backend,

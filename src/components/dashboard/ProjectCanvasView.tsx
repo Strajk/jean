@@ -119,6 +119,7 @@ import { FailedRunsBadge } from '@/components/shared/FailedRunsBadge'
 import { countUnreadFailedWorkflowRuns } from '@/components/shared/workflow-run-utils'
 import { SecurityAlertsBadge } from '@/components/shared/SecurityAlertsBadge'
 import { PlanDialog } from '@/components/chat/PlanDialog'
+import { RecapDialog } from '@/components/chat/RecapDialog'
 import { SessionChatModal } from '@/components/chat/SessionChatModal'
 import {
   getStackedBaseBranch,
@@ -2374,6 +2375,11 @@ export function ProjectCanvasView({ projectId }: ProjectCanvasViewProps) {
     planApprovalContext,
     planDialogCard,
     closePlanDialog,
+    recapDialogDigest,
+    isRecapDialogOpen,
+    isGeneratingRecap,
+    regenerateRecap,
+    closeRecapDialog,
   } = useCanvasShortcutEvents({
     selectedCard,
     enabled: !selectedWorktreeModal && selectedIndex !== null,
@@ -3731,6 +3737,15 @@ export function ProjectCanvasView({ projectId }: ProjectCanvasViewProps) {
           }
         />
       ) : null}
+
+      {/* Recap Dialog (on-demand recap on canvas). See xx-recap-banner.md. */}
+      <RecapDialog
+        digest={recapDialogDigest}
+        isOpen={isRecapDialogOpen}
+        onClose={closeRecapDialog}
+        isGenerating={isGeneratingRecap}
+        onRegenerate={regenerateRecap}
+      />
 
       {/* Worktree Label Modal */}
       <LabelModal

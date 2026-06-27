@@ -23,6 +23,22 @@ fn is_false(value: &bool) -> bool {
     !*value
 }
 
+/// Session digest (recap summary) for the on-demand recap (RecapBanner/RecapDialog).
+/// [strajk-fork] Restored alongside the recap banner feature. See xx-recap-banner.md.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SessionDigest {
+    /// One sentence summarizing the overall chat goal and progress
+    pub chat_summary: String,
+    /// One sentence describing what was just completed
+    pub last_action: String,
+    /// When the digest was created (unix epoch seconds)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub created_at: Option<u64>,
+    /// Number of messages in the session when this digest was generated
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message_count: Option<usize>,
+}
+
 /// A persistent text highlight within a chat message
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TextHighlight {
@@ -904,6 +920,9 @@ pub struct Session {
     /// Per-session MCP server override (None = inherit from project/global)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub enabled_mcp_servers: Option<Vec<String>>,
+    /// Persisted session digest (on-demand recap summary)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub digest: Option<SessionDigest>,
     /// Per-table checklist state: tableKey -> checked row indices.
     /// Key = "{messageId}:{markdownOffset}". Presence = checklist mode on.
     #[serde(default)]
@@ -1053,6 +1072,7 @@ impl Session {
             plan_file_path: None,
             pending_plan_message_id: None,
             enabled_mcp_servers: None,
+            digest: None,
             table_checked_rows: HashMap::new(),
             last_run_status: None,
             last_run_execution_mode: None,
@@ -1283,6 +1303,7 @@ impl SessionMetadata {
             plan_file_path: self.plan_file_path.clone(),
             pending_plan_message_id: self.pending_plan_message_id.clone(),
             enabled_mcp_servers: self.enabled_mcp_servers.clone(),
+            digest: self.digest.clone(),
             table_checked_rows: self.table_checked_rows.clone(),
             // Populate from last run for status recovery on app restart
             last_run_status: last_run.map(|r| r.status.clone()),
@@ -1785,6 +1806,9 @@ pub struct SessionMetadata {
     /// Per-session MCP server override (None = inherit from project/global)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub enabled_mcp_servers: Option<Vec<String>>,
+    /// Persisted session digest (on-demand recap summary)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub digest: Option<SessionDigest>,
     /// Per-table checklist state: tableKey -> checked row indices.
     #[serde(default)]
     pub table_checked_rows: HashMap<String, Vec<u32>>,
@@ -1950,6 +1974,7 @@ impl SessionMetadata {
             plan_file_path: None,
             pending_plan_message_id: None,
             enabled_mcp_servers: None,
+            digest: None,
             table_checked_rows: HashMap::new(),
             label: None,
             queued_messages: vec![],

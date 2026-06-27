@@ -13,7 +13,12 @@ import { useUIStore } from '@/store/ui-store'
 import { useTerminalStore } from '@/store/terminal-store'
 import { cancelChatMessage } from '@/services/chat'
 import { logger } from '@/lib/logger'
-import type { ContentBlock, QueuedMessage, Session } from '@/types/chat'
+import type {
+  ContentBlock,
+  QueuedMessage,
+  Session,
+  SessionDigest,
+} from '@/types/chat'
 import type { DiffRequest } from '@/types/git-diff'
 
 interface UseChatWindowEventsParams {
@@ -49,6 +54,13 @@ interface UseChatWindowEventsParams {
   // Context operations
   handleSaveContext: () => void
   handleLoadContext: () => void
+  // On-demand recap (open-recap event from magic modal / sidebar / shortcut).
+  // Drives the RecapBanner: generates/looks up a SessionDigest and surfaces it.
+  isRecapDialogOpen: boolean
+  recapDialogDigest: SessionDigest | null
+  setRecapDialogDigest: (d: SessionDigest | null) => void
+  setIsRecapDialogOpen: (open: boolean) => void
+  setIsGeneratingRecap: (g: boolean) => void
   // Run scripts
   runScripts: string[]
   // Plan approval (keyboard shortcuts)
@@ -95,6 +107,11 @@ export function useChatWindowEvents({
   patchPreferences,
   handleSaveContext,
   handleLoadContext,
+  isRecapDialogOpen,
+  recapDialogDigest,
+  setRecapDialogDigest,
+  setIsRecapDialogOpen,
+  setIsGeneratingRecap,
   runScripts,
   hasPendingPlanApproval,
   pendingPlanMessage,
@@ -275,7 +292,9 @@ export function useChatWindowEvents({
     const handler = (e: Event) => {
       const mode = (e as CustomEvent).detail?.mode as string | undefined
       if (!mode) return
-      useChatStore.getState().setExecutionMode(activeSessionId, mode as 'plan' | 'build' | 'yolo')
+      useChatStore
+        .getState()
+        .setExecutionMode(activeSessionId, mode as 'plan' | 'build' | 'yolo')
       invoke('broadcast_session_setting', {
         sessionId: activeSessionId,
         key: 'executionMode',
@@ -508,6 +527,84 @@ export function useChatWindowEvents({
     return () =>
       window.removeEventListener('attach-pasted-text', handler as EventListener)
   }, [activeSessionId, inputRef])
+
+  // Create Recap (open-recap event / `r` shortcut). Generates an on-demand
+  // SessionDigest and surfaces it via the RecapBanner (non-blocking). Reuses an
+  // existing/cached digest when available; only regenerates when there are new
+  // messages. The isModal guard mirrors the plan handlers so the background
+  // ChatWindow doesn't double-fire when the SessionChatModal (its own
+  // ChatWindow instance) is the active surface. See xx-recap-banner.md.
+  useEffect(() => {
+    const handleOpenRecap = async () => {
+      if (!isModal && useUIStore.getState().sessionChatModalOpen) return
+      if (!activeSessionId) return
+
+      // Banner already open: regenerate only if there are new messages.
+      if (isRecapDialogOpen) {
+        const currentCount = session?.messages.length ?? 0
+        const digestCount = recapDialogDigest?.message_count ?? 0
+        if (currentCount <= digestCount) {
+          toast.info('No new messages since last recap')
+          return
+        }
+      }
+
+      // Show a cached/persisted digest immediately when not already open.
+      const cachedDigest = useChatStore
+        .getState()
+        .getSessionDigest(activeSessionId)
+      const existingDigest = cachedDigest ?? session?.digest ?? null
+      if (existingDigest && !isRecapDialogOpen) {
+        setRecapDialogDigest(existingDigest)
+        setIsRecapDialogOpen(true)
+        return
+      }
+
+      const messageCount = session?.messages.length ?? 0
+      if (messageCount < 2) {
+        toast.info('Not enough messages to generate a recap')
+        return
+      }
+
+      // Open the banner in a loading state and generate on-demand.
+      setRecapDialogDigest(null)
+      setIsRecapDialogOpen(true)
+      setIsGeneratingRecap(true)
+
+      try {
+        const digest = await invoke<SessionDigest>('generate_session_digest', {
+          sessionId: activeSessionId,
+        })
+        useChatStore.getState().markSessionNeedsDigest(activeSessionId)
+        useChatStore.getState().setSessionDigest(activeSessionId, digest)
+        // Persist to disk (fire and forget) so it survives reload.
+        invoke('update_session_digest', {
+          sessionId: activeSessionId,
+          digest,
+        }).catch(err => {
+          logger.debug(`Failed to persist digest: ${err}`)
+        })
+        setRecapDialogDigest(digest)
+      } catch (error) {
+        setRecapDialogDigest(null)
+        setIsRecapDialogOpen(false)
+        toast.error(`Failed to generate recap: ${error}`)
+      } finally {
+        setIsGeneratingRecap(false)
+      }
+    }
+    window.addEventListener('open-recap', handleOpenRecap)
+    return () => window.removeEventListener('open-recap', handleOpenRecap)
+  }, [
+    isModal,
+    activeSessionId,
+    session,
+    isRecapDialogOpen,
+    recapDialogDigest,
+    setRecapDialogDigest,
+    setIsRecapDialogOpen,
+    setIsGeneratingRecap,
+  ])
 
   // Approve plan keyboard shortcut
   useEffect(() => {

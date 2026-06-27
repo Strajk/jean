@@ -326,6 +326,8 @@ export interface Session {
   pending_plan_message_id?: string
   /** Per-session MCP server override (undefined = inherit from project/global) */
   enabled_mcp_servers?: string[]
+  /** Persisted session digest (on-demand recap summary) */
+  digest?: SessionDigest
   /** Per-table checklist state: tableKey -> checked row indices */
   table_checked_rows?: Record<string, number[]>
   /** Unix timestamp when session was last opened/viewed by the user */
@@ -1749,4 +1751,19 @@ export interface LabelData {
   color: string
   /** Show this worktree label as a project-view filter tab when used in the current project */
   pinned?: boolean
+}
+
+/**
+ * A brief digest of a session for the on-demand recap (RecapBanner/RecapDialog).
+ * [strajk-fork] Restored alongside the recap banner feature. See xx-recap-banner.md.
+ */
+export interface SessionDigest {
+  /** One sentence summarizing the overall chat goal and progress */
+  chat_summary: string
+  /** One sentence describing what was just completed */
+  last_action: string
+  /** When the digest was created (unix epoch seconds) */
+  created_at?: number
+  /** Number of messages when this digest was generated */
+  message_count?: number
 }

@@ -59,6 +59,13 @@ vi.mock('@/components/ui/context-menu', () => ({
     </button>
   ),
   ContextMenuSeparator: () => <hr />,
+  ContextMenuSub: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+  ContextMenuSubTrigger: ({ children }: { children: ReactNode }) => (
+    <div>{children}</div>
+  ),
+  ContextMenuSubContent: ({ children }: { children: ReactNode }) => (
+    <div>{children}</div>
+  ),
 }))
 
 function session(overrides: Partial<Session> = {}): Session {
@@ -95,6 +102,7 @@ function card(sessionData: Session): SessionCardData {
     planContent: null,
     pendingPlanMessageId: null,
     label: null,
+    recapDigest: null,
   }
 }
 

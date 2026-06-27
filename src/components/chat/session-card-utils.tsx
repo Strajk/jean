@@ -18,6 +18,7 @@ import {
   type CodexUserInputRequest,
   type CodexMcpElicitationRequest,
   type CodexDynamicToolCallRequest,
+  type SessionDigest,
 } from '@/types/chat'
 import {
   buildNativeResumeArgs,
@@ -127,6 +128,8 @@ export interface SessionCardData {
   planContent: string | null
   pendingPlanMessageId: string | null
   label: LabelData | null
+  /** On-demand recap digest (Zustand cache, falling back to persisted). See xx-recap-banner.md. */
+  recapDigest: SessionDigest | null
 }
 
 export interface SessionCardProps {
@@ -285,6 +288,7 @@ export interface ChatStoreState {
     CodexDynamicToolCallRequest[]
   >
   sessionLabels: Record<string, LabelData>
+  sessionDigests: Record<string, SessionDigest>
 }
 
 /**
@@ -437,6 +441,7 @@ export function computeSessionCardData(
     pendingCodexMcpElicitationRequests,
     pendingCodexDynamicToolCallRequests,
     sessionLabels,
+    sessionDigests,
   } = storeState
 
   const sessionSending = sendingSessionIds[session.id] ?? false
@@ -708,6 +713,10 @@ export function computeSessionCardData(
   // Label from Zustand store (populated from persisted data on load)
   const label = sessionLabels[session.id] ?? null
 
+  // On-demand recap digest: Zustand cache (freshly generated) has priority,
+  // falling back to the persisted digest. See xx-recap-banner.md.
+  const recapDigest = sessionDigests[session.id] ?? session.digest ?? null
+
   return {
     session,
     status,
@@ -737,6 +746,7 @@ export function computeSessionCardData(
     planContent,
     pendingPlanMessageId,
     label,
+    recapDigest,
   }
 }
 

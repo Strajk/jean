@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use chrono::{Datelike, Local, Timelike};
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 
 use crate::http_server::EmitExt;
 use crate::projects::types::Project;
@@ -220,6 +220,7 @@ async fn trigger_project_cron(app: &AppHandle, due: DueProjectCron) -> Result<()
         worktree.path.clone(),
         Some(session_name),
         due.cron.backend.clone(),
+        None,
         None,
         None,
         None,

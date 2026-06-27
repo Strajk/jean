@@ -363,8 +363,6 @@ impl Worktree {
             origin: None,
             labels: vec![],
             label: None,
-            labels: Vec::new(),
-            origin: None,
             archived_at: None,
             last_opened_at: None,
         }

@@ -140,8 +140,10 @@ fn build_system_prompt_parts(
         }
     }
 
+    // [strajk-fork] Use the user-overridable recap text (Settings → Magic
+    // Prompts → Recap) so backend terminal sessions match chat behavior.
     if super::should_include_recap_instruction(app, include_recap) {
-        parts.push(super::RECAP_INSTRUCTION.to_string());
+        parts.push(super::resolved_recap_instruction(app));
     }
 
     log::debug!(

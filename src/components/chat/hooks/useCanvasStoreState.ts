@@ -57,6 +57,7 @@ export function useCanvasStoreState(): ChatStoreState {
     state => state.pendingCodexDynamicToolCallRequests
   )
   const sessionLabels = useChatStore(state => state.sessionLabels)
+  const sessionDigests = useChatStore(state => state.sessionDigests)
 
   return useMemo(
     () => ({
@@ -77,6 +78,7 @@ export function useCanvasStoreState(): ChatStoreState {
       pendingCodexMcpElicitationRequests,
       pendingCodexDynamicToolCallRequests,
       sessionLabels,
+      sessionDigests,
     }),
     [
       sendingSessionIds,
@@ -95,6 +97,7 @@ export function useCanvasStoreState(): ChatStoreState {
       pendingCodexMcpElicitationRequests,
       pendingCodexDynamicToolCallRequests,
       sessionLabels,
+      sessionDigests,
     ]
   )
 }

@@ -21,10 +21,12 @@ use super::storage::{
 };
 use super::types::{
     AllSessionsEntry, AllSessionsResponse, Backend, ChatMessage, ClaudeContext, EffortLevel,
-    LabelData, MessageRole, RunStatus, Session, ThinkingLevel, WorktreeIndex, WorktreeSessions,
+    LabelData, MessageRole, RunStatus, Session, SessionDigest, ThinkingLevel, WorktreeIndex,
+    WorktreeSessions,
 };
 use crate::claude_cli::resolve_cli_binary;
 use crate::http_server::EmitExt;
+use crate::platform::silent_command;
 use crate::projects::github_issues::{
     add_issue_reference, add_pr_reference, get_session_issue_refs, get_session_pr_refs,
 };
@@ -1248,7 +1250,6 @@ pub async fn fork_session_at_message(
     emit_sessions_cache_invalidation(&app);
     Ok(new_session)
 }
-
 
 fn trigger_backend_queue_drain(
     app: AppHandle,
@@ -4034,8 +4035,10 @@ pub async fn send_chat_message(
                     }
 
                     // End-of-turn recap instruction (compact view surfaces this block)
+                    // [strajk-fork] User-overridable via Settings → Magic Prompts → Recap,
+                    // still gated by the upstream auto_recaps_enabled toggle.
                     if super::should_include_recap_instruction(&thread_app, thread_include_recap) {
-                        system_prompt_parts.push(super::RECAP_INSTRUCTION.to_string());
+                        system_prompt_parts.push(super::resolved_recap_instruction(&thread_app));
                     }
 
                     // Keep the current Codex execution mode as the final authoritative
@@ -4447,8 +4450,10 @@ pub async fn send_chat_message(
                     }
 
                     // End-of-turn recap instruction (compact view surfaces this block)
+                    // [strajk-fork] User-overridable via Settings → Magic Prompts → Recap,
+                    // still gated by the upstream auto_recaps_enabled toggle.
                     if super::should_include_recap_instruction(&thread_app, thread_include_recap) {
-                        system_prompt_parts.push(super::RECAP_INSTRUCTION.to_string());
+                        system_prompt_parts.push(super::resolved_recap_instruction(&thread_app));
                     }
 
                     // Collect and inline context files (issues, PRs, saved contexts)
@@ -4797,8 +4802,10 @@ pub async fn send_chat_message(
                     }
 
                     // End-of-turn recap instruction (compact view surfaces this block)
+                    // [strajk-fork] User-overridable via Settings → Magic Prompts → Recap,
+                    // still gated by the upstream auto_recaps_enabled toggle.
                     if super::should_include_recap_instruction(&thread_app, thread_include_recap) {
-                        parts.push(super::RECAP_INSTRUCTION.to_string());
+                        parts.push(super::resolved_recap_instruction(&thread_app));
                     }
 
                     if parts.is_empty() {
@@ -4981,8 +4988,9 @@ pub async fn send_chat_message(
                         }
                     }
 
+                    // [strajk-fork] Use the user-overridable recap text.
                     if super::should_include_recap_instruction(&thread_app, thread_include_recap) {
-                        parts.push(super::RECAP_INSTRUCTION.to_string());
+                        parts.push(super::resolved_recap_instruction(&thread_app));
                     }
 
                     if parts.is_empty() {
@@ -5124,8 +5132,9 @@ pub async fn send_chat_message(
                         }
                     }
 
+                    // [strajk-fork] Use the user-overridable recap text.
                     if super::should_include_recap_instruction(&thread_app, thread_include_recap) {
-                        parts.push(super::RECAP_INSTRUCTION.to_string());
+                        parts.push(super::resolved_recap_instruction(&thread_app));
                     }
 
                     if parts.is_empty() {
@@ -8998,6 +9007,251 @@ pub async fn check_resumable_sessions(
     log::trace!("Found {} resumable session(s)", resumable.len());
 
     Ok(resumable)
+}
+
+// ============================================================================
+// Session Digest Commands (on-demand recap)
+// [strajk-fork] Restored with the recap banner feature. See xx-recap-banner.md.
+// ============================================================================
+
+/// JSON schema for session digest response
+const SESSION_DIGEST_SCHEMA: &str = r#"{"type":"object","properties":{"chat_summary":{"type":"string","description":"One sentence (max 100 chars) summarizing the overall chat goal and progress"},"last_action":{"type":"string","description":"One sentence (max 200 chars) describing what was just completed"}},"required":["chat_summary","last_action"],"additionalProperties":false}"#;
+
+/// Built-in fallback prompt for session digest generation (used when the user
+/// has not customized `magic_prompts.session_recap`).
+const SESSION_DIGEST_PROMPT: &str = r#"You are a summarization assistant. Your ONLY job is to summarize the following conversation transcript. Do NOT continue the conversation or take any actions. Just summarize.
+
+CONVERSATION TRANSCRIPT:
+{conversation}
+
+END OF TRANSCRIPT.
+
+Now provide a brief summary with exactly two fields:
+- chat_summary: One sentence (max 100 chars) describing the overall goal and current status
+- last_action: One sentence (max 200 chars) describing what was just completed in the last exchange"#;
+
+/// Response from session digest generation
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct SessionDigestResponse {
+    pub chat_summary: String,
+    pub last_action: String,
+}
+
+/// Execute a one-shot digest call against the resolved magic-prompt backend
+/// (Claude/Codex/OpenCode/Cursor), returning structured `{chat_summary, last_action}`.
+fn execute_digest_claude(
+    app: &AppHandle,
+    prompt: &str,
+    model: &str,
+    custom_profile_name: Option<&str>,
+    working_dir: Option<&std::path::Path>,
+    worktree_id: Option<&str>,
+    magic_backend: Option<&str>,
+    reasoning_effort: Option<&str>,
+) -> Result<SessionDigestResponse, String> {
+    // Per-operation backend > project/global default_backend
+    let backend = resolve_magic_prompt_backend(app, magic_backend, worktree_id);
+
+    if backend == Backend::Opencode {
+        log::trace!("Executing one-shot OpenCode digest");
+        let json_str = super::opencode::execute_one_shot_opencode(
+            app,
+            prompt,
+            model,
+            Some(SESSION_DIGEST_SCHEMA),
+            working_dir,
+            reasoning_effort,
+        )?;
+        return serde_json::from_str(&json_str).map_err(|e| {
+            log::error!("Failed to parse OpenCode digest JSON: {e}, content: {json_str}");
+            format!("Failed to parse digest response: {e}")
+        });
+    }
+
+    if backend == Backend::Codex {
+        log::trace!("Executing one-shot Codex digest with output-schema");
+        let json_str = super::codex::execute_one_shot_codex(
+            app,
+            prompt,
+            model,
+            SESSION_DIGEST_SCHEMA,
+            working_dir,
+            reasoning_effort,
+        )?;
+        return serde_json::from_str(&json_str).map_err(|e| {
+            log::error!("Failed to parse Codex digest JSON: {e}, content: {json_str}");
+            format!("Failed to parse digest response: {e}")
+        });
+    }
+
+    if backend == Backend::Cursor {
+        log::trace!("Executing one-shot Cursor digest");
+        let json_str = super::cursor::execute_one_shot_cursor(app, prompt, model, working_dir)?;
+        return serde_json::from_str(&json_str).map_err(|e| {
+            log::error!("Failed to parse Cursor digest JSON: {e}, content: {json_str}");
+            format!("Failed to parse digest response: {e}")
+        });
+    }
+
+    let cli_path = resolve_cli_binary(app);
+    if !cli_path.exists() {
+        return Err("Claude CLI not installed".to_string());
+    }
+
+    log::trace!("Executing one-shot Claude digest with JSON schema");
+
+    let mut cmd = silent_command(&cli_path);
+    crate::chat::claude::apply_custom_profile_settings(&mut cmd, custom_profile_name);
+    cmd.args([
+        "--print",
+        "--input-format",
+        "stream-json",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--model",
+        model,
+        "--no-session-persistence",
+        "--max-turns",
+        "2", // Need 2 turns: one for thinking, one for structured output
+        "--json-schema",
+        SESSION_DIGEST_SCHEMA,
+        "--permission-mode",
+        "plan", // Read-only mode - don't allow any tool use
+    ]);
+
+    cmd.stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| format!("Failed to spawn Claude CLI: {e}"))?;
+
+    {
+        let stdin = child.stdin.as_mut().ok_or("Failed to open stdin")?;
+        let input_message = serde_json::json!({
+            "type": "user",
+            "message": {
+                "role": "user",
+                "content": prompt
+            }
+        });
+        writeln!(stdin, "{input_message}").map_err(|e| format!("Failed to write to stdin: {e}"))?;
+    }
+
+    let output = child
+        .wait_with_output()
+        .map_err(|e| format!("Failed to wait for Claude CLI: {e}"))?;
+
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        return Err(format!(
+            "Claude CLI failed (exit code {:?}): stderr={}, stdout={}",
+            output.status.code(),
+            stderr.trim(),
+            stdout.trim()
+        ));
+    }
+
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let text_content = extract_text_from_stream_json(&stdout)?;
+
+    if text_content.trim().is_empty() {
+        return Err("Empty response from Claude CLI".to_string());
+    }
+
+    serde_json::from_str(&text_content).map_err(|e| {
+        let preview = if text_content.len() > 200 {
+            format!("{}...", &text_content[..200])
+        } else {
+            text_content.to_string()
+        };
+        log::error!("Failed to parse digest JSON response: {e}, content preview: {preview}");
+        format!("Failed to parse structured response: {e}")
+    })
+}
+
+/// Generate a brief digest of a session for the on-demand recap.
+///
+/// Triggered by the recap banner/dialog ("Create Recap" / `r`). Summarizes the
+/// transcript into a two-field digest the UI surfaces without blocking the chat.
+pub async fn generate_session_digest(
+    app: AppHandle,
+    session_id: String,
+) -> Result<SessionDigest, String> {
+    log::trace!("Generating digest for session {session_id}");
+
+    let prefs = crate::load_preferences_sync(&app)
+        .map_err(|e| format!("Failed to load preferences: {e}"))?;
+
+    let messages = run_log::load_session_messages(&app, &session_id)?;
+
+    if messages.len() < 2 {
+        return Err("Session has too few messages for digest".to_string());
+    }
+
+    let conversation_history = format_messages_for_summary(&messages);
+
+    // Use the customized recap prompt if set, otherwise the built-in default.
+    let prompt_template = prefs
+        .magic_prompts
+        .session_recap
+        .as_deref()
+        .filter(|p| !p.trim().is_empty())
+        .unwrap_or(SESSION_DIGEST_PROMPT);
+    let prompt = prompt_template.replace("{conversation}", &conversation_history);
+
+    let model = &prefs.magic_prompt_models.session_recap_model;
+    let provider = prefs
+        .magic_prompt_providers
+        .session_recap_provider
+        .as_deref();
+    let magic_backend = prefs.magic_prompt_backends.session_recap_backend.as_deref();
+    let effort = prefs.magic_prompt_efforts.session_recap_effort.as_deref();
+
+    let response = execute_digest_claude(
+        &app,
+        &prompt,
+        model,
+        provider,
+        None,
+        None,
+        magic_backend,
+        effort,
+    )?;
+
+    Ok(SessionDigest {
+        chat_summary: response.chat_summary,
+        last_action: response.last_action,
+        created_at: Some(
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_secs(),
+        ),
+        message_count: Some(messages.len()),
+    })
+}
+
+/// Persist a session's digest to disk so it survives app reload.
+pub async fn update_session_digest(
+    app: AppHandle,
+    session_id: String,
+    digest: SessionDigest,
+) -> Result<(), String> {
+    log::trace!("Persisting digest for session {session_id}");
+
+    let metadata = load_metadata(&app, &session_id)?
+        .ok_or_else(|| format!("Session {session_id} not found"))?;
+
+    let mut updated = metadata;
+    updated.digest = Some(digest);
+
+    save_metadata(&app, &updated)?;
+
+    Ok(())
 }
 
 /// Broadcast a session setting change to all connected clients.
