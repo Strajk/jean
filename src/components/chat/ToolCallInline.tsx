@@ -43,6 +43,7 @@ import {
   CollapsibleTrigger,
 } from '@/components/ui/collapsible'
 import { InlineFileDiff } from './InlineFileDiff'
+import { ShellCommandExpanded } from './ShellCommandExpanded'
 import {
   getStackedGroupExpansionId,
   getThinkingExpansionId,
@@ -855,9 +856,15 @@ function getToolDisplay(
         // Codex app-server reports the actual shell invocation (`/bin/zsh -lc ...`).
         // Display the user script by default while preserving raw input in history.
         detail: displayCommand, // CSS truncate handles overflow — no JS truncation needed
-        expandedContent: description
-          ? `${description}\n\n$ ${displayCommand}`
-          : `$ ${displayCommand ?? '(no command)'}`,
+        // Pretty-print with shfmt on expand (splits ;-chains, breaks pipelines)
+        // for readability; the component falls back to the raw command on any
+        // formatting failure so the exact command is never hidden.
+        expandedContent: (
+          <ShellCommandExpanded
+            command={displayCommand}
+            description={description}
+          />
+        ),
       }
     }
 
