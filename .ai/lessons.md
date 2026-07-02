@@ -46,3 +46,7 @@ When creating Jean project crons that are expected to inspect files, run scripts
 ## Lesson: Go-WASM (wasm_exec) pollutes globalThis.process and breaks shiki
 
 sh-syntax bundles Go's `wasm_exec` shim, which in a browser/WebView (where `process` is undefined) installs a minimal `globalThis.process` stub WITHOUT an `env` field. shiki's tokenizer (`@shikijs/vscode-textmate`) reads `process.env.VSCODE_TEXTMATE_DEBUG` behind only a `typeof process !== 'undefined'` guard, so once sh-syntax loads, ALL syntax highlighting throws `Cannot read properties of undefined (reading 'VSCODE_TEXTMATE_DEBUG')` app-wide. Fix: after importing sh-syntax, backfill `globalThis.process.env ??= {}` (leave the rest of the Go stub intact — its `process.hrtime` is only used in a `performance` fallback the browser skips). General lesson: any Go-compiled WASM dep can clobber shared globals (`process`, `fs`, `crypto`, `performance`); when two WASM libs coexist, test them TOGETHER in a real browser, not just individually — each passed alone here while the combination was broken.
+
+## Lesson: Detached Jean windows need local hosts for global shell affordances
+
+When moving Jean chat into a detached window that bypasses `MainWindow`, audit global shell affordances such as keybindings, overlays, and retained hosts. If a feature is mounted/listened from `MainWindow` (for example Scratchpad Cmd+J), add an explicit detached-window host/listener or document that it is intentionally unavailable.

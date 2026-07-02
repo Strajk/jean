@@ -22,6 +22,11 @@ jean-whatsnew:
     - New or updated issues and pull requests (merged and open).
     - Releases/tags and noteworthy repository metadata changes if available.
 
+    Inspect diffs, never trust commit messages alone:
+    - Always read the actual diff (`git show <sha>` / `git show --stat <sha>`) before describing a change. Commit subjects are often vague or misleading (e.g. a "surface backend file edits inline" commit was really about Codex/Command Code, not a generic edit redesign).
+    - The author frequently bundles multiple unrelated features into a single commit. Read the whole diff and split it into its real parts — do not assume one commit == one change. (e.g. an "enable compact view by default" commit also carried unrelated Grok model-label formatting.)
+    - For conflict assessment, what matters is which FILES and LINES changed, not the headline. Cross-reference the changed file paths against our `.strajk/customizations/` specs to judge real conflict risk.
+
     Output style:
     - Do not just list raw commits. Group changes by theme (features, fixes, refactors, deps).
     - Call out anything likely to conflict with our customizations in `.strajk/customizations/` — flag the affected feature spec by name.
