@@ -4155,6 +4155,27 @@ Recent commits (style reference):
     }
 }
 
+/// Buffers folder paths opened via macOS "Open With" / a folder dropped on the
+/// Jean dock icon or app-switcher tile (RunEvent::Opened). The open event can
+/// fire before the webview has mounted its listener on a cold start (the drop
+/// is what launched the app), so we stash the paths here and let the frontend
+/// drain them on mount. This mirrors the project's "intent state survives a
+/// remount" rule rather than relying on a fire-and-forget event.
+#[derive(Default)]
+pub struct PendingOpenFolders(pub std::sync::Mutex<Vec<String>>);
+
+/// Drain folder paths opened via the dock icon / "Open With" before the
+/// frontend was ready. Called once on app mount; live drops use the
+/// `open-folder-received` event instead.
+#[tauri::command]
+fn take_pending_open_folders(state: tauri::State<'_, PendingOpenFolders>) -> Vec<String> {
+    state
+        .0
+        .lock()
+        .map(|mut guard| std::mem::take(&mut *guard))
+        .unwrap_or_default()
+}
+
 pub fn run() {
     if std::env::args().any(|arg| arg == jean_mcp_core::JEAN_MCP_STDIO_ARG) {
         if let Err(e) = jean_mcp_stdio::run_stdio_server() {
@@ -4711,6 +4732,10 @@ pub fn run() {
                 Err(e) => log::warn!("Failed to load pending ScheduleWakeup entries: {e}"),
             }
 
+            // Buffer for folders opened via the macOS dock icon / "Open With"
+            // (RunEvent::Opened), drained by the frontend on mount.
+            app.manage(PendingOpenFolders::default());
+
             // Initialize background task manager
             let task_manager = background_tasks::BackgroundTaskManager::new(app.handle().clone());
             task_manager.start();
@@ -4831,6 +4856,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             greet,
             get_server_platform,
+            take_pending_open_folders,
             load_preferences,
             save_preferences,
             patch_preferences,
@@ -5351,6 +5377,33 @@ pub fn run() {
                 if let Some(window) = app_handle.get_webview_window("main") {
                     let _ = window.show();
                     let _ = window.set_focus();
+                }
+            }
+            // A folder dropped on the dock icon / app-switcher tile, or "Open
+            // With Jean" in Finder, arrives here. Treat each dropped directory
+            // as an "Add Existing Project" intent. Folders come as file:// URLs;
+            // we keep only the ones that are directories (the Info.plist
+            // declares public.folder, but be defensive). Buffer + emit so both
+            // cold-start (drop launched the app) and already-running cases work.
+            #[cfg(target_os = "macos")]
+            tauri::RunEvent::Opened { urls } => {
+                let dirs: Vec<String> = urls
+                    .iter()
+                    .filter_map(|u| u.to_file_path().ok())
+                    .filter(|p| p.is_dir())
+                    .map(|p| p.to_string_lossy().into_owned())
+                    .collect();
+                if !dirs.is_empty() {
+                    if let Some(state) = app_handle.try_state::<PendingOpenFolders>() {
+                        if let Ok(mut guard) = state.0.lock() {
+                            guard.extend(dirs.iter().cloned());
+                        }
+                    }
+                    if let Some(window) = app_handle.get_webview_window("main") {
+                        let _ = window.show();
+                        let _ = window.set_focus();
+                    }
+                    let _ = app_handle.emit("open-folder-received", dirs);
                 }
             }
             tauri::RunEvent::WindowEvent { label, event, .. } => {

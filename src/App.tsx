@@ -49,6 +49,7 @@ import { useProjectsStore } from './store/projects-store'
 import { useFontSettings } from './hooks/use-font-settings'
 import { usePreventFileDropNavigation } from './hooks/usePreventFileDropNavigation'
 import { useLinuxFileDrop } from './hooks/useLinuxFileDrop'
+import { useOpenFolderHandler } from './hooks/useOpenFolderHandler'
 // [STRAJK FORK] Highlight-thread disk persistence (see xx-highlight-ask.md).
 import { useHighlightThreadPersistence } from './components/chat/hooks/useHighlightThreadPersistence'
 import { useZoom } from './hooks/use-zoom'
@@ -151,6 +152,10 @@ function MainApp() {
 
   // Linux: route OS file drops (intercepted in Rust) to a terminal or the chat.
   useLinuxFileDrop()
+
+  // macOS: a folder dropped on the dock icon / app-switcher tile (or "Open With
+  // Jean" in Finder) is treated as "Add Existing Project".
+  useOpenFolderHandler()
 
   // [STRAJK FORK] Load + persist "Ask about this" highlight threads from disk so
   // they survive app restarts. Mounted here (stable for the app lifetime) rather
