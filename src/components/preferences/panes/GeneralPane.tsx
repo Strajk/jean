@@ -4010,7 +4010,8 @@ export const GeneralPane: React.FC<{ scope?: PreferencesPaneScope }> = ({
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="none">None</SelectItem>
-                    {editorOptions
+                    {/* getEditorOptions() replaced the old editorOptions array upstream */}
+                    {getEditorOptions()
                       .filter(option => option.value !== preferences?.editor)
                       .map(option => (
                         <SelectItem key={option.value} value={option.value}>
@@ -4059,7 +4060,8 @@ export const GeneralPane: React.FC<{ scope?: PreferencesPaneScope }> = ({
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="none">None</SelectItem>
-                    {terminalOptions
+                    {/* getTerminalOptions() replaced the old terminalOptions array upstream */}
+                    {getTerminalOptions()
                       .filter(option => option.value !== preferences?.terminal)
                       .map(option => (
                         <SelectItem key={option.value} value={option.value}>

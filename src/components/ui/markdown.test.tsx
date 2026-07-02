@@ -5,9 +5,16 @@ import { useChatStore } from '@/store/chat-store'
 import { useUIStore } from '@/store/ui-store'
 import { Markdown } from './markdown'
 
-vi.mock('@/lib/transport', () => ({
-  invoke: vi.fn().mockResolvedValue(undefined),
-}))
+// Partial mock: our fork's file-link tests need a controllable `invoke`, while
+// upstream's image-path test relies on the real `convertFileSrc`. Keep everything
+// else real so both suites can share this file.
+vi.mock('@/lib/transport', async importOriginal => {
+  const actual = (await importOriginal()) as Record<string, unknown>
+  return {
+    ...actual,
+    invoke: vi.fn().mockResolvedValue(undefined),
+  }
+})
 
 const invokeMock = vi.mocked(invoke)
 

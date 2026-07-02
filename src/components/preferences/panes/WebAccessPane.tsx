@@ -26,6 +26,9 @@ import {
 import { usePreferences, usePatchPreferences } from '@/services/preferences'
 import type { AppPreferences } from '@/types/preferences'
 import { invoke } from '@/lib/transport'
+// isNativeApp guard for the fork's Tailscale MagicDNS status fetch; upstream
+// dropped this import after refactoring WebAccessPane, our customization re-adds it.
+import { isNativeApp } from '@/lib/environment'
 import { toast } from 'sonner'
 import { openExternal } from '@/lib/platform'
 import { copyToClipboard } from '@/lib/clipboard'
