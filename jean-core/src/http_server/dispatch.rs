@@ -141,6 +141,11 @@ pub async fn dispatch_command(
             to_value(result)
         }
         "get_server_capabilities" => to_value(crate::get_server_capabilities().await?),
+        // macOS dock-icon / "Open With" folder drops are a native-only concept;
+        // a web access client has no dock, so there is nothing to drain. Return
+        // empty rather than handing it the native buffer (which would also
+        // wrongly consume a real native drop).
+        "take_pending_open_folders" => Ok(Value::Array(vec![])),
         "save_preferences" => {
             let preferences = from_field(&args, "preferences")?;
             crate::save_preferences(app.clone(), preferences).await?;

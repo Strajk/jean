@@ -216,6 +216,8 @@ const LOCAL_SHELL_COMMANDS = new Set([
   'has_active_browser_tab',
   // [STRAJK FORK] Detached session windows are native-only (Tauri WebviewWindowBuilder).
   'open_detached_session_window',
+  // [STRAJK FORK] Dock-icon / "Open With" folder drops are a native-only concept.
+  'take_pending_open_folders',
 ])
 
 // ---------------------------------------------------------------------------

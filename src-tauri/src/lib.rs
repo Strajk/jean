@@ -27,6 +27,28 @@ async fn dispatch_core_command(
     .await
 }
 
+/// [STRAJK FORK] Buffers folder paths opened via macOS "Open With" / a folder
+/// dropped on the Jean dock icon or app-switcher tile (RunEvent::Opened). The
+/// open event can fire before the webview has mounted its listener on a cold
+/// start (the drop is what launched the app), so we stash the paths here and let
+/// the frontend drain them on mount. This mirrors the project's "intent state
+/// survives a remount" rule rather than relying on a fire-and-forget event.
+/// Native-only (there is no dock in web access); the WS dispatch returns empty.
+#[derive(Default)]
+pub struct PendingOpenFolders(pub std::sync::Mutex<Vec<String>>);
+
+/// Drain folder paths opened via the dock icon / "Open With" before the
+/// frontend was ready. Called once on app mount; live drops use the
+/// `open-folder-received` event instead.
+#[tauri::command]
+fn take_pending_open_folders(state: tauri::State<'_, PendingOpenFolders>) -> Vec<String> {
+    state
+        .0
+        .lock()
+        .map(|mut guard| std::mem::take(&mut *guard))
+        .unwrap_or_default()
+}
+
 fn should_run_server() -> bool {
     const SERVER_ARGS: &[&str] = &[
         "--headless",
@@ -276,6 +298,9 @@ fn setup_runtime(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>>
     let core = initialize_core(app).map_err(std::io::Error::other)?;
     allow_project_assets(app.handle(), &core);
     app.manage(CoreRuntime(core.clone()));
+    // [STRAJK FORK] Buffer for folders opened via the macOS dock icon / "Open
+    // With" (RunEvent::Opened), drained by the frontend on mount.
+    app.manage(PendingOpenFolders::default());
 
     let services = core.clone();
     tauri::async_runtime::spawn(async move {
@@ -428,6 +453,8 @@ pub fn run() {
             browser::has_active_browser_tab,
             // [STRAJK FORK] Detached session windows (native-only; see detached_windows.rs)
             detached_windows::open_detached_session_window,
+            // [STRAJK FORK] Drain macOS dock-icon / "Open With" folder drops (native-only)
+            take_pending_open_folders,
         ])
         .build(tauri::generate_context!())
         .expect("error building Tauri application")
@@ -457,6 +484,31 @@ pub fn run() {
                 ..
             } => {
                 detached_windows::handle_window_destroyed(app, &label);
+            }
+            // [STRAJK FORK] A folder dropped on the dock icon / app-switcher tile, or
+            // "Open With Jean" in Finder, arrives here. Treat each dropped directory as
+            // an "Add Existing Project" intent. Buffer + emit so both cold-start (drop
+            // launched the app) and already-running cases work.
+            #[cfg(target_os = "macos")]
+            tauri::RunEvent::Opened { urls } => {
+                let dirs: Vec<String> = urls
+                    .iter()
+                    .filter_map(|u| u.to_file_path().ok())
+                    .filter(|p| p.is_dir())
+                    .map(|p| p.to_string_lossy().into_owned())
+                    .collect();
+                if !dirs.is_empty() {
+                    if let Some(state) = app.try_state::<PendingOpenFolders>() {
+                        if let Ok(mut guard) = state.0.lock() {
+                            guard.extend(dirs.iter().cloned());
+                        }
+                    }
+                    if let Some(window) = app.get_webview_window("main") {
+                        let _ = window.show();
+                        let _ = window.set_focus();
+                    }
+                    let _ = app.emit("open-folder-received", dirs);
+                }
             }
             _ => {}
         });

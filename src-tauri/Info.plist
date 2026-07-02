@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!--
+      Declare that Jean can "open" folders so macOS lets the dock icon / app
+      switcher tile / Finder "Open With" accept a dropped directory. Without
+      this, the dock won't highlight on a folder drag and RunEvent::Opened never
+      fires. public.folder (not public.directory) excludes app bundles/packages.
+      Role is Viewer/Alternate so we don't fight Finder over folder ownership.
+      Tauri merges this file into the generated macOS Info.plist at bundle time.
+    -->
+    <key>CFBundleDocumentTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>Folder</string>
+            <key>LSItemContentTypes</key>
+            <array>
+                <string>public.folder</string>
+            </array>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+        </dict>
+    </array>
+</dict>
+</plist>
