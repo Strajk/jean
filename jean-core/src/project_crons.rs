@@ -224,6 +224,7 @@ async fn trigger_project_cron(app: &AppHandle, due: DueProjectCron) -> Result<()
         None,
         None,
         None,
+        // native_session_id: added upstream; crons never create native/terminal sessions
         None,
     )
     .await?;

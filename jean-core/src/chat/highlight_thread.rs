@@ -130,10 +130,7 @@ pub async fn load_highlight_threads(app: AppHandle) -> Result<serde_json::Value,
 }
 
 /// Persist highlight threads (atomic write via temp file + rename).
-pub async fn save_highlight_threads(
-    app: AppHandle,
-    data: serde_json::Value,
-) -> Result<(), String> {
+pub async fn save_highlight_threads(app: AppHandle, data: serde_json::Value) -> Result<(), String> {
     let path = threads_store_path(&app)?;
     let json = serde_json::to_string_pretty(&data)
         .map_err(|e| format!("Failed to serialize highlight threads: {e}"))?;
@@ -256,8 +253,7 @@ pub async fn start_highlight_thread(
     let input_file = output_file.with_extension("in.jsonl");
     {
         let history = history.unwrap_or_default();
-        let full_prompt =
-            build_prompt(&prompt, &quoted_text, message_context.as_deref(), &history);
+        let full_prompt = build_prompt(&prompt, &quoted_text, message_context.as_deref(), &history);
         let mut f = std::fs::File::create(&input_file)
             .map_err(|e| format!("Failed to create input file: {e}"))?;
         match backend {

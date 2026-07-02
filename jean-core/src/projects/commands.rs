@@ -10562,6 +10562,7 @@ async fn update_review_session_state(
         None,
         None,
         None,
+        // highlights: fork-added param; this coderabbit path never sets highlights
         None,
     )
     .await
