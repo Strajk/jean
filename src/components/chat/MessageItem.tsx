@@ -464,7 +464,8 @@ export const MessageItem = memo(function MessageItem({
               try {
                 timeline = buildTimeline(
                   message.content_blocks,
-                  message.tool_calls ?? []
+                  message.tool_calls ?? [],
+                  preferences?.group_tool_calls_enabled ?? true
                 )
               } catch (e) {
                 logger.error('Failed to build timeline for message', {

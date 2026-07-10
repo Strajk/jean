@@ -384,6 +384,8 @@ pub struct AppPreferences {
     pub coderabbit_cli_source: String, // CodeRabbit CLI source: "jean" (managed) or "path" (system PATH)
     #[serde(default)]
     pub expand_tool_calls_by_default: bool, // Expand all tool call collapsibles by default (default: false)
+    #[serde(default = "default_group_tool_calls_enabled")]
+    pub group_tool_calls_enabled: bool, // Collapse consecutive tool calls/thinking into a stacked group (default: true)
     #[serde(default = "default_simplify_shell_tool_commands")]
     pub simplify_shell_tool_commands: bool, // Hide shell wrapper prefixes like /bin/zsh -lc in Bash tool calls
     #[serde(default)]
@@ -409,6 +411,10 @@ pub struct AppPreferences {
 }
 
 fn default_simplify_shell_tool_commands() -> bool {
+    true
+}
+
+fn default_group_tool_calls_enabled() -> bool {
     true
 }
 
@@ -2278,6 +2284,7 @@ impl Default for AppPreferences {
             commandcode_cli_source: default_cli_source(),
             coderabbit_cli_source: default_cli_source(),
             expand_tool_calls_by_default: false,
+            group_tool_calls_enabled: default_group_tool_calls_enabled(),
             simplify_shell_tool_commands: default_simplify_shell_tool_commands(),
             window_vibrancy: false,
             terminal_background: default_terminal_background(),

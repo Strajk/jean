@@ -235,7 +235,11 @@ export function coalesceContentBlocks(blocks: ContentBlock[]): ContentBlock[] {
 
 export function buildTimeline(
   contentBlocks: ContentBlock[],
-  toolCalls: ToolCall[]
+  toolCalls: ToolCall[],
+  // Fork customization: when false, consecutive tool/thinking items are NOT
+  // collapsed into a single stackedGroup block — each renders individually.
+  // Defaults to true to preserve upstream behavior for callers that don't opt in.
+  groupStackables = true
 ): TimelineItem[] {
   const normalizedBlocks = coalesceContentBlocks(contentBlocks)
   const result: TimelineItem[] = []
@@ -457,8 +461,9 @@ export function buildTimeline(
     }
   }
 
-  // Merge consecutive stackable items (thinking + standalone tools) into groups
-  return mergeConsecutiveStackables(result)
+  // Merge consecutive stackable items (thinking + standalone tools) into groups.
+  // Skipped when the user disables grouping so each item renders on its own row.
+  return groupStackables ? mergeConsecutiveStackables(result) : result
 }
 
 /**

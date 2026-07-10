@@ -1209,6 +1209,7 @@ export interface AppPreferences {
   wsl_distro: string // WSL distro name, e.g. "Ubuntu"
   coderabbit_cli_source?: 'jean' | 'path' // CodeRabbit CLI source: 'jean' (managed) or 'path' (system PATH)
   expand_tool_calls_by_default: boolean // Expand all tool call collapsibles by default
+  group_tool_calls_enabled: boolean // Collapse consecutive tool calls/thinking into a single stacked group (default: true)
   simplify_shell_tool_commands: boolean // Hide shell wrapper prefixes like /bin/zsh -lc in Bash tool calls
   window_vibrancy: boolean // macOS window vibrancy effect (high GPU cost, default false)
   terminal_background: TerminalBackgroundMode // Override the terminal background independently of the app theme
@@ -2128,6 +2129,7 @@ export const defaultPreferences: AppPreferences = {
   wsl_distro: '', // Default: empty
   coderabbit_cli_source: 'jean', // Default: Jean-managed
   expand_tool_calls_by_default: false, // Default: collapsed
+  group_tool_calls_enabled: true, // Default: group consecutive tool calls (upstream behavior)
   simplify_shell_tool_commands: true, // Default: show the script, not Codex shell wrapper
   window_vibrancy: false, // Default: disabled (high GPU cost)
   terminal_background: 'auto',

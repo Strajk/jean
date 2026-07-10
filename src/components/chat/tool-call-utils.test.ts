@@ -349,3 +349,33 @@ describe('buildTimeline with fragmented text deltas', () => {
     expect(timeline[2]).toMatchObject({ text: 'mid-summary' })
   })
 })
+
+// Fork customization: the `groupStackables` flag lets the user disable the
+// automatic collapsing of consecutive tool calls into a single stacked group.
+describe('buildTimeline grouping toggle', () => {
+  const tools: ToolCall[] = [
+    { id: 't1', name: 'Bash', input: {} },
+    { id: 't2', name: 'Read', input: {} },
+    { id: 't3', name: 'Bash', input: {} },
+  ]
+  const blocks: ContentBlock[] = [
+    { type: 'tool_use', tool_call_id: 't1' },
+    { type: 'tool_use', tool_call_id: 't2' },
+    { type: 'tool_use', tool_call_id: 't3' },
+  ]
+
+  it('groups consecutive tool calls into a single stackedGroup by default', () => {
+    const timeline = buildTimeline(blocks, tools)
+    expect(timeline).toHaveLength(1)
+    expect(timeline[0]?.type).toBe('stackedGroup')
+    if (timeline[0]?.type === 'stackedGroup') {
+      expect(timeline[0].items).toHaveLength(3)
+    }
+  })
+
+  it('renders each tool call standalone when grouping is disabled', () => {
+    const timeline = buildTimeline(blocks, tools, false)
+    expect(timeline).toHaveLength(3)
+    expect(timeline.every(item => item.type === 'standalone')).toBe(true)
+  })
+})
