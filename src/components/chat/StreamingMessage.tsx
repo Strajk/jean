@@ -37,6 +37,7 @@ import { SteeredPromptGroup } from './SteeredPromptGroup'
 import { ErrorBoundary } from '@/components/ui/ErrorBoundary'
 import { logger } from '@/lib/logger'
 import { MessageThreadContextMenu } from './message-thread-context-menu'
+import { usePreferences } from '@/services/preferences'
 
 function WorkingVisualRow() {
   return (
@@ -104,6 +105,8 @@ export const StreamingMessage = memo(function StreamingMessage({
   areQuestionsSkipped,
   onCopySteeredText,
 }: StreamingMessageProps) {
+  const { data: preferences } = usePreferences()
+  const groupToolCalls = preferences?.group_tool_calls_enabled ?? true
   const resolvedPlan = useMemo(
     () =>
       resolvePlanContent({
@@ -129,7 +132,7 @@ export const StreamingMessage = memo(function StreamingMessage({
     if (contentBlocks.length === 0) return null
     let timeline: TimelineItem[]
     try {
-      timeline = buildTimeline(contentBlocks, toolCalls)
+      timeline = buildTimeline(contentBlocks, toolCalls, groupToolCalls)
     } catch (e) {
       logger.error('Failed to build streaming timeline', {
         sessionId,
@@ -165,7 +168,7 @@ export const StreamingMessage = memo(function StreamingMessage({
       textBlockIndexByText,
       incompleteIndices,
     }
-  }, [contentBlocks, toolCalls, sessionId])
+  }, [contentBlocks, toolCalls, sessionId, groupToolCalls])
 
   const streamingResponseText = useMemo(() => {
     const fromBlocks = contentBlocks

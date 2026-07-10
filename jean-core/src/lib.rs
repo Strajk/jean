@@ -462,6 +462,8 @@ pub struct AppPreferences {
     pub highlight_thread_backend: String, // Backend for "Ask about this" highlight side-threads: "claude" or "codex"
     #[serde(default = "default_simplify_shell_tool_commands")]
     pub simplify_shell_tool_commands: bool, // Hide shell wrapper prefixes like /bin/zsh -lc in Bash tool calls
+    #[serde(default = "default_group_tool_calls_enabled")]
+    pub group_tool_calls_enabled: bool, // Collapse consecutive tool calls/thinking into a stacked group (default: true)
 }
 
 fn default_finished_session_animation_enabled() -> bool {
@@ -739,6 +741,10 @@ fn default_highlight_thread_backend() -> String {
 }
 
 fn default_simplify_shell_tool_commands() -> bool {
+    true
+}
+
+fn default_group_tool_calls_enabled() -> bool {
     true
 }
 
@@ -2900,6 +2906,7 @@ impl Default for AppPreferences {
             linear_mcporter_binary: None,
             highlight_thread_backend: default_highlight_thread_backend(),
             simplify_shell_tool_commands: default_simplify_shell_tool_commands(),
+            group_tool_calls_enabled: default_group_tool_calls_enabled(),
         }
     }
 }

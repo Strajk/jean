@@ -43,7 +43,10 @@ import {
   CollapsibleTrigger,
 } from '@/components/ui/collapsible'
 import { InlineFileDiff } from './InlineFileDiff'
-import { ShellCommandExpanded, ShellCommandInline } from './ShellCommandExpanded'
+import {
+  ShellCommandExpanded,
+  ShellCommandInline,
+} from './ShellCommandExpanded'
 import {
   getStackedGroupExpansionId,
   getThinkingExpansionId,
@@ -393,6 +396,26 @@ export const TOOL_CALL_DETAIL_PILL_CLASS =
 export const TOOL_CALL_SUB_DETAIL_PILL_CLASS =
   'min-w-0 max-w-[55%] sm:max-w-full truncate rounded px-0.5 text-[0.625rem] font-sans leading-none'
 
+/**
+ * Tool-call container box styling.
+ *
+ * Fork customization: in ungrouped mode (group_tool_calls_enabled = false) the
+ * transcript shows one row per tool call, so the usual border+background box on
+ * every collapsed row stacks up into heavy visual noise. When `flatWhenCollapsed`
+ * is set and the row is collapsed we drop the border/background (keeping a
+ * transparent 1px border so expanding doesn't shift layout); the box reappears
+ * on expand so the revealed content stays visually contained.
+ */
+function toolCallBoxClass(isOpen: boolean, flatWhenCollapsed: boolean): string {
+  if (flatWhenCollapsed && !isOpen) {
+    return 'rounded-md border border-transparent min-w-0'
+  }
+  return cn(
+    'rounded-md border border-border/50 bg-muted/30 min-w-0',
+    isOpen && 'bg-muted/50'
+  )
+}
+
 interface ToolCallInlineProps {
   toolCall: ToolCall
   className?: string
@@ -422,6 +445,8 @@ export function ToolCallInline({
   )
   const simplifyShellToolCommands =
     preferences?.simplify_shell_tool_commands ?? true
+  // Ungrouped mode drops the box on collapsed rows to reduce visual weight.
+  const flatWhenCollapsed = !(preferences?.group_tool_calls_enabled ?? true)
   const { icon, label, detail, filePath, expandedContent } = getToolDisplay(
     toolCall,
     simplifyShellToolCommands
@@ -439,14 +464,15 @@ export function ToolCallInline({
     <Collapsible
       open={isOpen}
       onOpenChange={setIsOpen}
-      className={cn('min-w-0', className)}
+      className={cn(
+        'min-w-0',
+        // Marker consumed by App.css to tighten the gap between adjacent
+        // borderless rows in ungrouped mode.
+        flatWhenCollapsed && 'timeline-tool-flat',
+        className
+      )}
     >
-      <div
-        className={cn(
-          'rounded-md border border-border/50 bg-muted/30 min-w-0',
-          isOpen && 'bg-muted/50'
-        )}
-      >
+      <div className={toolCallBoxClass(isOpen, flatWhenCollapsed)}>
         <CollapsibleTrigger asChild>
           <div className={TOOL_CALL_ROW_CLASS}>
             {icon}
@@ -550,19 +576,22 @@ export function TaskCallInline({
   const prompt = input.prompt as string | undefined
   const report = taskToolCall.output?.trim() || undefined
   const toolLabel = taskToolCall.name === 'Agent' ? 'Agent' : 'Task'
+  // Ungrouped mode drops the box on collapsed rows to reduce visual weight.
+  const flatWhenCollapsed = !(preferences?.group_tool_calls_enabled ?? true)
 
   return (
     <Collapsible
       open={isOpen}
       onOpenChange={setIsOpen}
-      className={cn('min-w-0', className)}
+      className={cn(
+        'min-w-0',
+        // Marker consumed by App.css to tighten the gap between adjacent
+        // borderless rows in ungrouped mode.
+        flatWhenCollapsed && 'timeline-tool-flat',
+        className
+      )}
     >
-      <div
-        className={cn(
-          'rounded-md border border-border/50 bg-muted/30 min-w-0',
-          isOpen && 'bg-muted/50'
-        )}
-      >
+      <div className={toolCallBoxClass(isOpen, flatWhenCollapsed)}>
         <CollapsibleTrigger className={TOOL_CALL_ROW_CLASS}>
           <Bot className="h-3.5 w-3.5 shrink-0" />
           <span className="font-medium shrink-0 whitespace-nowrap">

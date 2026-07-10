@@ -1001,6 +1001,11 @@ mod tests {
             sentry_project_slug: None,
             linked_project_ids: Vec::new(),
             auto_fix_settings,
+            // [strajk-fork] `nightshift_config` is a field our nightshift
+            // customization adds to `Project`; this upstream test helper
+            // predates it, so keep it consistent with the production literal
+            // above (`project_from_pending_auto_yolo`).
+            nightshift_config: None,
         }
     }
 

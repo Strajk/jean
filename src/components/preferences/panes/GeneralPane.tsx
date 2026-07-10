@@ -4880,6 +4880,22 @@ export const GeneralPane: React.FC<{ scope?: PreferencesPaneScope }> = ({
               </InlineField>
 
               <InlineField
+                label="Group consecutive tool calls"
+                description="Collapse runs of tool calls and thinking into a single stacked block. Turn off to show every tool call on its own row."
+              >
+                <Switch
+                  checked={preferences?.group_tool_calls_enabled ?? true}
+                  onCheckedChange={checked => {
+                    if (preferences) {
+                      patchPreferences.mutate({
+                        group_tool_calls_enabled: checked,
+                      })
+                    }
+                  }}
+                />
+              </InlineField>
+
+              <InlineField
                 label="Simplify shell tool commands"
                 description="Hide backend shell wrappers like /bin/zsh -lc in Bash tool calls and show the script directly"
               >
