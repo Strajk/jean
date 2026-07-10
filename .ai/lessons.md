@@ -50,3 +50,11 @@ sh-syntax bundles Go's `wasm_exec` shim, which in a browser/WebView (where `proc
 ## Lesson: Detached Jean windows need local hosts for global shell affordances
 
 When moving Jean chat into a detached window that bypasses `MainWindow`, audit global shell affordances such as keybindings, overlays, and retained hosts. If a feature is mounted/listened from `MainWindow` (for example Scratchpad Cmd+J), add an explicit detached-window host/listener or document that it is intentionally unavailable.
+
+## Lesson: Detach affordances belong in every session finder
+
+When adding a Jean session action such as detaching, audit both persistent navigation surfaces and transient find/switcher surfaces. Session search/find modals like Cmd/Ctrl+P and Cmd/Ctrl+Shift+F must offer the same native-only detach path without navigating or focusing the main window; otherwise users can discover a session but still have to leave the finder to detach it.
+
+## Lesson: Finish after verification instead of stalling
+
+When a Jean implementation has already passed the requested checks, do a quick current-state audit and either report completion or continue with a specific missing item; do not leave the user waiting at a completed-but-unreported stopping point.

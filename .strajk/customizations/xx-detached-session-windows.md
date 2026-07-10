@@ -20,6 +20,8 @@ by macOS like any other workspace window.
   - session modal header button
   - session tab context menu
   - shift-clicking a session in the sidebar
+  - native session find surfaces: Cmd/Ctrl+P shows a detach icon and supports
+    shift-click; Cmd/Ctrl+Shift+F supports shift-click and Shift+Enter
 - **Native command**: `open_detached_session_window` creates or focuses a Tauri
   webview window labeled `detached-session-*`.
 - **Bootstrap URL**: detached windows load `index.html?detached=session...` with
@@ -59,8 +61,9 @@ by macOS like any other workspace window.
 - Detached rendering lives in `src/components/chat/DetachedSessionWindow.tsx`,
   including the lightweight scratchpad shortcut listener/host used in detached
   windows.
-- Session-level UI entry points are wired through `SessionChatModal` and
-  `WorktreeItem`; the prompt toolbar intentionally does not expose detaching.
+- Session-level UI entry points are wired through `SessionChatModal`,
+  `WorktreeItem`, `SessionPalette`, and `UnreadBell`; the prompt toolbar
+  intentionally does not expose detaching.
 - Detached sidebar state lives in `src/lib/detached-session-state.ts` and is fed
   by native `detached-session-window-opened` / `detached-session-window-closed`
   events.

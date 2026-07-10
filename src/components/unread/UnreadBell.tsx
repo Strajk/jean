@@ -25,6 +25,7 @@ import {
   formatRelativeTime,
   getSessionStatus,
 } from '@/lib/session-utils'
+import { detachSessionListItem } from '@/lib/session-detach'
 
 interface UnreadBellProps {
   title: string
@@ -256,6 +257,11 @@ export function UnreadBell({ title, hideTitle }: UnreadBellProps) {
     [displayItems.length, markSessionsOpened, optimisticallyReadIds]
   )
 
+  const handleDetach = useCallback(async (item: SessionListItem) => {
+    const detached = await detachSessionListItem(item)
+    if (detached) setOpen(false)
+  }, [])
+
   const handleSelect = useCallback(
     (item: SessionListItem) => {
       const { selectedProjectId, selectProject } = useProjectsStore.getState()
@@ -328,7 +334,11 @@ export function UnreadBell({ title, hideTitle }: UnreadBellProps) {
         case 'Enter':
           e.preventDefault()
           if (focusedIndex >= 0 && displayItems[focusedIndex]) {
-            handleSelect(displayItems[focusedIndex])
+            if (e.shiftKey && isNativeApp()) {
+              void handleDetach(displayItems[focusedIndex])
+            } else {
+              handleSelect(displayItems[focusedIndex])
+            }
           }
           break
         case 'Backspace':
@@ -346,6 +356,7 @@ export function UnreadBell({ title, hideTitle }: UnreadBellProps) {
       displayItems,
       focusedIndex,
       handleSelect,
+      handleDetach,
       handleMarkOneRead,
       showDesktopKeyboardAffordances,
     ]
@@ -448,8 +459,19 @@ export function UnreadBell({ title, hideTitle }: UnreadBellProps) {
                   key={item.session.id}
                   type="button"
                   data-unread-index={idx}
-                  onClick={() => handleSelect(item)}
+                  onClick={event => {
+                    if (event.shiftKey && isNativeApp()) {
+                      void handleDetach(item)
+                      return
+                    }
+                    handleSelect(item)
+                  }}
                   onMouseEnter={() => setFocusedIndex(idx)}
+                  title={
+                    showDesktopKeyboardAffordances
+                      ? 'Click to open, Shift-click to detach'
+                      : undefined
+                  }
                   className={cn(
                     'w-full text-left px-2 py-1.5 rounded-md hover:bg-accent/50 transition-colors cursor-pointer flex items-start gap-2',
                     focusedIndex === idx && 'bg-accent',
