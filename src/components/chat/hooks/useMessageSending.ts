@@ -394,6 +394,32 @@ export function useMessageSending({
       }
 
       let message = textMessage
+
+      // Intercept `/pressure` (backend-agnostic toggle). Supports bare toggle
+      // plus explicit `/pressure on` / `/pressure off`. Pure UI state change,
+      // no turn is sent.
+      if (/^\/pressure(\s|$)/.test(textMessage)) {
+        const arg = textMessage
+          .replace(/^\/pressure\s*/, '')
+          .trim()
+          .toLowerCase()
+        const { setPressure, togglePressure } = useChatStore.getState()
+        let on: boolean
+        if (arg === 'on') {
+          setPressure(activeSessionId, true)
+          on = true
+        } else if (arg === 'off') {
+          setPressure(activeSessionId, false)
+          on = false
+        } else {
+          on = togglePressure(activeSessionId)
+        }
+        clearInputDraft(activeSessionId)
+        clearChatInputState()
+        toast.message(on ? 'Pressure mode on' : 'Pressure mode off')
+        return
+      }
+
       let startedCodexGoalTurn = false
       // Intercept Codex /goal slash. /goal alone and /goal clear are
       // pure RPC calls (no turn); /goal <objective> sets the goal, switches

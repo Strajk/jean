@@ -66,6 +66,7 @@ import type {
   ChatMessage,
 } from '@/types/chat'
 import { persistEnqueue, saveCancelledMessage } from '@/services/chat'
+import { maybeEnqueuePressureFollowup } from '@/lib/pressure'
 import {
   applySessionSettingToSession,
   type SessionSettingKey,
@@ -1009,6 +1010,11 @@ export default function useStreamingEvents({
         currentSending: Object.keys(useChatStore.getState().sendingSessionIds),
       })
 
+      // Capture the message that drove this turn before chat:done clears it.
+      // Pressure mode uses it as a loop guard so a nudge turn never re-nudges.
+      const pressureLastSentMessage =
+        useChatStore.getState().lastSentMessages[sessionId]
+
       const {
         streamingContents,
         activeToolCalls,
@@ -1549,6 +1555,18 @@ export default function useStreamingEvents({
               }
             }
           )
+
+          // Pressure mode: enqueue the auto-nudge while the session is still
+          // marked as sending (before completeSession). This mirrors
+          // handleSubmit's enqueue-while-busy pattern so the queue processor
+          // stays idle until fire-and-forget persistEnqueue lands (see
+          // maybeEnqueuePressureFollowup for the full rationale).
+          maybeEnqueuePressureFollowup({
+            sessionId,
+            worktreeId,
+            lastSentMessage: pressureLastSentMessage,
+            queryClient,
+          })
 
           // 3. Batch-clear all streaming state in a single Zustand set() — one notification to subscribers
           console.log(`[Done] about to completeSession session=${sessionId}`, {

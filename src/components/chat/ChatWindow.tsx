@@ -157,6 +157,7 @@ import {
   remapIndexForWindow,
 } from './compact-history-window'
 import { CodexGoalBanner } from './CodexGoalBanner'
+import { PressureBanner } from './PressureBanner'
 import { StreamingStatusBar } from './StreamingStatusBar'
 import { ChatErrorFallback } from './ChatErrorFallback'
 import { logger } from '@/lib/logger'
@@ -3229,6 +3230,9 @@ export function ChatWindow({
                               worktreeId={activeWorktreeId ?? null}
                               worktreePath={activeWorktreePath ?? null}
                               isCodexBackend={isCodexBackend}
+                            />
+                            <PressureBanner
+                              sessionId={activeSessionId ?? null}
                             />
                             {isLoading ||
                             isSessionsLoading ||

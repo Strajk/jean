@@ -1194,6 +1194,28 @@ export const ChatInput = memo(function ChatInput({
   // Handle command selection from / mention popover (executes immediately)
   const handleCommandSelect = useCallback(
     (command: ClaudeCommand) => {
+      // Built-in `/pressure` takes no argument — toggle it immediately on
+      // select (rather than inserting literal text the user must submit) and
+      // clear the half-typed "/pressure" from the input.
+      if (command.path === '<built-in:pressure>') {
+        if (inputRef.current) {
+          inputRef.current.value = ''
+          valueRef.current = ''
+        }
+        if (activeSessionId) {
+          useChatStore.getState().setInputDraft(activeSessionId, '')
+          const on = useChatStore.getState().togglePressure(activeSessionId)
+          toast.message(on ? 'Pressure mode on' : 'Pressure mode off')
+        }
+        resizeTextarea()
+        setSlashPopoverOpen(false)
+        setSlashTriggerIndex(null)
+        setSlashQuery('')
+        setShowHint(false)
+        onHasValueChangeRef.current?.(false)
+        return
+      }
+
       // Built-in `/goal` is not a command-template. Insert "/goal "
       // literal so the user types an objective; submit handling either
       // intercepts it for Codex or passes it through to native backends.

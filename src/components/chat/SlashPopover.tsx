@@ -52,6 +52,14 @@ const GOAL_BUILTIN: ClaudeCommand = {
   description: 'Set, view, or clear long-horizon objective',
 }
 
+// Pressure is backend-agnostic (a pure frontend auto-nudge after each turn), so
+// unlike /goal it is offered for every backend.
+const PRESSURE_BUILTIN: ClaudeCommand = {
+  name: 'pressure',
+  path: '<built-in:pressure>',
+  description: 'Toggle auto-nudge to make the model finish everything',
+}
+
 type ListItem =
   | {
       type: 'command'
@@ -100,6 +108,12 @@ export function SlashPopover({
       (sessionBackend === 'codex' || sessionBackend === 'grok')
     ) {
       fuzzySearchItems([GOAL_BUILTIN], searchQuery, 1).forEach(cmd => {
+        items.push({ type: 'command', backend: sessionBackend, data: cmd })
+      })
+    }
+
+    if (isAtPromptStart && sessionBackend) {
+      fuzzySearchItems([PRESSURE_BUILTIN], searchQuery, 1).forEach(cmd => {
         items.push({ type: 'command', backend: sessionBackend, data: cmd })
       })
     }

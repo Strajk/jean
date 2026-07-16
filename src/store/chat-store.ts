@@ -295,6 +295,11 @@ interface ChatUIState {
   // Codex `/goal` long-horizon objectives keyed by sessionId (codex backend only)
   codexGoals: Record<string, string>
 
+  // Pressure mode toggle keyed by sessionId. When on, Jean auto-sends one
+  // predefined "did you really finish?" nudge after each completed turn to
+  // counter LLM laziness. Backend-agnostic, in-memory (see xx-pressure-mode).
+  pressureSessions: Record<string, boolean>
+
   // User-created text highlights per session
   sessionHighlights: Record<string, TextHighlight[]>
 
@@ -384,6 +389,11 @@ interface ChatUIState {
   // Actions - Codex /goal objective management (persisted via session metadata)
   setCodexGoal: (sessionId: string, goal: string | null) => void
   getCodexGoal: (sessionId: string) => string | null
+
+  // Actions - Pressure mode (auto-nudge after each turn) toggle
+  setPressure: (sessionId: string, on: boolean) => void
+  togglePressure: (sessionId: string) => boolean
+  isPressureEnabled: (sessionId: string) => boolean
 
   // Actions - Pending plan message ID management (persisted)
   setPendingPlanMessageId: (sessionId: string, messageId: string | null) => void
@@ -836,6 +846,7 @@ export const useChatStore = create<ChatUIState>()(
       worktreeLoadingOperations: {},
       sessionLabels: {},
       codexGoals: {},
+      pressureSessions: {},
       sessionHighlights: {},
       navigationHistory: [],
       navigationIndex: -1,
@@ -1261,6 +1272,36 @@ export const useChatStore = create<ChatUIState>()(
         ),
 
       getCodexGoal: sessionId => get().codexGoals[sessionId] ?? null,
+
+      // Pressure mode: guarded set() to avoid no-op notifications (see
+      // "Zustand Store Mutation Guards" in CLAUDE.md).
+      setPressure: (sessionId, on) =>
+        set(
+          state => {
+            if (on) {
+              if (state.pressureSessions[sessionId]) return state
+              return {
+                pressureSessions: {
+                  ...state.pressureSessions,
+                  [sessionId]: true,
+                },
+              }
+            }
+            if (!(sessionId in state.pressureSessions)) return state
+            const { [sessionId]: _, ...rest } = state.pressureSessions
+            return { pressureSessions: rest }
+          },
+          undefined,
+          'setPressure'
+        ),
+
+      togglePressure: sessionId => {
+        const next = !get().pressureSessions[sessionId]
+        get().setPressure(sessionId, next)
+        return next
+      },
+
+      isPressureEnabled: sessionId => !!get().pressureSessions[sessionId],
 
       // Pending plan message ID management
       setPendingPlanMessageId: (sessionId, messageId) =>
@@ -3708,6 +3749,8 @@ export const useChatStore = create<ChatUIState>()(
             const { [sessionId]: _mcp, ...restMcp } = state.enabledMcpServers
             const { [sessionId]: _label, ...restLabels } = state.sessionLabels
             const { [sessionId]: _goal, ...restCodexGoals } = state.codexGoals
+            const { [sessionId]: _pressure, ...restPressure } =
+              state.pressureSessions
             const { [sessionId]: _duration, ...restDurations } =
               state.completedDurations
             const { [sessionId]: _replay, ...restReplayContentBlocks } =
@@ -3737,6 +3780,7 @@ export const useChatStore = create<ChatUIState>()(
               enabledMcpServers: restMcp,
               sessionLabels: restLabels,
               codexGoals: restCodexGoals,
+              pressureSessions: restPressure,
               completedDurations: restDurations,
               streamingReplayContentBlocks: restReplayContentBlocks,
               tableCheckedRows: restTableCheckedRows,
