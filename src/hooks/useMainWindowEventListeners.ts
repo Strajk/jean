@@ -21,7 +21,13 @@ import {
   getCachedSession,
   setSessionUnreadState,
 } from '@/services/session-read-state'
-import { isActionable, isUnread } from '@/lib/session-utils'
+import {
+  isActionable,
+  isUnread,
+  navigateToSession,
+  type SessionListItem,
+} from '@/lib/session-utils'
+import { useSessionBookmarksStore } from '@/store/session-bookmarks-store'
 // [STRAJK FORK] Reveal active session in sidebar. See
 // xx-reveal-active-session-in-sidebar.md.
 import { revealSessionInSidebar } from '@/lib/reveal-session-in-sidebar'
@@ -235,6 +241,93 @@ export function shouldAllowKeybindingThroughOpenOverlay(
   }
 
   return action === 'open_in_modal' && uiState.gitDiffModalOpen
+}
+
+/**
+ * Session bookmarks (RTS control-group style): Ctrl+Alt+<n> assigns the active
+ * session to slot n, Ctrl+<n> jumps back to it. Helpers live at module scope so
+ * the keydown handler can call them without extra closures/deps.
+ */
+function findSessionListItem(
+  all: AllSessionsResponse | undefined,
+  sessionId: string
+): SessionListItem | null {
+  if (!all) return null
+  for (const entry of all.entries) {
+    const session = entry.sessions.find(s => s.id === sessionId)
+    if (session) {
+      return {
+        session,
+        projectId: entry.project_id,
+        projectName: entry.project_name,
+        worktreeId: entry.worktree_id,
+        worktreeName: entry.worktree_name,
+        worktreePath: entry.worktree_path,
+      }
+    }
+  }
+  return null
+}
+
+function assignSessionBookmark(slot: number, queryClient: QueryClient): void {
+  const uiState = useUIStore.getState()
+  const chatState = useChatStore.getState()
+  // When a session is open in the chat modal, the chat store's activeWorktreeId
+  // is cleared during navigation, so the "current session" lives under the
+  // modal's worktree id instead. Mirror getTerminalShortcutWorktreeId()'s
+  // resolution so assign works both in the full view and the modal.
+  const worktreeId = uiState.sessionChatModalOpen
+    ? (uiState.sessionChatModalWorktreeId ?? chatState.activeWorktreeId)
+    : chatState.activeWorktreeId
+  const sessionId = worktreeId
+    ? chatState.activeSessionIds[worktreeId]
+    : undefined
+  if (!sessionId) {
+    toast.info(`No active session to bookmark to slot ${slot}`)
+    return
+  }
+  useSessionBookmarksStore.getState().assignBookmark(slot, sessionId)
+  // Cache is kept warm by the always-on useAllSessions in the unread bell; fall
+  // back to a generic label if it happens to be cold (still bookmarks fine).
+  const item = findSessionListItem(
+    queryClient.getQueryData<AllSessionsResponse>(['all-sessions']),
+    sessionId
+  )
+  toast.success(
+    `Bookmarked "${item?.session.name ?? 'session'}" to slot ${slot}`
+  )
+}
+
+async function recallSessionBookmark(
+  slot: number,
+  queryClient: QueryClient
+): Promise<void> {
+  const sessionId = useSessionBookmarksStore.getState().getBookmark(slot)
+  if (!sessionId) {
+    toast.info(`No session bookmarked to slot ${slot}`)
+    return
+  }
+  let all = queryClient.getQueryData<AllSessionsResponse>(['all-sessions'])
+  let item = findSessionListItem(all, sessionId)
+  if (!item) {
+    // Cold cache — fetch once and prime it so navigateToSession has context.
+    try {
+      all = await invoke<AllSessionsResponse>('list_all_sessions')
+      queryClient.setQueryData(['all-sessions'], all)
+      item = findSessionListItem(all, sessionId)
+    } catch (error) {
+      logger.error('Failed to load sessions for bookmark recall', { error })
+    }
+  }
+  if (!item) {
+    // The bookmarked session was deleted/detached since it was saved — drop the
+    // stale slot so the user isn't stuck with a dead bookmark.
+    useSessionBookmarksStore.getState().clearBookmark(slot)
+    toast.error(`Bookmark ${slot} points to a session that no longer exists`)
+    return
+  }
+  navigateToSession(item)
+  toast.success(`Jumped to "${item.session.name}" (bookmark ${slot})`)
 }
 
 function getFocusedTerminalElement(): HTMLElement | null {
@@ -1258,8 +1351,32 @@ export function useMainWindowEventListeners() {
         }
       }
 
+      // [STRAJK FORK] Session bookmarks (RTS control-group muscle memory).
+      // Uniform rule: Ctrl+digit is always a bookmark (recall, or assign with
+      // Alt), in every view — including while a session is open in the chat
+      // modal. Cmd+digit keeps all its existing behaviors in the branch below
+      // (worktree / dashboard / session-tab switching), since Ctrl returns here
+      // first — so this must run before that branch. We read raw e.ctrlKey/
+      // e.metaKey (not the shortcut string) because on macOS eventToShortcutString
+      // collapses both Cmd and Ctrl into "mod", making them indistinguishable.
+      if (e.ctrlKey && !e.metaKey && !e.shiftKey) {
+        const bookmarkMatch = e.code.match(/^Digit([1-9])$/)
+        const slot = bookmarkMatch?.[1] ? parseInt(bookmarkMatch[1], 10) : NaN
+        if (slot >= 1 && slot <= 9) {
+          e.preventDefault()
+          e.stopPropagation()
+          if (e.altKey) {
+            assignSessionBookmark(slot, queryClient)
+          } else {
+            void recallSessionBookmark(slot, queryClient)
+          }
+          return
+        }
+      }
+
       // Mod+1–9: switch session tabs (when modal open), dashboard tabs, or worktree by index
-      // Use platform mod (Cmd on macOS native, Ctrl elsewhere) so Ctrl+digit reaches terminals.
+      // Use platform mod (Cmd on macOS native, Ctrl elsewhere); Ctrl+digit is
+      // intercepted above as a bookmark, so this effectively handles Cmd+digit.
       if (isModKeyEvent(e) && !e.shiftKey && !e.altKey) {
         // Use e.code (physical key) since e.key can vary with CMD held on macOS
         const digitMatch = e.code.match(/^Digit(\d)$/)

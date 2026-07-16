@@ -4,6 +4,7 @@ import {
   Archive,
   Bell,
   BellOff,
+  Bookmark,
   FileText,
   PanelTopOpen,
   Pencil,
@@ -27,9 +28,13 @@ import {
   useCreateSession,
 } from '@/services/chat'
 import { useChatStore } from '@/store/chat-store'
+import { useSessionBookmarksStore } from '@/store/session-bookmarks-store'
 import {
   ContextMenuItem,
   ContextMenuSeparator,
+  ContextMenuSub,
+  ContextMenuSubContent,
+  ContextMenuSubTrigger,
 } from '@/components/ui/context-menu'
 import { SessionStatusMenu } from './SessionStatusMenu'
 import {
@@ -159,6 +164,32 @@ export function SessionContextMenuItems({
     })
   }, [worktreeId, session.id])
 
+  // Which bookmark slot (if any) this session currently occupies. Subscribing
+  // keeps the menu's checkmark / "Remove" state live. Primitive return value =
+  // no needless re-renders.
+  const currentBookmarkSlot = useSessionBookmarksStore(state => {
+    for (const [key, id] of Object.entries(state.bookmarks)) {
+      if (id === session.id) return Number(key)
+    }
+    return undefined
+  })
+
+  const handleAssignBookmark = useCallback(
+    (slot: number) => {
+      useSessionBookmarksStore.getState().assignBookmark(slot, session.id)
+      toast.success(
+        `Bookmarked "${session.name || 'session'}" to slot ${slot}`
+      )
+    },
+    [session.id, session.name]
+  )
+
+  const handleRemoveBookmark = useCallback(() => {
+    if (currentBookmarkSlot === undefined) return
+    useSessionBookmarksStore.getState().clearBookmark(currentBookmarkSlot)
+    toast.success(`Removed bookmark ${currentBookmarkSlot}`)
+  }, [currentBookmarkSlot])
+
   const handleDetach = useCallback(async () => {
     if (!worktreePath) return
     try {
@@ -191,6 +222,39 @@ export function SessionContextMenuItems({
           useChatStore.getState().setSessionStatusOverride(session.id, next)
         }
       />
+      <ContextMenuSub>
+        <ContextMenuSubTrigger>
+          <Bookmark className="mr-2 h-4 w-4" />
+          {currentBookmarkSlot !== undefined
+            ? `Bookmark (${currentBookmarkSlot})`
+            : 'Bookmark'}
+        </ContextMenuSubTrigger>
+        <ContextMenuSubContent>
+          {[1, 2, 3, 4, 5, 6, 7, 8, 9].map(slot => (
+            <ContextMenuItem
+              key={slot}
+              onSelect={() => handleAssignBookmark(slot)}
+            >
+              <span className="mr-2 w-4 text-center tabular-nums">
+                {currentBookmarkSlot === slot ? '✓' : slot}
+              </span>
+              Slot {slot}
+              <span className="ml-auto text-xs text-muted-foreground">
+                Ctrl+{slot}
+              </span>
+            </ContextMenuItem>
+          ))}
+          {currentBookmarkSlot !== undefined && (
+            <>
+              <ContextMenuSeparator />
+              <ContextMenuItem onSelect={handleRemoveBookmark}>
+                <Trash2 className="mr-2 h-4 w-4" />
+                Remove Bookmark
+              </ContextMenuItem>
+            </>
+          )}
+        </ContextMenuSubContent>
+      </ContextMenuSub>
       {sessionCanBeUnread && (
         <ContextMenuItem onSelect={handleToggleUnread}>
           {sessionIsUnread ? (
