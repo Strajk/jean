@@ -620,6 +620,21 @@ body:not(.native-app) kbd {
   border-radius: calc(var(--radius) - 2px);
 }
 
+/* [STRAJK FORK] Reveal active session in sidebar — brief flash on the row so
+   the eye can find it after scrolling. See xx-reveal-active-session-in-sidebar.md */
+@keyframes sidebar-reveal-flash {
+  0%,
+  100% {
+    background-color: transparent;
+  }
+  15% {
+    background-color: color-mix(in srgb, var(--primary) 30%, transparent);
+  }
+}
+.sidebar-reveal-flash {
+  animation: sidebar-reveal-flash 1.8s ease-out;
+}
+
 /* Number input spinners inherit color-scheme from .dark (light arrows).
    Keep an explicit rule so nested light color-scheme overrides can't darken them. */
 .dark input[type='number'] {

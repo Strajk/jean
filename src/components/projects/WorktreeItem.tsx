@@ -1101,6 +1101,9 @@ export function WorktreeItem({
                                       ? 'bg-green-500/[0.09] hover:bg-green-500/[0.15]'
                                       : 'hover:bg-accent/50')
                                 )}
+                                // [STRAJK FORK] Reveal-in-sidebar target. See
+                                // xx-reveal-active-session-in-sidebar.md.
+                                data-sidebar-session-id={card.session.id}
                                 onClick={e =>
                                   handleSessionRowClick(e, card.session)
                                 }
@@ -1193,6 +1196,9 @@ export function WorktreeItem({
                                 ? 'bg-green-500/[0.09] hover:bg-green-500/[0.15]'
                                 : 'hover:bg-accent/50')
                           )}
+                          // [STRAJK FORK] Reveal-in-sidebar target. See
+                          // xx-reveal-active-session-in-sidebar.md.
+                          data-sidebar-session-id={card.session.id}
                           onClick={e => handleSessionRowClick(e, card.session)}
                           // middleClickClose spreads onMouseDown/onAuxClick handlers; our
                           // SidebarSessionContextMenu doesn't forward arbitrary props, so they

@@ -62,6 +62,9 @@ export type KeybindingAction =
   | 'navigate_forward'
   | 'toggle_selected_sidebar_expanded'
   | 'toggle_all_worktrees_expanded'
+  // [strajk-fork] Reveal active session in sidebar. See
+  // xx-reveal-active-session-in-sidebar.md.
+  | 'reveal_active_session_in_sidebar'
   | 'open_session_history'
   | 'toggle_session_scratchpad'
   | 'toggle_project_scratchpad'
@@ -143,6 +146,10 @@ export const DEFAULT_KEYBINDINGS: KeybindingsMap = {
   navigate_forward: 'mod+bracketright',
   toggle_selected_sidebar_expanded: 'mod+alt+w',
   toggle_all_worktrees_expanded: 'mod+shift+w',
+  // [strajk-fork] See xx-reveal-active-session-in-sidebar.md. mod+alt+r (not
+  // mod+shift+r) to avoid clashing with the browser reload shortcut when Jean
+  // runs in web access.
+  reveal_active_session_in_sidebar: 'mod+alt+r',
   open_session_history: 'mod+shift+h',
   toggle_session_scratchpad: 'mod+j',
   toggle_project_scratchpad: 'mod+shift+j',
@@ -566,6 +573,15 @@ export const KEYBINDING_DEFINITIONS: KeybindingDefinition[] = [
     label: 'Toggle all worktrees',
     description: 'Expand or collapse all worktree session lists at once',
     default_shortcut: 'mod+shift+w',
+    category: 'navigation',
+  },
+  {
+    // [strajk-fork] See xx-reveal-active-session-in-sidebar.md.
+    action: 'reveal_active_session_in_sidebar',
+    label: 'Reveal active session in sidebar',
+    description:
+      'Expand, scroll to, and highlight the current session in the sidebar',
+    default_shortcut: 'mod+alt+r',
     category: 'navigation',
   },
   {

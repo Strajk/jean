@@ -22,6 +22,9 @@ import {
   setSessionUnreadState,
 } from '@/services/session-read-state'
 import { isActionable, isUnread } from '@/lib/session-utils'
+// [STRAJK FORK] Reveal active session in sidebar. See
+// xx-reveal-active-session-in-sidebar.md.
+import { revealSessionInSidebar } from '@/lib/reveal-session-in-sidebar'
 import { disposeTerminal, startHeadless } from '@/lib/terminal-instances'
 import { toast } from 'sonner'
 import { useCommandContext } from './use-command-context'
@@ -415,6 +418,81 @@ export function toggleSelectedSidebarExpansionForShortcut(): boolean {
   }
 
   return false
+}
+
+/**
+ * [STRAJK FORK] Reveal active session in sidebar.
+ * See .strajk/customizations/xx-reveal-active-session-in-sidebar.md
+ *
+ * Resolves the currently active session (mirroring the same worktree/session
+ * resolution used by the terminal/unread shortcuts so it works both in the full
+ * view and inside the session chat modal), makes the sidebar visible, expands
+ * every folder/project/worktree on the path to that session, then scrolls to
+ * and flashes the row. Folder/project ownership is derived from the projects +
+ * worktrees query cache (warm whenever the sidebar is shown), falling back to
+ * the selected project.
+ */
+export function revealActiveSessionInSidebarForShortcut(
+  queryClient: QueryClient
+): boolean {
+  const uiStore = useUIStore.getState()
+  const chatStore = useChatStore.getState()
+  const projectsStore = useProjectsStore.getState()
+
+  const worktreeId = uiStore.sessionChatModalOpen
+    ? (uiStore.sessionChatModalWorktreeId ?? chatStore.activeWorktreeId)
+    : (chatStore.activeWorktreeId ?? projectsStore.selectedWorktreeId)
+
+  const sessionId = worktreeId
+    ? chatStore.activeSessionIds[worktreeId]
+    : undefined
+
+  if (!worktreeId || !sessionId) {
+    notify('No active session to reveal', undefined, { type: 'error' })
+    return false
+  }
+
+  const projects =
+    queryClient.getQueryData<Project[]>(projectsQueryKeys.list()) ?? []
+
+  // Find which project owns this worktree by scanning each project's cached
+  // worktree list; fall back to the currently selected project.
+  let projectId: string | null = null
+  for (const project of projects) {
+    if (project.is_folder) continue
+    const worktrees =
+      queryClient.getQueryData<{ id: string }[]>(
+        projectsQueryKeys.worktrees(project.id)
+      ) ?? []
+    if (worktrees.some(w => w.id === worktreeId)) {
+      projectId = project.id
+      break
+    }
+  }
+  projectId = projectId ?? projectsStore.selectedProjectId
+
+  // The sidebar has to actually be on screen for the scroll/flash to land.
+  uiStore.setLeftSidebarVisible(true)
+
+  if (projectId) {
+    // Walk the parent-folder chain up to the root, expanding each folder so the
+    // project row is visible. A Map lookup (no closure over a mutated loop var)
+    // keeps the linter happy and the walk O(depth). `seen` guards against any
+    // malformed cyclic parent_id data.
+    const byId = new Map(projects.map(p => [p.id, p]))
+    const seen = new Set<string>()
+    let node = byId.get(projectId)
+    while (node?.parent_id && !seen.has(node.parent_id)) {
+      seen.add(node.parent_id)
+      projectsStore.expandFolder(node.parent_id)
+      node = byId.get(node.parent_id)
+    }
+    projectsStore.expandProject(projectId)
+  }
+
+  projectsStore.expandWorktree(worktreeId)
+  revealSessionInSidebar(sessionId)
+  return true
 }
 
 /**
@@ -971,6 +1049,12 @@ function executeKeybindingAction(
           })
         }
       }
+      break
+    }
+    // [STRAJK FORK] See xx-reveal-active-session-in-sidebar.md.
+    case 'reveal_active_session_in_sidebar': {
+      logger.debug('Keybinding: reveal_active_session_in_sidebar')
+      revealActiveSessionInSidebarForShortcut(queryClient)
       break
     }
     case 'toggle_session_scratchpad': {

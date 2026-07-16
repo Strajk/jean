@@ -68,6 +68,10 @@ interface ProjectsUIState {
 
   // Worktree expansion actions
   toggleWorktreeExpanded: (id: string) => void
+  // [STRAJK FORK] Reveal active session in sidebar. See
+  // xx-reveal-active-session-in-sidebar.md. Idempotent expand so the reveal
+  // handler can force a worktree open without toggling one that's already open.
+  expandWorktree: (id: string) => void
   expandAllWorktrees: (ids: string[]) => void
   collapseAllWorktrees: () => void
 
@@ -240,6 +244,20 @@ export const useProjectsStore = create<ProjectsUIState>()(
           },
           undefined,
           'toggleWorktreeExpanded'
+        ),
+
+      // [STRAJK FORK] See xx-reveal-active-session-in-sidebar.md. Guarded so it
+      // never produces a new Set ref when the worktree is already expanded.
+      expandWorktree: id =>
+        set(
+          state => {
+            if (state.expandedWorktreeIds.has(id)) return state
+            const newSet = new Set(state.expandedWorktreeIds)
+            newSet.add(id)
+            return { expandedWorktreeIds: newSet }
+          },
+          undefined,
+          'expandWorktree'
         ),
 
       expandAllWorktrees: ids =>

@@ -35,6 +35,7 @@ preferences pane.
 | `toggle_all_worktrees_expanded`    | `Cmd+Shift+W`     | Expand/collapse all worktree lists      |
 | `open_unread_sessions`             | `Cmd+Shift+F`     | Open finished/unread sessions           |
 | `toggle_active_session_unread`     | `Cmd+Shift+U`     | Mark current session read/unread        |
+| `reveal_active_session_in_sidebar` | `Cmd+Alt+R`       | Reveal active session in sidebar        |
 
 **Note:** `Cmd` on Mac, `Ctrl` on Windows/Linux.
 
