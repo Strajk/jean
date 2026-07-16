@@ -7,6 +7,7 @@ import {
   FolderOpen,
   GitBranch,
   GitPullRequestArrow,
+  Link,
   MoreHorizontal,
   Play,
   Plus,
@@ -96,6 +97,7 @@ export function WorktreeDropdownMenu({
     handleOpenInEditor,
     handleArchiveOrClose,
     handleDelete,
+    handleCopyDeepLink,
   } = useWorktreeMenuActions({ worktree, projectId })
   const isMobile = useIsMobile()
   // On native desktop the auth query runs in App.tsx; on web/mobile access it doesn't.
@@ -321,6 +323,14 @@ export function WorktreeDropdownMenu({
               Open in {getTerminalLabel(preferences?.terminal)}
             </DropdownMenuItem>
           )}
+
+          <DropdownMenuSeparator />
+
+          {/* [strajk-fork] Deep link to this worktree. See xx-deep-links.md. */}
+          <DropdownMenuItem onClick={handleCopyDeepLink}>
+            <Link className="mr-2 h-4 w-4" />
+            Copy Deep Link
+          </DropdownMenuItem>
 
           <DropdownMenuSeparator />
 

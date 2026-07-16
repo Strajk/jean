@@ -218,6 +218,9 @@ const LOCAL_SHELL_COMMANDS = new Set([
   'open_detached_session_window',
   // [STRAJK FORK] Dock-icon / "Open With" folder drops are a native-only concept.
   'take_pending_open_folders',
+  // [strajk-fork] Deep-link buffer is native-only (jean:/// scheme). The resolve_*
+  // deep-link commands are plain data lookups and route through jean-core dispatch.
+  'take_pending_deep_links',
 ])
 
 // ---------------------------------------------------------------------------

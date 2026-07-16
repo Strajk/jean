@@ -2,8 +2,11 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
+// [strajk-fork] SessionChatModal delegates its context menu to the unified
+// SessionContextMenuItems (see xx-session-surfaces), so the resume-command label
+// lives there rather than inline in the modal — check the shared component instead.
 const sourceFiles = [
-  'src/components/chat/SessionChatModal.tsx',
+  'src/components/chat/SessionContextMenuItems.tsx',
   'src/components/chat/SessionListRow.tsx',
   'src/components/ui/floating-dock.tsx',
   'src/components/chat/toolbar/MobileSettingsMenu.tsx',

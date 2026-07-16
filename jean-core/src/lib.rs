@@ -47,6 +47,7 @@ mod coderabbit_cli;
 mod codex_cli;
 mod commandcode_cli;
 mod cursor_cli;
+mod deep_links;
 mod gh_cli;
 mod grok_cli;
 pub mod http_server;

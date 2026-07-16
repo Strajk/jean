@@ -146,6 +146,32 @@ pub async fn dispatch_command(
         // empty rather than handing it the native buffer (which would also
         // wrongly consume a real native drop).
         "take_pending_open_folders" => Ok(Value::Array(vec![])),
+        // [strajk-fork] Deep links (`jean:///`). See xx-deep-links.md. Custom-scheme
+        // opens are a native OS concept — a web access client can't receive them, so
+        // there is nothing to drain. The resolve_* lookups are pure data queries and
+        // are still dispatched below in case a client wants to build/resolve a link.
+        "take_pending_deep_links" => Ok(Value::Array(vec![])),
+        "resolve_session_location" => {
+            let session_id: String = field(&args, "sessionId", "session_id")?;
+            let result =
+                crate::deep_links::resolve_session_location(app.clone(), session_id).await?;
+            to_value(result)
+        }
+        "resolve_deep_link_target" => {
+            let project: Option<String> = from_field_opt(&args, "project")?;
+            let project_id: Option<String> = field_opt(&args, "projectId", "project_id")?;
+            let worktree: Option<String> = from_field_opt(&args, "worktree")?;
+            let worktree_id: Option<String> = field_opt(&args, "worktreeId", "worktree_id")?;
+            let result = crate::deep_links::resolve_deep_link_target(
+                app.clone(),
+                project,
+                project_id,
+                worktree,
+                worktree_id,
+            )
+            .await?;
+            to_value(result)
+        }
         "save_preferences" => {
             let preferences = from_field(&args, "preferences")?;
             crate::save_preferences(app.clone(), preferences).await?;
@@ -3914,7 +3940,8 @@ pub async fn dispatch_command(
             let project_id: String = field(&args, "projectId", "project_id")?;
             let check_id: String = field(&args, "checkId", "check_id")?;
             let result =
-                crate::nightshift::nightshift_start_check(app.clone(), project_id, check_id).await?;
+                crate::nightshift::nightshift_start_check(app.clone(), project_id, check_id)
+                    .await?;
             to_value(result)
         }
         "nightshift_cancel_run" => {

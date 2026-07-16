@@ -10,6 +10,27 @@
       Role is Viewer/Alternate so we don't fight Finder over folder ownership.
       Tauri merges this file into the generated macOS Info.plist at bundle time.
     -->
+    <!--
+      [strajk-fork] Register the `jean:///` custom URL scheme so macOS routes
+      deep links to the app. See xx-deep-links.md. macOS can't register schemes
+      at runtime, so this Info.plist entry is what makes `jean:///show?...` and
+      `jean:///add?...` resolve to Jean — deep links therefore only work in the
+      bundled/installed app, not `tauri dev`. Tauri merges this into the
+      generated Info.plist at bundle time.
+    -->
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleURLName</key>
+            <string>com.jean.desktop</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>CFBundleURLSchemes</key>
+            <array>
+                <string>jean</string>
+            </array>
+        </dict>
+    </array>
     <key>CFBundleDocumentTypes</key>
     <array>
         <dict>

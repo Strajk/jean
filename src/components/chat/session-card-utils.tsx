@@ -804,6 +804,25 @@ export function getResumeSessionId(session: Session): string | null {
   return null
 }
 
+// [strajk-fork] Deep link to open a session in Jean via the `jean:///` URL
+// scheme. See xx-deep-links.md. Unlike the resume command it always works
+// (uses Jean's own session ID, not a backend-specific resume ID), so it's shown
+// for every session regardless of backend.
+export function getSessionDeepLink(sessionId: string): string {
+  return `jean:///show?session=${encodeURIComponent(sessionId)}`
+}
+
+// [strajk-fork] Deep link to a worktree. See xx-deep-links.md. Uses the `show`
+// command so opening it does exactly what clicking the worktree does: select
+// the project + worktree and open its session modal on the active/first session
+// (no new session is created). Keyed by stable worktree id.
+export function getWorktreeDeepLink(
+  projectId: string,
+  worktreeId: string
+): string {
+  return `jean:///show?projectId=${encodeURIComponent(projectId)}&worktreeId=${encodeURIComponent(worktreeId)}`
+}
+
 /**
  * Resolve the command + args needed to relaunch a native CLI session's terminal
  * resuming the same backend conversation. Prefers the persisted resolved binary

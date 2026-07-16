@@ -3,10 +3,11 @@ import {
   LayoutDashboard,
   Command,
   CircleHelp,
-  Copy,
   Menu,
   Plus,
   Archive,
+  Copy,
+  Link,
   FileText,
   Github,
   GitPullRequest,
@@ -69,7 +70,10 @@ import {
 import type { WorktreeSessions } from '@/types/chat'
 import { DEFAULT_KEYBINDINGS, formatShortcutDisplay } from '@/types/keybindings'
 import type { KeybindingHint } from '@/components/ui/keybinding-hints'
-import { getResumeCommand } from '@/components/chat/session-card-utils'
+import {
+  getResumeCommand,
+  getSessionDeepLink,
+} from '@/components/chat/session-card-utils'
 import { shouldHideFloatingDock } from './floating-dock-visibility'
 import { ClaudeIcon } from '@/components/icons/ClaudeIcon'
 import { CodexIcon } from '@/components/icons/CodexIcon'
@@ -157,18 +161,6 @@ function ConnectionIndicator() {
     </Tooltip>
   )
 }
-
-const WIDE_BREAKPOINT = 1280
-const lgQuery = `(min-width: ${WIDE_BREAKPOINT}px)`
-function subscribeLg(cb: () => void) {
-  const mql = window.matchMedia(lgQuery)
-  mql.addEventListener('change', cb)
-  return () => mql.removeEventListener('change', cb)
-}
-function snapshotLg() {
-  return window.matchMedia(lgQuery).matches
-}
-const serverLg = () => true
 
 export function FloatingDock() {
   const chatToolbarMounted = useUIStore(state => state.chatToolbarMounted)
@@ -353,6 +345,14 @@ export function FloatingDock() {
       .catch(() => toast.error('Failed to copy resume command'))
   }, [getActiveResumeCommand, resumeCommand])
 
+  // [strajk-fork] Deep link to the active session. See xx-deep-links.md.
+  const handleCopyDeepLink = useCallback(() => {
+    if (!activeSessionId) return
+    void copyToClipboard(getSessionDeepLink(activeSessionId))
+      .then(() => toast.success('Deep link copied'))
+      .catch(() => toast.error('Failed to copy deep link'))
+  }, [activeSessionId])
+
   const handleOpenGitHub = useCallback(() => {
     const branch = worktree?.branch
     if (!branch) {
@@ -514,13 +514,20 @@ export function FloatingDock() {
             GitHub Dashboard
             <DropdownMenuShortcut>{githubShortcut}</DropdownMenuShortcut>
           </DropdownMenuItem>
-          {resumeCommand && (
+          {activeSessionId && (
             <>
               <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={handleCopyResumeCommand}>
-                <Copy className="mr-2 h-4 w-4" />
-                Native Resume Command
+              {/* [strajk-fork] Deep link — always available. See xx-deep-links.md. */}
+              <DropdownMenuItem onClick={handleCopyDeepLink}>
+                <Link className="mr-2 h-4 w-4" />
+                Copy Deep Link
               </DropdownMenuItem>
+              {resumeCommand && (
+                <DropdownMenuItem onClick={handleCopyResumeCommand}>
+                  <Copy className="mr-2 h-4 w-4" />
+                  Native Resume Command
+                </DropdownMenuItem>
+              )}
             </>
           )}
           <DropdownMenuSeparator />

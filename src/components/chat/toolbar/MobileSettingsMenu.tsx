@@ -19,6 +19,7 @@ import {
   GitPullRequest,
   GitPullRequestArrow,
   Globe,
+  Link,
   Paperclip,
   Play,
   Plug,
@@ -111,7 +112,10 @@ import {
 import { useGitHubPRs } from '@/services/github'
 import { resolveStackedOnPr } from '@/components/chat/worktree-branch-badge'
 import { chatQueryKeys } from '@/services/chat'
-import { getResumeCommand } from '@/components/chat/session-card-utils'
+import {
+  getResumeCommand,
+  getSessionDeepLink,
+} from '@/components/chat/session-card-utils'
 import type { ModelReasoningCapability } from '@/services/model-catalog'
 import { resolvePortUrl } from '@/components/browser/default-tab-url'
 
@@ -339,6 +343,10 @@ export function MobileSettingsMenu({
   const keepMenuOpenOnSelect = useCallback((event: Event) => {
     event.preventDefault()
   }, [])
+  // [strajk-fork] Deep link to the active session. See xx-deep-links.md.
+  const [deepLinkSessionId, setDeepLinkSessionId] = useState<string | null>(
+    null
+  )
   const providerDisplayName = getProviderDisplayName(
     selectedProvider,
     selectedBackend
@@ -428,9 +436,16 @@ export function MobileSettingsMenu({
   const handleOpenChange = useCallback(
     (open: boolean) => {
       setMenuOpen(open)
-      if (open) setResumeCommand(getActiveResumeCommand())
+      if (open) {
+        setResumeCommand(getActiveResumeCommand())
+        setDeepLinkSessionId(
+          worktreeId
+            ? (useChatStore.getState().activeSessionIds[worktreeId] ?? null)
+            : null
+        )
+      }
     },
-    [getActiveResumeCommand]
+    [getActiveResumeCommand, worktreeId]
   )
 
   const handleCopyResumeCommand = useCallback(() => {
@@ -440,6 +455,15 @@ export function MobileSettingsMenu({
       .then(() => toast.success('Resume command copied'))
       .catch(() => toast.error('Failed to copy resume command'))
   }, [getActiveResumeCommand, resumeCommand])
+
+  // [strajk-fork] Deep link — always available (Jean session ID, not a backend
+  // resume ID). See xx-deep-links.md.
+  const handleCopyDeepLink = useCallback(() => {
+    if (!deepLinkSessionId) return
+    void copyToClipboard(getSessionDeepLink(deepLinkSessionId))
+      .then(() => toast.success('Deep link copied'))
+      .catch(() => toast.error('Failed to copy deep link'))
+  }, [deepLinkSessionId])
 
   const handleToggleTerminal = useCallback(() => {
     if (!worktreeId) return
@@ -858,6 +882,12 @@ export function MobileSettingsMenu({
             <DropdownMenuItem onSelect={handleToggleTerminal}>
               <Terminal className="h-4 w-4" />
               Terminal
+            </DropdownMenuItem>
+          )}
+          {deepLinkSessionId && (
+            <DropdownMenuItem onSelect={handleCopyDeepLink}>
+              <Link className="h-4 w-4" />
+              Copy Deep Link
             </DropdownMenuItem>
           )}
           {resumeCommand && (

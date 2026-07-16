@@ -25,6 +25,7 @@
     "log:default",
     "notification:default",
     "process:default",
+    "deep-link:default",
     "core:webview:allow-set-webview-zoom",
     "core:webview:allow-create-webview",
     "core:webview:allow-set-webview-size",

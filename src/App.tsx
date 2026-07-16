@@ -75,6 +75,8 @@ import { useFontSettings } from './hooks/use-font-settings'
 import { usePreventFileDropNavigation } from './hooks/usePreventFileDropNavigation'
 import { useLinuxFileDrop } from './hooks/useLinuxFileDrop'
 import { useOpenFolderHandler } from './hooks/useOpenFolderHandler'
+// [strajk-fork] Deep links (`jean:///` URL scheme). See xx-deep-links.md.
+import { useDeepLinkHandler } from './hooks/useDeepLinkHandler'
 // [STRAJK FORK] Highlight-thread disk persistence (see xx-highlight-ask.md).
 import { useHighlightThreadPersistence } from './components/chat/hooks/useHighlightThreadPersistence'
 import { useZoom } from './hooks/use-zoom'
@@ -200,6 +202,9 @@ function MainApp() {
   // macOS: a folder dropped on the dock icon / app-switcher tile (or "Open With
   // Jean" in Finder) is treated as "Add Existing Project".
   useOpenFolderHandler()
+
+  // [strajk-fork] Handle `jean:///` deep links (show/add). See xx-deep-links.md.
+  useDeepLinkHandler()
 
   // [STRAJK FORK] Load + persist "Ask about this" highlight threads from disk so
   // they survive app restarts. Mounted here (stable for the app lifetime) rather

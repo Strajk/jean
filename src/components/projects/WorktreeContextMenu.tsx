@@ -2,6 +2,7 @@ import {
   Archive,
   Code,
   FolderOpen,
+  Link,
   Play,
   Terminal,
   Trash2,
@@ -56,6 +57,7 @@ export function WorktreeContextMenu({
     handleOpenInEditor,
     handleArchiveOrClose,
     handleDelete,
+    handleCopyDeepLink,
   } = actions
 
   return (
@@ -112,6 +114,16 @@ export function WorktreeContextMenu({
             Open in {getTerminalLabel(preferences?.terminal)}
           </ContextMenuItem>
         )}
+
+        <ContextMenuSeparator />
+
+        {/* [strajk-fork] Deep link to this worktree. See xx-deep-links.md.
+            Clipboard-only, so it works in web access too (unlike the native
+            "Open in..." items above). */}
+        <ContextMenuItem onClick={handleCopyDeepLink}>
+          <Link className="mr-2 h-4 w-4" />
+          Copy Deep Link
+        </ContextMenuItem>
 
         <ContextMenuSeparator />
 

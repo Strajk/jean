@@ -5,6 +5,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use tauri::menu::{MenuBuilder, MenuItemBuilder, PredefinedMenuItem, SubmenuBuilder};
 
 mod browser;
+mod deep_links;
 mod desktop_commands;
 mod detached_windows;
 mod http_server;
@@ -301,6 +302,20 @@ fn setup_runtime(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>>
     // [STRAJK FORK] Buffer for folders opened via the macOS dock icon / "Open
     // With" (RunEvent::Opened), drained by the frontend on mount.
     app.manage(PendingOpenFolders::default());
+    // [strajk-fork] Deep links: forward `jean:///` URLs to the frontend. See
+    // xx-deep-links.md. The deep-link plugin delivers both cold-start and
+    // already-running opens through on_open_url; we buffer + emit so the frontend
+    // receives them whether or not its listener is mounted yet.
+    app.manage(deep_links::PendingDeepLinks::default());
+    #[cfg(desktop)]
+    {
+        use tauri_plugin_deep_link::DeepLinkExt;
+        let deep_link_handle = app.handle().clone();
+        app.deep_link().on_open_url(move |event| {
+            let urls: Vec<String> = event.urls().iter().map(|u| u.to_string()).collect();
+            deep_links::handle_deep_link_urls(&deep_link_handle, urls);
+        });
+    }
 
     let services = core.clone();
     tauri::async_runtime::spawn(async move {
@@ -414,6 +429,8 @@ pub fn run() {
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_window_state::Builder::new().build())
+        // [strajk-fork] Deep links (`jean:///` URL scheme). See xx-deep-links.md.
+        .plugin(tauri_plugin_deep_link::init())
         .setup(setup_runtime)
         .invoke_handler(tauri::generate_handler![
             dispatch_core_command,
@@ -455,6 +472,9 @@ pub fn run() {
             detached_windows::open_detached_session_window,
             // [STRAJK FORK] Drain macOS dock-icon / "Open With" folder drops (native-only)
             take_pending_open_folders,
+            // [strajk-fork] Deep links: drain buffered jean:/// URLs (native-only).
+            // resolve_session_location / resolve_deep_link_target route via jean-core dispatch.
+            deep_links::take_pending_deep_links,
         ])
         .build(tauri::generate_context!())
         .expect("error building Tauri application")

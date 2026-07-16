@@ -13,6 +13,9 @@ import { usePreferences } from '@/services/preferences'
 import { useSessions } from '@/services/chat'
 import { useTerminalStore } from '@/store/terminal-store'
 import { useUIStore } from '@/store/ui-store'
+import { toast } from 'sonner'
+import { copyToClipboard } from '@/lib/clipboard'
+import { getWorktreeDeepLink } from '@/components/chat/session-card-utils'
 
 interface UseWorktreeMenuActionsProps {
   worktree: Worktree
@@ -102,6 +105,13 @@ export function useWorktreeMenuActions({
     setShowDeleteConfirm(false)
   }, [deleteWorktree, worktree.id, projectId])
 
+  // [strajk-fork] Deep link to this worktree. See xx-deep-links.md.
+  const handleCopyDeepLink = useCallback(() => {
+    void copyToClipboard(getWorktreeDeepLink(projectId, worktree.id))
+      .then(() => toast.success('Deep link copied'))
+      .catch(() => toast.error('Failed to copy deep link'))
+  }, [projectId, worktree.id])
+
   return {
     // State
     showDeleteConfirm,
@@ -120,5 +130,6 @@ export function useWorktreeMenuActions({
     handleOpenInEditor,
     handleArchiveOrClose,
     handleDelete,
+    handleCopyDeepLink,
   }
 }

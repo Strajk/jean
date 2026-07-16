@@ -6,14 +6,15 @@ import {
   BellOff,
   Bookmark,
   Compass,
+  Copy,
   FileText,
+  Link,
   PanelTopOpen,
   Pencil,
   Play,
   RefreshCw,
   Sparkles,
   Tag,
-  Terminal,
   Trash2,
 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -41,6 +42,7 @@ import { SessionStatusMenu } from './SessionStatusMenu'
 import {
   buildNativeClientSessionInput,
   getResumeCommand,
+  getSessionDeepLink,
   type SessionCardData,
 } from '@/components/chat/session-card-utils'
 
@@ -285,6 +287,18 @@ export function SessionContextMenuItems({
           Detach Session
         </ContextMenuItem>
       )}
+      {/* [strajk-fork] Deep link — always available (uses Jean's session ID,
+          not a backend resume ID). See xx-deep-links.md. */}
+      <ContextMenuItem
+        onSelect={() => {
+          void copyToClipboard(getSessionDeepLink(session.id))
+            .then(() => toast.success('Deep link copied'))
+            .catch(() => toast.error('Failed to copy deep link'))
+        }}
+      >
+        <Link className="mr-2 h-4 w-4" />
+        Copy Deep Link
+      </ContextMenuItem>
       {resumeCommand && (
         <ContextMenuItem
           disabled={createSession.isPending}
@@ -302,8 +316,8 @@ export function SessionContextMenuItems({
               .catch(() => toast.error('Failed to copy resume command'))
           }}
         >
-          <Terminal className="mr-2 h-4 w-4" />
-          Copy Resume Command
+          <Copy className="mr-2 h-4 w-4" />
+          Native Resume Command
         </ContextMenuItem>
       )}
       {canReconnectSession(session) && (
