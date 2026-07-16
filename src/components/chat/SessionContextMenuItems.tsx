@@ -7,6 +7,7 @@ import {
   FileText,
   PanelTopOpen,
   Pencil,
+  Play,
   RefreshCw,
   Sparkles,
   Tag,
@@ -19,7 +20,12 @@ import { isNativeApp } from '@/lib/environment'
 import { openDetachedSessionWindow } from '@/lib/detached-session-window'
 import { isActionable, isUnread } from '@/lib/session-utils'
 import { setSessionUnreadState } from '@/services/session-read-state'
-import { canReconnectSession, reconnectNativeCliSession } from '@/services/chat'
+import { resolveBackendCliPath } from '@/services/cli-binary'
+import {
+  canReconnectSession,
+  reconnectNativeCliSession,
+  useCreateSession,
+} from '@/services/chat'
 import { useChatStore } from '@/store/chat-store'
 import {
   ContextMenuItem,
@@ -27,6 +33,7 @@ import {
 } from '@/components/ui/context-menu'
 import { SessionStatusMenu } from './SessionStatusMenu'
 import {
+  buildNativeClientSessionInput,
   getResumeCommand,
   type SessionCardData,
 } from '@/components/chat/session-card-utils'
@@ -78,6 +85,41 @@ export function SessionContextMenuItems({
   const hasPlan = !!(card.planFilePath || card.planContent)
   // Resume command prepends `cd <worktree-path>` so it works from any cwd.
   const resumeCommand = getResumeCommand(session, worktreePath)
+  const createSession = useCreateSession()
+
+  // [strajk-fork] Ported from upstream's SessionChatModal context menu, which
+  // this shared component replaced (see xx-session-surfaces.md). Keeping it here
+  // means both the header tabs and the sidebar get the action, instead of it
+  // disappearing from the fork when the menu was unified.
+  const handleOpenInNativeClient = useCallback(() => {
+    void (async () => {
+      // Prefer Jean-managed / resolved absolute path so bare names like
+      // `grok` work when the CLI is not on PATH (default jean install).
+      const resolvedCommand = await resolveBackendCliPath(session.backend)
+      const input = buildNativeClientSessionInput(
+        session,
+        worktreeId,
+        worktreePath ?? '',
+        { resolvedCommand }
+      )
+      if (!input) {
+        toast.error('No native resume command is available for this session')
+        return
+      }
+
+      createSession.mutate(input, {
+        onSuccess: nativeSession => {
+          useChatStore
+            .getState()
+            .setSelectedBackend(nativeSession.id, input.backend)
+          void reconnectNativeCliSession(nativeSession, worktreeId, {
+            openModal: false,
+            showToast: false,
+          }).then(() => toast.success('Opened in native client'))
+        },
+      })
+    })()
+  }, [createSession, session, worktreeId, worktreePath])
 
   const handleToggleUnread = useCallback(async () => {
     if (!sessionCanBeUnread) return
@@ -168,6 +210,15 @@ export function SessionContextMenuItems({
         <ContextMenuItem onSelect={() => void handleDetach()}>
           <PanelTopOpen className="mr-2 h-4 w-4" />
           Detach Session
+        </ContextMenuItem>
+      )}
+      {resumeCommand && (
+        <ContextMenuItem
+          disabled={createSession.isPending}
+          onSelect={() => handleOpenInNativeClient()}
+        >
+          <Play className="mr-2 h-4 w-4" />
+          Open in Native Client
         </ContextMenuItem>
       )}
       {resumeCommand && (

@@ -1401,7 +1401,7 @@ export function SessionChatModal({
                 viewportRef={modalTabScrollRef}
               >
                 <div className="flex min-w-max items-center gap-0 py-0 px-0">
-                  {sortedCards.map((card, idx) => {
+                  {sortedCards.map(card => {
                     const session = card.session
                     const isActive = session.id === currentSessionId
                     const status = card.status
@@ -1420,7 +1420,7 @@ export function SessionChatModal({
                               )
                             }
                             className={cn(
-                              'group/tab flex shrink-0 items-center gap-1.5 border-r border-border px-3 py-1.5 text-xs transition-colors whitespace-nowrap cursor-pointer',
+                              'group/tab relative flex shrink-0 items-center gap-[3px] border-r border-border px-1.5 py-1.5 text-xs transition-colors whitespace-nowrap cursor-pointer',
                               isActive
                                 ? 'bg-muted text-foreground'
                                 : 'text-muted-foreground hover:text-foreground hover:bg-muted/50',
@@ -1439,11 +1439,6 @@ export function SessionChatModal({
                               side="bottom"
                               className="h-1.5 w-1.5"
                             />
-                            {idx < 9 && (
-                              <kbd className="shrink-0 rounded border border-border/50 px-1 py-px text-[9px] font-medium leading-none text-muted-foreground/70">
-                                ⌘{idx + 1}
-                              </kbd>
-                            )}
                             {renamingSessionId === session.id ? (
                               <input
                                 ref={renameInputRef}
@@ -1471,6 +1466,24 @@ export function SessionChatModal({
                                 </TooltipContent>
                               </Tooltip>
                             )}
+                            {/* Gradient fade behind the floating close button so it
+                                stays legible when a long title runs underneath it
+                                (mirrors how browser tabs fade the title into the X).
+                                Fades to the tab's own background color per state. */}
+                            {renamingSessionId !== session.id && (
+                              <span
+                                aria-hidden
+                                className={cn(
+                                  // Solid for the first ~28px (right edge, behind the X)
+                                  // then fade to transparent, so the close button always
+                                  // sits on a fully opaque backdrop even over long titles.
+                                  'pointer-events-none absolute inset-y-0 right-0 hidden w-16 bg-gradient-to-l from-45% to-transparent group-hover/tab:block max-sm:block',
+                                  status === 'waiting'
+                                    ? 'from-yellow-100 dark:from-yellow-950'
+                                    : 'from-muted'
+                                )}
+                              />
+                            )}
                             {renamingSessionId !== session.id && (
                               <DismissButton
                                 tooltip={'Remove session'}
@@ -1478,7 +1491,11 @@ export function SessionChatModal({
                                   e.stopPropagation()
                                   removeSessionTab(session)
                                 }}
-                                className="ml-0.5 opacity-60 sm:opacity-0 sm:group-hover/tab:opacity-60 hover:!opacity-100"
+                                // Browser-tab style: the close button floats over the
+                                // right edge (absolute) so it never reserves layout width —
+                                // tabs stay compact and it only appears on hover. On touch
+                                // (no hover) it stays visible via max-sm so it's still tappable.
+                                className="absolute right-1 top-1/2 z-10 hidden -translate-y-1/2 group-hover/tab:flex max-sm:flex"
                                 size="xs"
                               />
                             )}

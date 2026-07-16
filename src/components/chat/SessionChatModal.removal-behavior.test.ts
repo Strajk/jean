@@ -115,8 +115,11 @@ describe('SessionChatModal removal behavior', () => {
     const source = readSource('src/components/chat/SessionChatModal.tsx')
 
     expect(source).toContain('flex min-w-max items-center gap-0 py-0 px-0')
+    // [strajk-fork] Compact tabs (xx-ui-tweaks.md) tighten the gap/padding and
+    // add `relative`/`cursor-pointer` so the hover-only close button can float
+    // over the right edge. Upstream's exact class string no longer applies.
     expect(source).toContain(
-      'group/tab flex shrink-0 items-center gap-1.5 border-r border-border px-3 py-1.5 text-xs transition-colors whitespace-nowrap'
+      'group/tab relative flex shrink-0 items-center gap-[3px] border-r border-border px-1.5 py-1.5 text-xs transition-colors whitespace-nowrap cursor-pointer'
     )
     expect(source).not.toContain('group/tab flex rounded items-center')
   })
@@ -176,7 +179,10 @@ describe('SessionChatModal removal behavior', () => {
   })
 
   it('offers to open resumable chat sessions in a separate native client session', () => {
-    const source = readSource('src/components/chat/SessionChatModal.tsx')
+    // [strajk-fork] The per-session context menu was unified into
+    // SessionContextMenuItems (xx-session-surfaces.md), so this upstream action
+    // lives there now and is shared by the header tabs and the sidebar.
+    const source = readSource('src/components/chat/SessionContextMenuItems.tsx')
 
     expect(source).toContain('buildNativeClientSessionInput')
     expect(source).toContain('handleOpenInNativeClient')
