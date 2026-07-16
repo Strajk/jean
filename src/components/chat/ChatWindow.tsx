@@ -147,6 +147,7 @@ import { useQueuedPromptActions } from './hooks/useQueuedPromptActions'
 import { FloatingButtons } from './FloatingButtons'
 import { PlanDialog } from './PlanDialog'
 import { RecapBanner } from './RecapBanner'
+import { StewardPanel } from './StewardPanel'
 import type { ApprovalModelOverride } from './ApprovalModelSubmenu'
 import { resolveApprovalLabel } from './approval-label-utils'
 import { StreamingMessage } from './StreamingMessage'
@@ -1430,6 +1431,24 @@ export function ChatWindow({
   const [recapDialogDigest, setRecapDialogDigest] =
     useState<SessionDigest | null>(null)
   const [isGeneratingRecap, setIsGeneratingRecap] = useState(false)
+
+  // [strajk-fork] Steward (StewardPanel) state, read from the chat store keyed by
+  // the active session so it survives session switching and reflects background
+  // generation for whichever session is in view. Driven by the open-steward
+  // handler in useChatWindowEvents. See xx-steward.md.
+  const isStewardOpen = useChatStore(s =>
+    activeSessionId
+      ? (s.stewardOpenSessionIds[activeSessionId] ?? false)
+      : false
+  )
+  const stewardResult = useChatStore(s =>
+    activeSessionId ? (s.stewardResults[activeSessionId] ?? null) : null
+  )
+  const isGeneratingSteward = useChatStore(s =>
+    activeSessionId
+      ? (s.stewardGeneratingSessionIds[activeSessionId] ?? false)
+      : false
+  )
 
   // Plan dialog approval handlers (DRYs 4x-duplicated onApprove/onApproveYolo callbacks)
   const { handlePlanDialogApprove, handlePlanDialogApproveYolo } =
@@ -3154,6 +3173,33 @@ export function ChatWindow({
                           setRecapDialogDigest(null)
                         }}
                         isGenerating={isGeneratingRecap}
+                      />
+                      {/* [strajk-fork] Steward suggested-next-steps panel. See
+                          xx-steward.md. Picking a suggestion drops it into the
+                          input for review — Steward never sends anything. */}
+                      <StewardPanel
+                        result={stewardResult}
+                        isOpen={isStewardOpen}
+                        onClose={() => {
+                          if (activeSessionId) {
+                            useChatStore
+                              .getState()
+                              .setStewardOpen(activeSessionId, false)
+                          }
+                        }}
+                        isGenerating={isGeneratingSteward}
+                        onSelect={text => {
+                          if (activeSessionId) {
+                            setInputDraft(activeSessionId, text)
+                            useChatStore
+                              .getState()
+                              .setStewardOpen(activeSessionId, false)
+                          }
+                          if (inputRef.current) {
+                            inputRef.current.value = text
+                            inputRef.current.focus()
+                          }
+                        }}
                       />
                       <ScrollArea
                         className="h-full w-full"

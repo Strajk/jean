@@ -1,5 +1,5 @@
-import { memo, useCallback, useMemo } from 'react'
-import { Copy, GitBranch } from 'lucide-react'
+import { memo, useCallback, useMemo, useState } from 'react'
+import { Check, Copy, GitBranch } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 import { useChatStore } from '@/store/chat-store'
@@ -70,6 +70,11 @@ import { MessageSettingsBadges } from '@/components/chat/MessageSettingsBadges'
 import type { ApprovalModelOverride } from './ApprovalModelSubmenu'
 import { useUIStore } from '@/store/ui-store'
 import { usePreferences } from '@/services/preferences'
+import { FollowUps } from './FollowUps'
+import {
+  extractFollowUpsFromMessage,
+  stripFollowUpsFromMessage,
+} from './follow-ups-utils'
 
 interface MessageItemProps {
   /** The message to render */
@@ -172,7 +177,7 @@ interface MessageItemProps {
  * Memoized to prevent re-renders when sibling messages change
  */
 export const MessageItem = memo(function MessageItem({
-  message,
+  message: messageProp,
   getMessages,
   messageIndex,
   totalMessages,
@@ -210,6 +215,24 @@ export const MessageItem = memo(function MessageItem({
   const zenMode = useUIStore(state => state.zenMode)
   const { data: preferences } = usePreferences()
   const invertUserMessages = preferences?.invert_user_messages ?? false
+
+  // [STRAJK FORK] Parse out the `## Follow-ups` bullet list (and the spoken
+  // `<notification-recap>` block) so they render as clickable chips / stay
+  // hidden instead of leaking as raw markdown. See xx-recap-followups.md.
+  const followUps = useMemo(
+    () =>
+      messageProp.role === 'assistant'
+        ? extractFollowUpsFromMessage(messageProp)
+        : [],
+    [messageProp]
+  )
+  const message = useMemo(
+    () =>
+      messageProp.role === 'assistant'
+        ? stripFollowUpsFromMessage(messageProp)
+        : messageProp,
+    [messageProp]
+  )
 
   // Only show Approve button for the last message with ExitPlanMode
   const isLatestPlanRequest = messageIndex === lastPlanMessageIndex
@@ -960,6 +983,11 @@ export const MessageItem = memo(function MessageItem({
             <TooltipContent>Fork session from this message</TooltipContent>
           </Tooltip>
         </div>
+      )}
+
+      {/* [STRAJK FORK] Clickable follow-up suggestions (see xx-recap-followups.md) */}
+      {message.role === 'assistant' && followUps.length > 0 && (
+        <FollowUps items={followUps} sessionId={message.session_id} />
       )}
     </>
   )

@@ -5,6 +5,7 @@ import {
   Bell,
   BellOff,
   Bookmark,
+  Compass,
   FileText,
   PanelTopOpen,
   Pencil,
@@ -154,6 +155,14 @@ export function SessionContextMenuItems({
     useChatStore.getState().setActiveSession(worktreeId, session.id)
     requestAnimationFrame(() => {
       window.dispatchEvent(new CustomEvent('open-recap'))
+    })
+  }, [worktreeId, session.id])
+
+  // [strajk-fork] Steward: suggested next steps. See xx-steward.md.
+  const handleSteward = useCallback(() => {
+    useChatStore.getState().setActiveSession(worktreeId, session.id)
+    requestAnimationFrame(() => {
+      window.dispatchEvent(new CustomEvent('open-steward'))
     })
   }, [worktreeId, session.id])
 
@@ -309,6 +318,10 @@ export function SessionContextMenuItems({
       <ContextMenuItem onSelect={handleRecap}>
         <Sparkles className="mr-2 h-4 w-4" />
         Recap
+      </ContextMenuItem>
+      <ContextMenuItem onSelect={handleSteward}>
+        <Compass className="mr-2 h-4 w-4" />
+        Steward
       </ContextMenuItem>
       <ContextMenuItem disabled={!hasPlan} onSelect={handlePlan}>
         <FileText className="mr-2 h-4 w-4" />

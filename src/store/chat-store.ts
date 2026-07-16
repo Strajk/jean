@@ -25,6 +25,7 @@ import {
   type ExecutionMode,
   type LabelData,
   type SessionDigest,
+  type StewardSuggestions,
   type ScheduledWakeup,
   type TextHighlight,
   EXECUTION_MODE_CYCLE,
@@ -118,6 +119,16 @@ interface ChatUIState {
   pendingDigestSessionIds: Record<string, boolean>
   // Generated session digests (cached until dismissed)
   sessionDigests: Record<string, SessionDigest>
+
+  // [strajk-fork] Steward suggested next steps. All state is keyed by session
+  // so the panel survives session switching and can be driven by background
+  // generation for any session (not just the active one). Ephemeral (not
+  // persisted to disk). See xx-steward.md.
+  stewardResults: Record<string, StewardSuggestions>
+  // Whether the Steward panel is open for a given session.
+  stewardOpenSessionIds: Record<string, boolean>
+  // Whether a Steward generation is in flight for a given session.
+  stewardGeneratingSessionIds: Record<string, boolean>
 
   // Timestamp of last addSendingSession call per session — used to protect new sends
   // from stale completion events arriving from a previous cancelled run
@@ -433,6 +444,13 @@ interface ChatUIState {
   setSessionDigest: (sessionId: string, digest: SessionDigest) => void
   hasPendingDigest: (sessionId: string) => boolean
   getSessionDigest: (sessionId: string) => SessionDigest | undefined
+
+  // Actions - Steward (suggested next steps) [strajk-fork]
+  setStewardResult: (sessionId: string, result: StewardSuggestions) => void
+  getStewardResult: (sessionId: string) => StewardSuggestions | undefined
+  clearStewardResult: (sessionId: string) => void
+  setStewardOpen: (sessionId: string, open: boolean) => void
+  setStewardGenerating: (sessionId: string, generating: boolean) => void
 
   // Actions - User-initiated sessions (auto-mark as opened on completion)
   addUserInitiatedSession: (sessionId: string) => void
@@ -791,6 +809,9 @@ export const useChatStore = create<ChatUIState>()(
       sendingSessionIds: {},
       pendingDigestSessionIds: {},
       sessionDigests: {},
+      stewardResults: {},
+      stewardOpenSessionIds: {},
+      stewardGeneratingSessionIds: {},
       sendStartedAt: {},
       completedDurations: {},
       userInitiatedSessionIds: {},
@@ -1534,6 +1555,69 @@ export const useChatStore = create<ChatUIState>()(
         get().pendingDigestSessionIds[sessionId] ?? false,
 
       getSessionDigest: sessionId => get().sessionDigests[sessionId],
+
+      // Steward actions (suggested next steps) [strajk-fork]
+      setStewardResult: (sessionId, result) =>
+        set(
+          state => ({
+            stewardResults: {
+              ...state.stewardResults,
+              [sessionId]: result,
+            },
+          }),
+          undefined,
+          'setStewardResult'
+        ),
+
+      getStewardResult: sessionId => get().stewardResults[sessionId],
+
+      clearStewardResult: sessionId =>
+        set(
+          state => {
+            if (!(sessionId in state.stewardResults)) return state // no-op guard
+            const { [sessionId]: _removed, ...rest } = state.stewardResults
+            return { stewardResults: rest }
+          },
+          undefined,
+          'clearStewardResult'
+        ),
+
+      setStewardOpen: (sessionId, open) =>
+        set(
+          state => {
+            // Guard: skip if the value is already what we'd set (avoids
+            // notifying every subscriber on a no-op).
+            if ((state.stewardOpenSessionIds[sessionId] ?? false) === open)
+              return state
+            return {
+              stewardOpenSessionIds: {
+                ...state.stewardOpenSessionIds,
+                [sessionId]: open,
+              },
+            }
+          },
+          undefined,
+          'setStewardOpen'
+        ),
+
+      setStewardGenerating: (sessionId, generating) =>
+        set(
+          state => {
+            if (
+              (state.stewardGeneratingSessionIds[sessionId] ?? false) ===
+              generating
+            )
+              return state
+            return {
+              stewardGeneratingSessionIds: {
+                ...state.stewardGeneratingSessionIds,
+                [sessionId]: generating,
+              },
+            }
+          },
+          undefined,
+          'setStewardGenerating'
+        ),
 
       // User-initiated sessions (auto-mark as opened on completion)
       addUserInitiatedSession: sessionId =>

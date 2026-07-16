@@ -26,6 +26,7 @@ export type KeybindingAction =
   | 'approve_plan_worktree_build'
   | 'approve_plan_worktree_yolo'
   | 'open_plan'
+  | 'open_steward'
   | 'restore_last_archived'
   | 'focus_canvas_search'
   | 'toggle_terminal'
@@ -110,6 +111,8 @@ export const DEFAULT_KEYBINDINGS: KeybindingsMap = {
   approve_plan_worktree_build: 'mod+alt+enter',
   approve_plan_worktree_yolo: 'mod+alt+y',
   open_plan: 'p',
+  // [strajk-fork] Steward: suggest next steps. See xx-steward.md.
+  open_steward: 'mod+shift+s',
   restore_last_archived: 'mod+shift+alt+t',
   focus_canvas_search: 'slash',
   toggle_terminal: 'mod+backquote',
@@ -310,6 +313,14 @@ export const KEYBINDING_DEFINITIONS: KeybindingDefinition[] = [
     label: 'Open plan',
     description: 'Open the plan dialog for the selected session',
     default_shortcut: 'p',
+    category: 'chat',
+  },
+  {
+    // [strajk-fork] See xx-steward.md.
+    action: 'open_steward',
+    label: 'Steward',
+    description: 'Suggest next steps for the current session',
+    default_shortcut: 'mod+shift+s',
     category: 'chat',
   },
 

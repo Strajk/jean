@@ -21,8 +21,8 @@ use super::storage::{
 };
 use super::types::{
     AllSessionsEntry, AllSessionsResponse, Backend, ChatMessage, ClaudeContext, EffortLevel,
-    LabelData, MessageRole, RunStatus, Session, SessionDigest, ThinkingLevel, WorktreeIndex,
-    WorktreeSessions,
+    LabelData, MessageRole, RunStatus, Session, SessionDigest, StewardSuggestion,
+    StewardSuggestions, ThinkingLevel, WorktreeIndex, WorktreeSessions,
 };
 use crate::claude_cli::resolve_cli_binary;
 use crate::http_server::EmitExt;
@@ -9251,6 +9251,233 @@ pub async fn update_session_digest(
     save_metadata(&app, &updated)?;
 
     Ok(())
+}
+
+// ============================================================================
+// Steward Commands (suggested next steps)
+// [strajk-fork] One-shot, read-only "what should I do next?" helper. See xx-steward.md.
+// ============================================================================
+
+/// JSON schema for the Steward response. The list is ordered — the first item
+/// is the recommended one (ordering enforced by the prompt, not the schema).
+const STEWARD_SCHEMA: &str = r#"{"type":"object","properties":{"suggestions":{"type":"array","items":{"type":"object","properties":{"text":{"type":"string","description":"A concrete next step for the user, phrased as an actionable instruction they could send as their next message"},"confidence":{"type":"integer","minimum":0,"maximum":100,"description":"0-100: how safe it would be to act on this automatically without the user in the loop"}},"required":["text","confidence"],"additionalProperties":false}}},"required":["suggestions"],"additionalProperties":false}"#;
+
+/// Built-in prompt for Steward. `{conversation}` is replaced with the transcript.
+const STEWARD_PROMPT: &str = r#"You are Steward, a read-only advisor. Your ONLY job is to draft the next prompts the user could send to the AI coding agent working in this session, based on the conversation so far. Do NOT continue the work, do NOT take any actions, and do NOT use any tools. Just draft the instructions.
+
+CONVERSATION TRANSCRIPT:
+{conversation}
+
+END OF TRANSCRIPT.
+
+Return a `suggestions` array of AT MOST 5 next steps, each with:
+- text: the message the user would send NEXT, written AS AN INSTRUCTION TO THE AGENT, ready to send verbatim. Address the agent directly in the imperative (e.g. "Add tests for the error path in X", "Refactor Y to Z"). Do NOT phrase it as advice to the user (never "You could...", "Consider...", "The user should...").
+- confidence: an integer 0-100 estimating how safe it would be for the agent to carry out this instruction automatically, without the user reviewing it first. High (80-100) = obvious, low-risk, hard to get wrong. Low (0-40) = ambiguous, destructive, or needs a human decision.
+
+Rules:
+- The FIRST suggestion MUST be the single best recommended next step.
+- Make the rest DIVERSE, not variations of the first. Cover different angles, e.g.: one that pushes the original goal forward, one that goes deeper / hardens what's there (tests, edge cases, refactor), and one more lateral or out-of-the-box idea the user may not have considered.
+- Keep each `text` short and specific.
+- If the work looks complete, still suggest wrap-up steps (e.g. review, test, commit)."#;
+
+/// Structured response shape parsed from the AI (matches STEWARD_SCHEMA).
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+struct StewardResponse {
+    suggestions: Vec<StewardSuggestion>,
+}
+
+/// Execute a one-shot Steward call against the resolved magic-prompt backend
+/// (Claude/Codex/OpenCode/Cursor), returning the structured `{suggestions}`.
+/// Mirrors `execute_digest_claude`.
+fn execute_steward_claude(
+    app: &AppHandle,
+    prompt: &str,
+    model: &str,
+    custom_profile_name: Option<&str>,
+    working_dir: Option<&std::path::Path>,
+    worktree_id: Option<&str>,
+    magic_backend: Option<&str>,
+    reasoning_effort: Option<&str>,
+) -> Result<StewardResponse, String> {
+    let backend = resolve_magic_prompt_backend(app, magic_backend, worktree_id);
+
+    if backend == Backend::Opencode {
+        log::trace!("Executing one-shot OpenCode Steward");
+        let json_str = super::opencode::execute_one_shot_opencode(
+            app,
+            prompt,
+            model,
+            Some(STEWARD_SCHEMA),
+            working_dir,
+            reasoning_effort,
+        )?;
+        return serde_json::from_str(&json_str).map_err(|e| {
+            log::error!("Failed to parse OpenCode Steward JSON: {e}, content: {json_str}");
+            format!("Failed to parse Steward response: {e}")
+        });
+    }
+
+    if backend == Backend::Codex {
+        log::trace!("Executing one-shot Codex Steward with output-schema");
+        let json_str = super::codex::execute_one_shot_codex(
+            app,
+            prompt,
+            model,
+            STEWARD_SCHEMA,
+            working_dir,
+            reasoning_effort,
+        )?;
+        return serde_json::from_str(&json_str).map_err(|e| {
+            log::error!("Failed to parse Codex Steward JSON: {e}, content: {json_str}");
+            format!("Failed to parse Steward response: {e}")
+        });
+    }
+
+    if backend == Backend::Cursor {
+        log::trace!("Executing one-shot Cursor Steward");
+        let json_str = super::cursor::execute_one_shot_cursor(app, prompt, model, working_dir)?;
+        return serde_json::from_str(&json_str).map_err(|e| {
+            log::error!("Failed to parse Cursor Steward JSON: {e}, content: {json_str}");
+            format!("Failed to parse Steward response: {e}")
+        });
+    }
+
+    let cli_path = resolve_cli_binary(app);
+    if !cli_path.exists() {
+        return Err("Claude CLI not installed".to_string());
+    }
+
+    log::trace!("Executing one-shot Claude Steward with JSON schema");
+
+    let mut cmd = crate::platform::silent_command(&cli_path);
+    crate::chat::claude::apply_custom_profile_settings(&mut cmd, custom_profile_name);
+    cmd.args([
+        "--print",
+        "--input-format",
+        "stream-json",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--model",
+        model,
+        "--no-session-persistence",
+        "--max-turns",
+        "2", // one turn for thinking, one for structured output
+        "--json-schema",
+        STEWARD_SCHEMA,
+        "--permission-mode",
+        "plan", // read-only: no tool use
+    ]);
+
+    cmd.stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| format!("Failed to spawn Claude CLI: {e}"))?;
+
+    {
+        let stdin = child.stdin.as_mut().ok_or("Failed to open stdin")?;
+        let input_message = serde_json::json!({
+            "type": "user",
+            "message": {
+                "role": "user",
+                "content": prompt
+            }
+        });
+        writeln!(stdin, "{input_message}").map_err(|e| format!("Failed to write to stdin: {e}"))?;
+    }
+
+    let output = child
+        .wait_with_output()
+        .map_err(|e| format!("Failed to wait for Claude CLI: {e}"))?;
+
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        return Err(format!(
+            "Claude CLI failed (exit code {:?}): stderr={}, stdout={}",
+            output.status.code(),
+            stderr.trim(),
+            stdout.trim()
+        ));
+    }
+
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let text_content = extract_text_from_stream_json(&stdout)?;
+
+    if text_content.trim().is_empty() {
+        return Err("Empty response from Claude CLI".to_string());
+    }
+
+    serde_json::from_str(&text_content).map_err(|e| {
+        let preview = if text_content.len() > 200 {
+            format!("{}...", &text_content[..200])
+        } else {
+            text_content.to_string()
+        };
+        log::error!("Failed to parse Steward JSON response: {e}, content preview: {preview}");
+        format!("Failed to parse structured response: {e}")
+    })
+}
+
+/// Generate Steward's suggested next steps for a session.
+///
+/// Triggered explicitly by the user. One-shot, read-only. Returns an ordered
+/// list (first = recommended); results are cached client-side, not persisted.
+pub async fn generate_steward_suggestions(
+    app: AppHandle,
+    session_id: String,
+) -> Result<StewardSuggestions, String> {
+    log::trace!("Generating Steward suggestions for session {session_id}");
+
+    let prefs = crate::load_preferences_sync(&app)
+        .map_err(|e| format!("Failed to load preferences: {e}"))?;
+
+    let messages = run_log::load_session_messages(&app, &session_id)?;
+
+    if messages.is_empty() {
+        return Err("Session has no messages yet".to_string());
+    }
+
+    let conversation_history = format_messages_for_summary(&messages);
+    let prompt = STEWARD_PROMPT.replace("{conversation}", &conversation_history);
+
+    // v1: Steward piggybacks on the recap magic-prompt config (model / provider
+    // / backend / effort). Both are lightweight, read-only session-reflection
+    // one-shots, so reusing that config keeps this change small and works across
+    // every backend (the recap presets are already maintained per backend). A
+    // dedicated Steward magic-prompt config is a documented future enhancement.
+    let model = &prefs.magic_prompt_models.session_recap_model;
+    let provider = prefs
+        .magic_prompt_providers
+        .session_recap_provider
+        .as_deref();
+    let magic_backend = prefs.magic_prompt_backends.session_recap_backend.as_deref();
+    let effort = prefs.magic_prompt_efforts.session_recap_effort.as_deref();
+
+    let response = execute_steward_claude(
+        &app,
+        &prompt,
+        model,
+        provider,
+        None,
+        None,
+        magic_backend,
+        effort,
+    )?;
+
+    Ok(StewardSuggestions {
+        suggestions: response.suggestions,
+        created_at: Some(
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_secs(),
+        ),
+        message_count: Some(messages.len()),
+    })
 }
 
 /// Broadcast a session setting change to all connected clients.

@@ -152,7 +152,7 @@ export function FolderTreeItem({
               autoFocus
             />
           ) : (
-            <span className="flex-1 truncate text-sm">{folder.name}</span>
+            <span className="flex-1 truncate text-xs">{folder.name}</span>
           )}
         </div>
 

@@ -630,4 +630,76 @@ describe('MessageItem', () => {
 
     window.getSelection = original
   })
+
+  // [STRAJK FORK] Follow-up chips (see xx-recap-followups.md)
+  const withRecapAndFollowUps = (extra: Partial<ChatMessage> = {}) => ({
+    ...baseMessage,
+    tool_calls: [],
+    content: '',
+    content_blocks: [
+      {
+        type: 'text' as const,
+        text: 'Done.\n\n## Recap\n\nFixed it.\n\n## Follow-ups\n\n- Add error-path tests\n- Deploy to staging\n\n<notification-recap>Fixed it and shipped.</notification-recap>',
+      },
+    ],
+    ...extra,
+  })
+
+  it('renders follow-up bullets as clickable chips and hides raw follow-up/notification markdown', () => {
+    render(<MessageItem {...baseProps} message={withRecapAndFollowUps()} />)
+
+    // Recap prose still renders
+    expect(screen.getByText('Fixed it.')).toBeVisible()
+    // Follow-ups become buttons
+    expect(
+      screen.getByRole('button', { name: /Add error-path tests/ })
+    ).toBeVisible()
+    expect(
+      screen.getByRole('button', { name: /Deploy to staging/ })
+    ).toBeVisible()
+    // The raw `## Follow-ups` heading and notification tag are stripped
+    expect(screen.queryByText('Follow-ups')).toBeInTheDocument() // chip label
+    expect(screen.queryByText(/Fixed it and shipped/)).not.toBeInTheDocument()
+  })
+
+  it('plain click dispatches a session-scoped send event', () => {
+    const events: CustomEvent[] = []
+    const handler = (e: Event) => events.push(e as CustomEvent)
+    window.addEventListener('chat:prefill-input', handler)
+    try {
+      render(<MessageItem {...baseProps} message={withRecapAndFollowUps()} />)
+      screen.getByRole('button', { name: /Deploy to staging/ }).click()
+    } finally {
+      window.removeEventListener('chat:prefill-input', handler)
+    }
+
+    expect(events).toHaveLength(1)
+    expect(events[0]?.detail).toEqual({
+      text: 'Deploy to staging',
+      sessionId: 'session-1',
+      send: true,
+    })
+  })
+
+  it('Opt/Alt+click dispatches a prefill-only event (send: false)', () => {
+    const events: CustomEvent[] = []
+    const handler = (e: Event) => events.push(e as CustomEvent)
+    window.addEventListener('chat:prefill-input', handler)
+    try {
+      render(<MessageItem {...baseProps} message={withRecapAndFollowUps()} />)
+      const chip = screen.getByRole('button', { name: /Deploy to staging/ })
+      chip.dispatchEvent(
+        new MouseEvent('click', { bubbles: true, altKey: true })
+      )
+    } finally {
+      window.removeEventListener('chat:prefill-input', handler)
+    }
+
+    expect(events).toHaveLength(1)
+    expect(events[0]?.detail).toEqual({
+      text: 'Deploy to staging',
+      sessionId: 'session-1',
+      send: false,
+    })
+  })
 })

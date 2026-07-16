@@ -1767,3 +1767,29 @@ export interface SessionDigest {
   /** Number of messages when this digest was generated */
   message_count?: number
 }
+
+/**
+ * A single Steward-suggested next step. [strajk-fork] See xx-steward.md.
+ */
+export interface StewardSuggestion {
+  /** The suggested next step, phrased as an actionable instruction. */
+  text: string
+  /**
+   * 0–100: how safe it would theoretically be to act on this automatically
+   * without the user in the loop. Surfaced but not acted on yet.
+   */
+  confidence: number
+}
+
+/**
+ * Steward result: an ordered list of suggested next steps (index 0 is the
+ * recommended one). [strajk-fork] See xx-steward.md.
+ */
+export interface StewardSuggestions {
+  /** Up to five suggestions; the first is the recommended one. */
+  suggestions: StewardSuggestion[]
+  /** When this was generated (unix epoch seconds). */
+  created_at?: number
+  /** Number of messages when this was generated. */
+  message_count?: number
+}

@@ -824,7 +824,7 @@ export function WorktreeItem({
             ) : (
               <span
                 className={cn(
-                  'flex flex-1 items-center gap-0.5 truncate text-sm',
+                  'flex flex-1 items-center gap-0.5 truncate text-xs',
                   isBase && 'font-medium'
                 )}
               >

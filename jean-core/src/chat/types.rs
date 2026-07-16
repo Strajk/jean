@@ -39,6 +39,33 @@ pub struct SessionDigest {
     pub message_count: Option<usize>,
 }
 
+/// A single suggested next step produced by Steward.
+/// [strajk-fork] See xx-steward.md.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StewardSuggestion {
+    /// The suggested next step, phrased as an actionable instruction.
+    pub text: String,
+    /// 0–100: how safe it would theoretically be to act on this automatically
+    /// without the user in the loop. Surfaced but not acted on yet — reserved
+    /// for a future auto-apply flow.
+    pub confidence: u8,
+}
+
+/// Steward result: an ordered list of suggested next steps for a session.
+/// The first suggestion is the recommended one (ordering enforced in the prompt).
+/// [strajk-fork] See xx-steward.md.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StewardSuggestions {
+    /// Up to five suggestions; index 0 is the recommended one.
+    pub suggestions: Vec<StewardSuggestion>,
+    /// When this was generated (unix epoch seconds).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub created_at: Option<u64>,
+    /// Number of messages in the session when this was generated.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message_count: Option<usize>,
+}
+
 /// A persistent text highlight within a chat message
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TextHighlight {

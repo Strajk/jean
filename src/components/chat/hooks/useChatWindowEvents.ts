@@ -18,6 +18,7 @@ import type {
   QueuedMessage,
   Session,
   SessionDigest,
+  StewardSuggestions,
 } from '@/types/chat'
 import type { DiffRequest } from '@/types/git-diff'
 
@@ -61,6 +62,10 @@ interface UseChatWindowEventsParams {
   setRecapDialogDigest: (d: SessionDigest | null) => void
   setIsRecapDialogOpen: (open: boolean) => void
   setIsGeneratingRecap: (g: boolean) => void
+  // [strajk-fork] Steward (open-steward event) drives the StewardPanel. All its
+  // state lives in the chat store keyed by session (so it survives session
+  // switching and can be driven by background generation), so no params are
+  // threaded here. See xx-steward.md.
   // Run scripts
   runScripts: string[]
   // Plan approval (keyboard shortcuts)
@@ -605,6 +610,51 @@ export function useChatWindowEvents({
     setIsRecapDialogOpen,
     setIsGeneratingRecap,
   ])
+
+  // [strajk-fork] Steward (open-steward event). Generates suggested next steps
+  // via a one-shot read-only call. All state is stored keyed by session, so the
+  // panel survives session switching and the in-flight guard/result land on the
+  // right session even if the user switches away mid-generation (the same
+  // mechanism a future background generator will use). The store's
+  // stewardGeneratingSessionIds flag doubles as the concurrency guard. The
+  // isModal guard mirrors the recap/plan handlers. See xx-steward.md.
+  useEffect(() => {
+    const handleOpenSteward = async () => {
+      if (!isModal && useUIStore.getState().sessionChatModalOpen) return
+      // Capture the session id now: the request must land on this session even
+      // if the user switches away before it resolves.
+      const sessionId = activeSessionId
+      if (!sessionId) return
+
+      const store = useChatStore.getState()
+      if (store.stewardGeneratingSessionIds[sessionId]) return
+
+      const messageCount = session?.messages.length ?? 0
+      if (messageCount < 1) {
+        toast.info('Not enough messages for Steward yet')
+        return
+      }
+
+      store.setStewardGenerating(sessionId, true)
+      store.clearStewardResult(sessionId) // show the loading state, not stale suggestions
+      store.setStewardOpen(sessionId, true)
+
+      try {
+        const result = await invoke<StewardSuggestions>(
+          'generate_steward_suggestions',
+          { sessionId }
+        )
+        useChatStore.getState().setStewardResult(sessionId, result)
+      } catch (error) {
+        useChatStore.getState().setStewardOpen(sessionId, false)
+        toast.error(`Steward failed: ${error}`)
+      } finally {
+        useChatStore.getState().setStewardGenerating(sessionId, false)
+      }
+    }
+    window.addEventListener('open-steward', handleOpenSteward)
+    return () => window.removeEventListener('open-steward', handleOpenSteward)
+  }, [isModal, activeSessionId, session])
 
   // Approve plan keyboard shortcut
   useEffect(() => {

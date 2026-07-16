@@ -903,6 +903,11 @@ function executeKeybindingAction(
       logger.debug('Keybinding: open_plan')
       window.dispatchEvent(new CustomEvent('open-plan'))
       break
+    // [strajk-fork] Steward: suggest next steps. See xx-steward.md.
+    case 'open_steward':
+      logger.debug('Keybinding: open_steward')
+      window.dispatchEvent(new CustomEvent('open-steward'))
+      break
     case 'restore_last_archived':
       logger.debug('Keybinding: restore_last_archived')
       window.dispatchEvent(new CustomEvent('restore-last-archived'))

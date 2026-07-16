@@ -1646,6 +1646,13 @@ pub async fn dispatch_command(
             Ok(Value::Null)
         }
 
+        // Chat - Steward (suggested next steps) [strajk-fork]
+        "generate_steward_suggestions" => {
+            let session_id: String = field(&args, "sessionId", "session_id")?;
+            let result = crate::chat::generate_steward_suggestions(app.clone(), session_id).await?;
+            to_value(result)
+        }
+
         // =====================================================================
         // Chat - File operations
         // =====================================================================

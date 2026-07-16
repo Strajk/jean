@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react'
+import { Compass } from 'lucide-react'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { useAutoResize } from '@/hooks/use-auto-resize'
 import { invoke } from '@/lib/transport'
@@ -55,6 +56,7 @@ import {
 import { isModKeyEvent } from '@/types/keybindings'
 import { isSteerCapableBackend } from '@/lib/backend-auto-steer'
 import { isNativeApp } from '@/lib/environment'
+import { FOLLOWUP_PREFILL_EVENT, type FollowUpPrefillDetail } from './FollowUps'
 
 /** Threshold for saving pasted text as file (2000 chars) */
 const TEXT_PASTE_THRESHOLD = 2000
@@ -203,6 +205,60 @@ export const ChatInput = memo(function ChatInput({
         handleFocusChatInput
       )
   }, [inputRef])
+
+  // [STRAJK FORK] Handle a clicked follow-up chip. The chip is rendered inside
+  // the same ChatWindow mount, so a same-mount window event is safe; the
+  // sessionId guard prevents a second mounted ChatWindow (modal / detached) from
+  // also reacting. We insert at the cursor (so an empty input is fully replaced,
+  // a non-empty draft is preserved). Plain click (`send`) submits right away via
+  // the same path as pressing Enter; Opt/Alt+click only prefills + focuses so the
+  // user can review/edit before a run is kicked off.
+  useEffect(() => {
+    const handlePrefill = (event: Event) => {
+      const detail = (event as CustomEvent<FollowUpPrefillDetail>).detail
+      if (!detail || !activeSessionId || detail.sessionId !== activeSessionId) {
+        return
+      }
+      const textToInsert = sanitizeTextInputValue(detail.text)
+      if (!textToInsert || !inputRef.current) return
+
+      const textarea = inputRef.current
+      const start = textarea.selectionStart ?? textarea.value.length
+      const end = textarea.selectionEnd ?? textarea.value.length
+      const current = textarea.value
+      const nextValue =
+        current.slice(0, start) + textToInsert + current.slice(end)
+
+      textarea.value = nextValue
+      valueRef.current = nextValue
+      const caret = start + textToInsert.length
+      textarea.setSelectionRange(caret, caret)
+      // Sync to the store before any submit so the send path reads the new text.
+      useChatStore.getState().setInputDraft(activeSessionId, nextValue)
+      resizeTextarea()
+
+      if (detail.send) {
+        // Mirror the Enter-to-send path: submit, then clear the input.
+        const noop = () => undefined
+        onSubmit({ preventDefault: noop } as unknown as React.FormEvent)
+        textarea.value = ''
+        valueRef.current = ''
+        setShowHint(true)
+        onHasValueChangeRef.current?.(false)
+        resizeTextarea()
+        return
+      }
+
+      const isEmpty = !nextValue.trim()
+      setShowHint(isEmpty)
+      onHasValueChangeRef.current?.(!isEmpty)
+      textarea.focus()
+    }
+
+    window.addEventListener(FOLLOWUP_PREFILL_EVENT, handlePrefill)
+    return () =>
+      window.removeEventListener(FOLLOWUP_PREFILL_EVENT, handlePrefill)
+  }, [activeSessionId, inputRef, onSubmit, resizeTextarea])
 
   // Sync DOM when store draft is cleared or restored externally
   useEffect(() => {
@@ -1314,6 +1370,20 @@ export const ChatInput = memo(function ChatInput({
         rows={1}
         autoFocus={!isMobile}
       />
+      {/* [strajk-fork] Top-right cluster: just the Steward trigger. The old
+          "<shortcut> to focus" hint was dropped — it ate horizontal space in
+          the input for a low-value affordance. See xx-ui-tweaks.md. */}
+      <div className="absolute top-0 right-0 flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => window.dispatchEvent(new CustomEvent('open-steward'))}
+          title="Steward: suggest next steps"
+          aria-label="Steward: suggest next steps"
+          className="rounded p-0.5 text-muted-foreground/50 transition-colors hover:bg-muted hover:text-foreground"
+        >
+          <Compass className="h-3.5 w-3.5" />
+        </button>
+      </div>
 
       {/* File mention popover (@ mentions) */}
       <FileMentionPopover

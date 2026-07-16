@@ -36,6 +36,7 @@ preferences pane.
 | `open_unread_sessions`             | `Cmd+Shift+F`     | Open finished/unread sessions           |
 | `toggle_active_session_unread`     | `Cmd+Shift+U`     | Mark current session read/unread        |
 | `reveal_active_session_in_sidebar` | `Cmd+Alt+R`       | Reveal active session in sidebar        |
+| `open_steward`                     | `Cmd+Shift+S`     | Suggest next steps for current session  |
 
 **Note:** `Cmd` on Mac, `Ctrl` on Windows/Linux.
 
