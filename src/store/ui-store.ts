@@ -333,6 +333,11 @@ interface UIState {
   setZenMode: (enabled: boolean) => void
   sessionHistoryOpen: boolean
   setSessionHistoryOpen: (open: boolean) => void
+  // [STRAJK FORK] Unified session picker — `sessionHistoryOpen` controls the
+  // shared dialog; this selects which tab it opens on (Cmd+Shift+H → history,
+  // Cmd+Shift+F → finished).
+  sessionPickerMode: 'history' | 'finished'
+  setSessionPickerMode: (mode: 'history' | 'finished') => void
   // [STRAJK FORK] Scratchpad — Cmd+J / Shift+Cmd+J markdown notes panel.
   // `null` = closed. `'session'` and `'project'` keep separate scratchpads so
   // toggling between them remembers which scope you last looked at.
@@ -464,6 +469,7 @@ export const useUIStore = create<UIState>()(
           'setZenMode'
         ),
       sessionHistoryOpen: false,
+      sessionPickerMode: 'history',
       toggleLeftSidebar: () =>
         set(
           state => ({ leftSidebarVisible: !state.leftSidebarVisible }),
@@ -1192,7 +1198,8 @@ export const useUIStore = create<UIState>()(
 
       closeFileDiff: () =>
         set(
-          state => (state.fileDiffTarget === null ? state : { fileDiffTarget: null }),
+          state =>
+            state.fileDiffTarget === null ? state : { fileDiffTarget: null },
           undefined,
           'closeFileDiff'
         ),
@@ -1375,14 +1382,22 @@ export const useUIStore = create<UIState>()(
           'setSessionHistoryOpen'
         ),
 
+      setSessionPickerMode: (mode: 'history' | 'finished') =>
+        set(
+          state =>
+            state.sessionPickerMode === mode
+              ? state
+              : { sessionPickerMode: mode },
+          undefined,
+          'setSessionPickerMode'
+        ),
+
       // [STRAJK FORK] Scratchpad
       scratchpadOpen: null,
       setScratchpadOpen: (scope: 'session' | 'project' | null) =>
         set(
           state =>
-            state.scratchpadOpen === scope
-              ? state
-              : { scratchpadOpen: scope },
+            state.scratchpadOpen === scope ? state : { scratchpadOpen: scope },
           undefined,
           'setScratchpadOpen'
         ),

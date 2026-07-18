@@ -175,9 +175,11 @@ const CloseWorktreeDialog = lazy(() =>
     default: mod.CloseWorktreeDialog,
   }))
 )
-const SessionHistoryModal = lazy(() =>
-  import('@/components/session-history/SessionHistoryModal').then(mod => ({
-    default: mod.SessionHistoryModal,
+// [STRAJK FORK] Unified session picker (History + Finished tabs) replaces the
+// old SessionHistoryModal; `sessionHistoryOpen` still gates the mount.
+const SessionPickerDialog = lazy(() =>
+  import('@/components/session-picker/SessionPickerDialog').then(mod => ({
+    default: mod.SessionPickerDialog,
   }))
 )
 // [STRAJK FORK] Scratchpad — Cmd+J / Shift+Cmd+J markdown notes panel
@@ -844,7 +846,7 @@ export function MainWindow() {
       )}
       {shouldRenderSessionHistoryModal && (
         <Suspense fallback={null}>
-          <SessionHistoryModal />
+          <SessionPickerDialog />
         </Suspense>
       )}
       {shouldRenderScratchpad && (

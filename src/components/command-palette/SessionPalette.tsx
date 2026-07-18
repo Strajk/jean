@@ -1,112 +1,27 @@
-import {
-  useEffect,
-  useState,
-  useCallback,
-  useMemo,
-  type ReactNode,
-} from 'react'
+import { useEffect, useState, useCallback, useMemo } from 'react'
 import { defaultFilter } from 'cmdk'
-import { PanelTopOpen } from 'lucide-react'
 import { useUIStore } from '@/store/ui-store'
 // Kept after the session-utils refactor: SessionPalette's bare-`>` filter
 // reads `selectedProjectId` directly to scope results to the active project.
 import { useProjectsStore } from '@/store/projects-store'
 import { useAllSessions } from '@/services/chat'
+import { useProjects } from '@/services/projects'
 import {
   CommandDialog,
   CommandInput,
   CommandList,
   CommandEmpty,
-  CommandGroup,
   CommandItem,
 } from '@/components/ui/command'
-import {
-  type SessionListItem,
-  formatRelativeTime,
-  navigateToSession,
-} from '@/lib/session-utils'
+import { type SessionListItem, navigateToSession } from '@/lib/session-utils'
 import {
   canDetachSessionToWindow,
   detachSessionListItem,
 } from '@/lib/session-detach'
-
-// Greedy left-to-right subsequence match. Returns indices in `text` where each
-// query character lands, or null if the query isn't a subsequence of the text.
-// This is independent of cmdk's scorer (which doesn't expose positions) and
-// just exists so we can paint the matched glyphs in the result rows.
-function fuzzyMatchPositions(text: string, query: string): number[] | null {
-  if (!query) return null
-  const t = text.toLowerCase()
-  const q = query.toLowerCase()
-  const positions: number[] = []
-  let qi = 0
-  for (let i = 0; i < t.length && qi < q.length; i++) {
-    if (t[i] === q[qi]) {
-      positions.push(i)
-      qi++
-    }
-  }
-  return qi === q.length ? positions : null
-}
-
-function Highlight({
-  text,
-  query,
-}: {
-  text: string
-  query: string
-}): ReactNode {
-  const trimmed = query.trim()
-  if (!trimmed) return text
-  const positions = fuzzyMatchPositions(text, trimmed)
-  if (!positions || positions.length === 0) return text
-
-  const set = new Set(positions)
-  const out: ReactNode[] = []
-  let buffer = ''
-  let bufferIsMatch = false
-  for (let i = 0; i < text.length; i++) {
-    const isMatch = set.has(i)
-    if (i === 0) {
-      buffer = text.charAt(i)
-      bufferIsMatch = isMatch
-      continue
-    }
-    if (isMatch === bufferIsMatch) {
-      buffer += text.charAt(i)
-    } else {
-      out.push(
-        bufferIsMatch ? (
-          <mark
-            key={out.length}
-            className="rounded-[2px] bg-yellow-400/40 text-inherit dark:bg-yellow-400/30"
-          >
-            {buffer}
-          </mark>
-        ) : (
-          <span key={out.length}>{buffer}</span>
-        )
-      )
-      buffer = text.charAt(i)
-      bufferIsMatch = isMatch
-    }
-  }
-  if (buffer) {
-    out.push(
-      bufferIsMatch ? (
-        <mark
-          key={out.length}
-          className="rounded-[2px] bg-yellow-400/40 text-inherit dark:bg-yellow-400/30"
-        >
-          {buffer}
-        </mark>
-      ) : (
-        <span key={out.length}>{buffer}</span>
-      )
-    )
-  }
-  return <>{out}</>
-}
+// Shared with the unified session picker so every session surface renders the
+// same row + match highlighting.
+import { SessionRow } from '@/components/session-picker/session-row'
+import type { Project } from '@/types/projects'
 
 export function SessionPalette() {
   const sessionPaletteOpen = useUIStore(state => state.sessionPaletteOpen)
@@ -115,6 +30,13 @@ export function SessionPalette() {
 
   // Lazy-load sessions only when palette is open
   const { data: allSessions } = useAllSessions(sessionPaletteOpen)
+  const { data: projects = [] } = useProjects()
+
+  const projectMap = useMemo(() => {
+    const map = new Map<string, Project>()
+    for (const p of projects) map.set(p.id, p)
+    return map
+  }, [projects])
 
   // Flatten, filter archived, sort by updated_at desc
   const flatSessions = useMemo((): SessionListItem[] => {
@@ -138,20 +60,6 @@ export function SessionPalette() {
     result.sort((a, b) => b.session.updated_at - a.session.updated_at)
     return result
   }, [allSessions])
-
-  // Group by project for display
-  const groupedSessions = useMemo(() => {
-    const groups = new Map<string, SessionListItem[]>()
-    for (const item of flatSessions) {
-      const existing = groups.get(item.projectName)
-      if (existing) {
-        existing.push(item)
-      } else {
-        groups.set(item.projectName, [item])
-      }
-    }
-    return groups
-  }, [flatSessions])
 
   const closePalette = useCallback(() => {
     setSessionPaletteOpen(false)
@@ -251,7 +159,7 @@ export function SessionPalette() {
       onOpenChange={handleOpenChange}
       title="Go to Session"
       description="Search sessions across all projects"
-      className="top-4 translate-y-0 sm:top-[50%] sm:translate-y-[-50%] sm:max-w-2xl"
+      className="top-4 translate-y-0 sm:top-[50%] sm:translate-y-[-50%] sm:max-w-3xl"
       disablePointerSelection
       filter={filter}
     >
@@ -260,73 +168,43 @@ export function SessionPalette() {
         value={search}
         onValueChange={setSearch}
       />
-      <CommandList className="max-h-[800px]">
+      <CommandList className="max-h-[min(70vh,800px)]">
         <CommandEmpty>No sessions found.</CommandEmpty>
 
-        {Array.from(groupedSessions.entries()).map(
-          ([projectName, sessions]) => (
-            <CommandGroup
-              key={projectName}
-              heading={<Highlight text={projectName} query={projectQuery} />}
-            >
-              {sessions.map(item => (
-                <CommandItem
-                  key={`${item.worktreeId}-${item.session.id}`}
-                  value={`${item.session.name} ${item.worktreeName} ${item.projectName}`}
-                  keywords={[
-                    item.projectName,
-                    `${item.session.name} ${item.worktreeName}`,
-                    item.projectId,
-                  ]}
-                  onSelect={() => handleSelect(item)}
-                  onClickCapture={event => {
-                    if (!detachAvailable || !event.shiftKey) return
-                    event.preventDefault()
-                    event.stopPropagation()
-                    void handleDetach(item)
-                  }}
-                >
-                  <div className="flex min-w-0 flex-1 items-center gap-2">
-                    <span className="truncate">
-                      <Highlight
-                        text={item.session.name}
-                        query={sessionQuery}
-                      />
-                    </span>
-                    <span className="shrink-0 text-xs text-muted-foreground">
-                      <Highlight
-                        text={item.worktreeName}
-                        query={sessionQuery}
-                      />
-                    </span>
-                  </div>
-                  <span className="ml-auto shrink-0 text-xs text-muted-foreground">
-                    {formatRelativeTime(item.session.updated_at)}
-                  </span>
-                  {detachAvailable && (
-                    <button
-                      type="button"
-                      aria-label={`Detach ${item.session.name}`}
-                      title="Detach session without opening it in the main window"
-                      className="-mr-1 ml-1 rounded-sm p-1 text-muted-foreground opacity-70 transition-colors hover:bg-accent hover:text-foreground hover:opacity-100"
-                      onMouseDown={event => {
-                        event.preventDefault()
-                        event.stopPropagation()
-                      }}
-                      onClick={event => {
-                        event.preventDefault()
-                        event.stopPropagation()
-                        void handleDetach(item)
-                      }}
-                    >
-                      <PanelTopOpen className="h-3.5 w-3.5" />
-                    </button>
-                  )}
-                </CommandItem>
-              ))}
-            </CommandGroup>
-          )
-        )}
+        {/* Flat, table-aligned list mirroring the unified SessionPickerDialog so
+            every session surface looks the same. Each row carries its own
+            project column (instead of a CommandGroup heading), which also keeps
+            the recency-sorted order intact across projects. */}
+        {flatSessions.map(item => (
+          <CommandItem
+            key={`${item.worktreeId}-${item.session.id}`}
+            value={`${item.session.name} ${item.worktreeName} ${item.projectName} ${item.session.id}`}
+            keywords={[
+              item.projectName,
+              `${item.session.name} ${item.worktreeName}`,
+              item.projectId,
+            ]}
+            className="group/row"
+            onSelect={() => handleSelect(item)}
+            onClickCapture={event => {
+              if (!detachAvailable || !event.shiftKey) return
+              event.preventDefault()
+              event.stopPropagation()
+              void handleDetach(item)
+            }}
+          >
+            <SessionRow
+              item={item}
+              project={projectMap.get(item.projectId)}
+              // `>` splits the query: left half highlights the project column,
+              // right half highlights the session/worktree text.
+              highlightQuery={sessionQuery}
+              projectHighlightQuery={projectQuery}
+              detachAvailable={detachAvailable}
+              onDetach={() => void handleDetach(item)}
+            />
+          </CommandItem>
+        ))}
       </CommandList>
     </CommandDialog>
   )

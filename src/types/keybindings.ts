@@ -405,7 +405,7 @@ export const KEYBINDING_DEFINITIONS: KeybindingDefinition[] = [
   {
     action: 'open_unread_sessions',
     label: 'Finished sessions',
-    description: 'Open the finished/unread sessions popover',
+    description: 'Open the session picker on the finished/unread tab',
     default_shortcut: 'mod+shift+f',
     category: 'navigation',
   },

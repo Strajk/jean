@@ -45,6 +45,14 @@ vi.mock('@/services/chat', () => ({
   useAllSessions: () => ({ data: allSessions }),
 }))
 
+// SessionPalette resolves project icons via useProjects; ProjectAvatar reads
+// useAppDataDir. Both are TanStack queries, so mock them to avoid needing a
+// QueryClientProvider in these unit tests.
+vi.mock('@/services/projects', () => ({
+  useProjects: () => ({ data: [] }),
+  useAppDataDir: () => ({ data: '/app-data' }),
+}))
+
 function session(overrides: Partial<Session>): Session {
   return {
     id: 'session-1',
@@ -102,7 +110,9 @@ describe('SessionPalette', () => {
     const user = userEvent.setup()
     render(<SessionPalette />)
 
-    await user.click(await screen.findByRole('button', { name: /detach session one/i }))
+    await user.click(
+      await screen.findByRole('button', { name: /detach session one/i })
+    )
 
     await waitFor(() => {
       expect(mocks.detachSessionListItem).toHaveBeenCalledWith(
@@ -127,7 +137,11 @@ describe('SessionPalette', () => {
     if (!row) throw new Error('Expected command item row')
 
     row.dispatchEvent(
-      new MouseEvent('click', { bubbles: true, cancelable: true, shiftKey: true })
+      new MouseEvent('click', {
+        bubbles: true,
+        cancelable: true,
+        shiftKey: true,
+      })
     )
 
     await waitFor(() => {

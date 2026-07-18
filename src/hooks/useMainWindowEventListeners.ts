@@ -918,7 +918,9 @@ function executeKeybindingAction(
       break
     case 'open_unread_sessions':
       logger.debug('Keybinding: open_unread_sessions')
-      window.dispatchEvent(new CustomEvent('command:open-unread-sessions'))
+      // [STRAJK FORK] Opens the unified session picker on the Finished tab.
+      useUIStore.getState().setSessionPickerMode('finished')
+      useUIStore.getState().setSessionHistoryOpen(true)
       break
     case 'toggle_active_session_unread': {
       logger.debug('Keybinding: toggle_active_session_unread')
@@ -1025,6 +1027,8 @@ function executeKeybindingAction(
       useUIStore.getState().setGitHubDashboardOpen(true)
       break
     case 'open_session_history':
+      // [STRAJK FORK] Opens the unified session picker on the History tab.
+      useUIStore.getState().setSessionPickerMode('history')
       useUIStore.getState().setSessionHistoryOpen(true)
       break
     case 'open_quick_menu':

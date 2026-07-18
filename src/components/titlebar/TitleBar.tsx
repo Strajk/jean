@@ -283,9 +283,11 @@ export function TitleBar({
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
-                onClick={() =>
+                onClick={() => {
+                  // [STRAJK FORK] Pin to the History tab of the unified picker.
+                  useUIStore.getState().setSessionPickerMode('history')
                   useUIStore.getState().setSessionHistoryOpen(true)
-                }
+                }}
                 variant="ghost"
                 size="icon"
                 className="h-6 w-6 rounded-none text-foreground/70 hover:text-foreground"

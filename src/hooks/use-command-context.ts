@@ -720,9 +720,10 @@ export function useCommandContext(
     window.dispatchEvent(new CustomEvent('restore-last-archived'))
   }, [])
 
-  // Unread sessions
+  // Unread sessions — [STRAJK FORK] opens the unified session picker on Finished.
   const openUnreadSessions = useCallback(() => {
-    window.dispatchEvent(new CustomEvent('command:open-unread-sessions'))
+    useUIStore.getState().setSessionPickerMode('finished')
+    useUIStore.getState().setSessionHistoryOpen(true)
   }, [])
 
   // Developer - Toggle debug mode
