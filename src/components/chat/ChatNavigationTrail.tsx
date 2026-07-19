@@ -205,7 +205,7 @@ export function ChatNavigationTrail({
 
   return (
     <div
-      className="absolute top-1/2 left-0 z-20 flex max-h-[85%] -translate-y-1/2 flex-col items-center gap-1 py-2 pr-2 pl-1 opacity-30 transition-opacity hover:opacity-100"
+      className="absolute top-1/2 left-0 z-20 flex max-h-[85%] -translate-y-1/2 flex-col items-start gap-1 py-2 pr-2 pl-1 opacity-30 transition-opacity hover:opacity-100"
       aria-label="Chat navigation trail"
     >
       <Tooltip delayDuration={150}>
@@ -226,7 +226,7 @@ export function ChatNavigationTrail({
         </TooltipContent>
       </Tooltip>
 
-      <div className="scrollbar-hide flex min-h-0 flex-col items-center gap-1.5 overflow-y-auto">
+      <div className="scrollbar-hide flex min-h-0 flex-col items-start gap-1.5 overflow-y-auto">
         {nodes.map((node, i) => {
           const isActive = node.index === activeIndex
           return (
