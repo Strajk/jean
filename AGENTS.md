@@ -104,7 +104,7 @@ For local verification, building the Tauri app is enough. A bare "rebuild" reque
 - Used for: Data passed between frontend and Tauri commands (e.g., `IssueContext`, `PullRequestContext`)
 - Add `#[serde(rename_all = "camelCase")]` to Rust struct
 - TypeScript uses standard camelCase (e.g., `headRefName`, `baseRefName`)
-- See `src-tauri/src/projects/github_issues.rs` for examples
+- See `jean-core/src/projects/github_issues.rs` for examples
 
 **Common error:** `invalid args for command: missing field 'field_name'`
 
@@ -116,7 +116,7 @@ For local verification, building the Tauri app is enough. A bare "rebuild" reque
 Session-specific UI state (e.g., answered questions, fixed review findings) must be persisted via the existing Tauri backend system, not Zustand middleware:
 
 1. **Add fields to** `src/types/ui-state.ts` (TypeScript interface, use `snake_case`)
-2. **Add fields to** `src-tauri/src/lib.rs` (Rust `UIState` struct with `#[serde(default)]`)
+2. **Add fields to** `jean-core/src/lib.rs` (Rust `UIState` struct with `#[serde(default)]`)
 3. **Update** `src/hooks/useUIStatePersistence.ts`:
    - Extract state in `getCurrentUIState()` (map camelCase store → snake_case UIState, convert Sets to arrays)
    - Restore state in initialization effect (map snake_case UIState → camelCase store, convert arrays back to Sets)
@@ -198,7 +198,7 @@ To diagnose unnecessary re-renders, temporarily install [why-did-you-render](htt
 
 #### PI CLI JSON Output Format
 
-**Read this before changing PI chat parsing** (`src-tauri/src/chat/pi.rs`).
+**Read this before changing PI chat parsing** (`jean-core/src/chat/pi.rs`).
 
 Interactive Jean chat runs PI through Jean's detached PI RPC host on Unix/macOS:
 Jean launches itself with `--jean-pi-rpc-host`; that host owns a `pi --mode rpc`
@@ -266,7 +266,7 @@ re-parse the whole accumulated buffer (avoids O(n²) on long sessions).
 }
 ```
 
-**Extraction pattern** (see `src-tauri/src/chat/commands.rs:extract_text_from_stream_json`):
+**Extraction pattern** (see `jean-core/src/chat/commands.rs:extract_text_from_stream_json`):
 
 ```rust
 for block in content {
@@ -280,9 +280,9 @@ for block in content {
 **Usage in this codebase:**
 
 - Context summarization: `execute_summarization_claude()` uses `--json-schema` to get `{summary, slug}`
-  - Schema constant: `CONTEXT_SUMMARY_SCHEMA` in `src-tauri/src/chat/commands.rs`
+  - Schema constant: `CONTEXT_SUMMARY_SCHEMA` in `jean-core/src/chat/commands.rs`
 - PR content generation: `generate_pr_content()` uses `--json-schema` to get `{title, body}`
-  - Schema constant: `PR_CONTENT_SCHEMA` in `src-tauri/src/projects/commands.rs`
+  - Schema constant: `PR_CONTENT_SCHEMA` in `jean-core/src/projects/commands.rs`
   - Tauri command: `create_pr_with_ai_content` - creates PR with AI-generated title/body
 
 #### Background Operations with Toast Notifications
@@ -403,7 +403,7 @@ Keyboard-only affordances are native-desktop only by default:
 
 #### Image Processing on Paste/Drop
 
-Images pasted or dropped into chat are processed before saving (`process_image()` in `src-tauri/src/chat/commands.rs`):
+Images pasted or dropped into chat are processed before saving (`process_image()` in `jean-core/src/chat/commands.rs`):
 
 - **Resize**: Max 1568px on longest side (Claude's internal limit — anything larger gets downscaled by Claude anyway, wasting bandwidth). Images below 200px on any edge may degrade Claude's vision performance.
 - **Compress**: Opaque PNGs → JPEG at 85% quality (typically 5-10x smaller). PNGs with transparency stay PNG.
@@ -437,7 +437,7 @@ When adding a backend like Claude, Codex, OpenCode, Cursor, Pi, Command Code, or
 
 **Backend identity and preferences:**
 
-- [ ] Add backend enum/type in Rust (`src-tauri/src/chat/types.rs`) and TypeScript (`src/types/chat.ts`, `src/types/preferences.ts`)
+- [ ] Add backend enum/type in Rust (`jean-core/src/chat/types.rs`) and TypeScript (`src/types/chat.ts`, `src/types/preferences.ts`)
 - [ ] Add backend label/icon/model options (`src/components/ui/backend-label.tsx`, `src/components/icons/`, `ChatToolbar.tsx`)
 - [ ] Add persisted preferences for default backend, selected model, reasoning/effort, source (`jean` vs `path`) when applicable
 - [ ] Add project-level `default_backend` support and build/yolo backend/model/effort overrides
@@ -445,7 +445,7 @@ When adding a backend like Claude, Codex, OpenCode, Cursor, Pi, Command Code, or
 
 **Install, status, auth, and login:**
 
-- [ ] Add CLI module (`src-tauri/src/<backend>_cli/`) with config/status/auth/install/update commands as needed
+- [ ] Add CLI module (`jean-core/src/<backend>_cli/`) with config/status/auth/install/update commands as needed
 - [ ] Avoid binary-name ambiguity; support canonical binary and documented aliases when applicable (e.g. `cmd`, `command-code`)
 - [ ] For npm-distributed CLIs, decide PATH-only vs Jean-managed npm install/update/uninstall before adding Settings controls
 - [ ] Detect whether backend is installed before checking auth
@@ -457,18 +457,18 @@ When adding a backend like Claude, Codex, OpenCode, Cursor, Pi, Command Code, or
 - [ ] Re-fetch auth status after login/relogin
 - [ ] Include backend auth readiness in onboarding; do not mark backend ready unless installed and authenticated
 - [ ] Support both Jean-managed binary and system PATH binary login flows
-- [ ] Register every status/auth/login command in both `src-tauri/src/lib.rs` and `src-tauri/src/http_server/dispatch.rs`
+- [ ] Register every status/auth/login command in both `src-tauri/src/lib.rs` and `jean-core/src/http_server/dispatch.rs`
 - [ ] Add tests/mocks for authenticated, unauthenticated, not installed, login failure, and `jean` vs `path` source
 
 **Main chat execution:**
 
-- [ ] Create execution module (`src-tauri/src/chat/<backend>.rs`) and export it from `chat/mod.rs`
+- [ ] Create execution module (`jean-core/src/chat/<backend>.rs`) and export it from `chat/mod.rs`
 - [ ] Return the common response shape: content, backend resume id, tool calls, content blocks, cancelled flag, usage, and error state if needed
-- [ ] Route backend in `src-tauri/src/chat/commands.rs` send-message match
+- [ ] Route backend in `jean-core/src/chat/commands.rs` send-message match
 - [ ] Store backend resume id on Rust/TS `Session` and persist/restore it
 - [ ] Map backend streaming to common events: `chat:chunk`, `chat:tool-use`, `chat:tool-result`, `chat:tool-block`, `chat:thinking`, `chat:done`, `chat:error`, `chat:cancelled`
 - [ ] Preserve ordered `ContentBlock[]`, normalize tool call IDs/names, and attach outputs to matching tool calls
-- [ ] Add cancellation support in `src-tauri/src/chat/registry.rs` (process kill, interrupt request, or cancel flag)
+- [ ] Add cancellation support in `jean-core/src/chat/registry.rs` (process kill, interrupt request, or cancel flag)
 - [ ] Update run logs, incomplete-run recovery, synthetic plan injection, and session resume behavior
 
 **System prompts, modes, and context:**
@@ -508,9 +508,9 @@ When adding a backend like Claude, Codex, OpenCode, Cursor, Pi, Command Code, or
 
 Projects have an optional `worktrees_dir: Option<String>` field that overrides the default `~/jean` base directory for worktree creation.
 
-- **Rust**: `Project.worktrees_dir` in `src-tauri/src/projects/types.rs`
+- **Rust**: `Project.worktrees_dir` in `jean-core/src/projects/types.rs`
 - **TypeScript**: `Project.worktrees_dir` in `src/types/projects.ts`
-- **Path resolution**: `get_project_worktrees_dir(name, custom_base_dir)` in `src-tauri/src/projects/storage.rs`
+- **Path resolution**: `get_project_worktrees_dir(name, custom_base_dir)` in `jean-core/src/projects/storage.rs`
   - When `Some(dir)` → `<dir>/<project-name>/<worktree-name>`
   - When `None` → `~/jean/<project-name>/<worktree-name>`
   - The `<project-name>` subdirectory is always appended to prevent collisions when multiple projects share the same custom base dir
@@ -521,10 +521,14 @@ Projects have an optional `worktrees_dir: Option<String>` field that overrides t
 
 **CRITICAL:** Every new `#[tauri::command]` must ALSO be registered in the WebSocket dispatch handler, or it will only work in the native app and fail with `"Unknown command"` in web access.
 
-**Two places to register every command:**
+**Two places to register every command — and they live in different crates:** the
+Tauri-free core logic (`chat/`, `projects/`, `http_server/`, `platform/`, `*_cli/`,
+plus the `UIState` struct and most top-level commands) was extracted into the
+`jean-core` crate (`jean-core/src/`). Only the Tauri app shell — including the
+`generate_handler!` registration — stays in `src-tauri/src/lib.rs`.
 
 1. **`src-tauri/src/lib.rs`** — `tauri::generate_handler![...]` (native Tauri IPC)
-2. **`src-tauri/src/http_server/dispatch.rs`** — `dispatch_command()` match arms (WebSocket transport)
+2. **`jean-core/src/http_server/dispatch.rs`** — `dispatch_command()` match arms (WebSocket transport)
 
 **Dispatch pattern:**
 
@@ -558,7 +562,7 @@ Projects have an optional `worktrees_dir: Option<String>` field that overrides t
 - `crate::codex_cli::` — codex CLI commands (re-exported via `pub use commands::*`)
 - `crate::projects::` — project/git/github/linear commands (re-exported via `pub use commands::*`, `pub use github_issues::*`, etc.)
 - `crate::background_tasks::commands::` — background task commands (public module, direct access)
-- `crate::` — top-level commands defined in `lib.rs` (e.g., `save_cli_profile`)
+- `crate::` — top-level commands defined in `jean-core/src/lib.rs` (e.g., `save_cli_profile`). Note `dispatch.rs` lives in the `jean-core` crate, so `crate::` here resolves to `jean-core`, NOT `src-tauri`.
 
 **For `State<'_, T>` params** (e.g., `BackgroundTaskManager`): extract via `app.state::<T>()`:
 
@@ -570,6 +574,6 @@ crate::background_tasks::commands::my_command(state, arg)?;
 **Checklist for new commands:**
 
 - [ ] Add `#[tauri::command]` function
-- [ ] Register in `lib.rs` `generate_handler![]`
+- [ ] Register in `src-tauri/src/lib.rs` `generate_handler![]`
 - [ ] Add match arm in `dispatch.rs` `dispatch_command()`
 - [ ] Add `emit_cache_invalidation()` if the command mutates data that other clients should refresh
