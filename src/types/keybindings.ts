@@ -44,6 +44,10 @@ export type KeybindingAction =
   | 'scroll_chat_down_medium'
   | 'scroll_chat_up_small'
   | 'scroll_chat_down_small'
+  // [strajk-fork] Jump to prev/next user-sent message. See
+  // xx-chat-message-navigation.md.
+  | 'jump_prev_user_message'
+  | 'jump_next_user_message'
   | 'open_github_dashboard'
   | 'open_quick_menu'
   | 'open_usage_dropdown'
@@ -130,6 +134,12 @@ export const DEFAULT_KEYBINDINGS: KeybindingsMap = {
   scroll_chat_down_medium: 'mod+alt+arrowdown',
   scroll_chat_up_small: 'arrowup',
   scroll_chat_down_small: 'arrowdown',
+  // [strajk-fork] Bracket pair mirrors navigate_back/forward (mod+[/]): adding
+  // alt scopes the jump to within-session prompts. Deliberately NOT mod+alt+j/k
+  // — those are the Chrome/Firefox DevTools console shortcuts and can't be
+  // intercepted in web access. See xx-chat-message-navigation.md.
+  jump_prev_user_message: 'mod+alt+bracketleft',
+  jump_next_user_message: 'mod+alt+bracketright',
   open_github_dashboard: 'mod+shift+d',
   open_quick_menu: 'mod+period',
   open_usage_dropdown: 'mod+u',
@@ -463,6 +473,22 @@ export const KEYBINDING_DEFINITIONS: KeybindingDefinition[] = [
     label: 'Scroll chat down (small)',
     description: 'Scroll the chat message list down by a small increment',
     default_shortcut: 'arrowdown',
+    category: 'chat',
+  },
+  {
+    // [strajk-fork] See xx-chat-message-navigation.md.
+    action: 'jump_prev_user_message',
+    label: 'Previous user message',
+    description: 'Jump to the previous user-sent message in the chat',
+    default_shortcut: 'mod+alt+bracketleft',
+    category: 'chat',
+  },
+  {
+    // [strajk-fork] See xx-chat-message-navigation.md.
+    action: 'jump_next_user_message',
+    label: 'Next user message',
+    description: 'Jump to the next user-sent message in the chat',
+    default_shortcut: 'mod+alt+bracketright',
     category: 'chat',
   },
   {

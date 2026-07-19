@@ -145,6 +145,9 @@ import { ReviewMethodModal } from './ReviewMethodModal'
 import { QueuedPromptsPanel } from './QueuedPromptsPanel'
 import { useQueuedPromptActions } from './hooks/useQueuedPromptActions'
 import { FloatingButtons } from './FloatingButtons'
+// [strajk-fork] Left-edge user-message navigation trail. See
+// xx-chat-message-navigation.md.
+import { ChatNavigationTrail } from './ChatNavigationTrail'
 import { PlanDialog } from './PlanDialog'
 import { RecapBanner } from './RecapBanner'
 import { StewardPanel } from './StewardPanel'
@@ -3674,6 +3677,25 @@ export function ChatWindow({
                           </div>
                         </div>
                       </ScrollArea>
+
+                      {/* [strajk-fork] Left-edge navigation trail + prev/next
+                          user-message jumps. Navigates whichever array the
+                          active list renders so indices match the scroll
+                          primitive. See xx-chat-message-navigation.md. */}
+                      {!isLoading &&
+                        !isSessionsLoading &&
+                        !isSessionSwitching && (
+                          <ChatNavigationTrail
+                            messages={
+                              preferences?.compact_chat_view_enabled
+                                ? compactMessages
+                                : messages
+                            }
+                            listRef={virtualizedListRef}
+                            scrollViewportRef={scrollViewportRef}
+                            isModal={isModal}
+                          />
+                        )}
 
                       {/* Floating scroll buttons */}
                       <FloatingButtons

@@ -1,0 +1,125 @@
+// [strajk-fork] Landmark helpers for the chat message navigation trail +
+// prev/next-user-message shortcuts. See xx-chat-message-navigation.md.
+//
+// Kept as pure functions (no DOM) so the landmark derivation and prev/next
+// adjacency are unit-testable independently of the React component that renders
+// the trail and does the scroll-position tracking.
+import type { ChatMessage } from '@/types/chat'
+import {
+  parsePlainTextPromptMetadata,
+  stripAllMarkers,
+} from './message-content-utils'
+
+/** One navigable landmark: a user prompt paired with the reply that followed. */
+export interface NavNode {
+  /** Index into the source messages array (matches the scroll primitive). */
+  index: number
+  /** Message id — also the DOM anchor id (`data-message-anchor-id`). */
+  id: string
+  /** First line of the user prompt, cleaned of attachment markers. */
+  userPreview: string
+  /** First few lines of the assistant reply that followed (may be empty). */
+  assistantPreview: string
+}
+
+/** How many leading lines of the assistant reply to keep for the preview. */
+const ASSISTANT_PREVIEW_LINES = 3
+
+/** Pull readable plain text out of a message for preview purposes. */
+function messageText(message: ChatMessage): string {
+  // Prefer the visible content string; fall back to joined text blocks so
+  // messages that only carry content_blocks still preview.
+  let raw = message.content?.trim() ?? ''
+  if (!raw && message.content_blocks) {
+    raw = message.content_blocks
+      .map(block =>
+        block.type === 'text' || block.type === 'user_input' ? block.text : ''
+      )
+      .filter(Boolean)
+      .join('\n')
+  }
+  // Drop the hidden jean-prompt metadata comment, then the attachment markers.
+  const { text } = parsePlainTextPromptMetadata(raw)
+  return stripAllMarkers(text).trim()
+}
+
+/** First non-empty line of some text. */
+function firstLine(text: string): string {
+  for (const line of text.split('\n')) {
+    const trimmed = line.trim()
+    if (trimmed) return trimmed
+  }
+  return ''
+}
+
+/** First N non-empty lines of some text, rejoined. */
+function firstLines(text: string, n: number): string {
+  const lines: string[] = []
+  for (const line of text.split('\n')) {
+    const trimmed = line.trim()
+    if (!trimmed) continue
+    lines.push(trimmed)
+    if (lines.length >= n) break
+  }
+  return lines.join('\n')
+}
+
+/**
+ * Build the ordered landmark list from a message array: one node per user
+ * message, each paired with the text of the next assistant message.
+ */
+export function buildNavNodes(messages: ChatMessage[]): NavNode[] {
+  const nodes: NavNode[] = []
+  for (let i = 0; i < messages.length; i++) {
+    const message = messages[i]
+    if (message?.role !== 'user') continue
+
+    // Find the assistant reply that follows this prompt.
+    let assistantPreview = ''
+    for (let j = i + 1; j < messages.length; j++) {
+      const next = messages[j]
+      if (next?.role === 'assistant') {
+        assistantPreview = firstLines(messageText(next), ASSISTANT_PREVIEW_LINES)
+        break
+      }
+      // Stop at the next user message — no reply came in between.
+      if (next?.role === 'user') break
+    }
+
+    nodes.push({
+      index: i,
+      id: message.id,
+      userPreview: firstLine(messageText(message)),
+      assistantPreview,
+    })
+  }
+  return nodes
+}
+
+/**
+ * Given the currently-active landmark index, return the index to jump to for a
+ * prev/next move, or null if there's nowhere to go in that direction.
+ *
+ * When nothing is active yet (activeIndex not found among the nodes), "next"
+ * lands on the first landmark and "prev" on the last — a sensible entry point
+ * from either end.
+ */
+export function adjacentNavIndex(
+  nodes: NavNode[],
+  activeIndex: number,
+  direction: 'prev' | 'next'
+): number | null {
+  if (nodes.length === 0) return null
+  const first = nodes[0]
+  const last = nodes[nodes.length - 1]
+  const pos = nodes.findIndex(node => node.index === activeIndex)
+
+  if (direction === 'next') {
+    if (pos === -1) return first ? first.index : null
+    const next = nodes[pos + 1]
+    return next ? next.index : null
+  }
+  if (pos === -1) return last ? last.index : null
+  const prev = nodes[pos - 1]
+  return prev ? prev.index : null
+}

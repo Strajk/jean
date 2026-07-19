@@ -1,0 +1,192 @@
+import { createRef } from 'react'
+import { act, fireEvent, render, screen } from '@/test/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ChatNavigationTrail } from './ChatNavigationTrail'
+import type { VirtualizedMessageListHandle } from './VirtualizedMessageList'
+import { useUIStore } from '@/store/ui-store'
+import type { ChatMessage } from '@/types/chat'
+
+function msg(
+  id: string,
+  role: 'user' | 'assistant',
+  content = id
+): ChatMessage {
+  return {
+    id,
+    session_id: 'session-1',
+    role,
+    content,
+    timestamp: 1,
+    tool_calls: [],
+  }
+}
+
+// Two prompts (indexes 0 and 2) so the trail renders and prev/next has room.
+const MESSAGES: ChatMessage[] = [
+  msg('u1', 'user', 'First question'),
+  msg('a1', 'assistant', 'First answer'),
+  msg('u2', 'user', 'Second question'),
+  msg('a2', 'assistant', 'Second answer'),
+]
+
+function makeListHandle(): VirtualizedMessageListHandle {
+  return {
+    scrollToIndex: vi.fn(),
+    isIndexInView: vi.fn(() => false),
+    // null range keeps active-tracking DOM-driven; no anchors are rendered in
+    // the detached viewport, so mount settles active on the first prompt.
+    getVisibleRange: vi.fn(() => null),
+  }
+}
+
+function renderTrail(
+  opts: {
+    isModal?: boolean
+    /** Scroll metrics; defaults describe a viewport NOT near the bottom. */
+    scrollHeight?: number
+    clientHeight?: number
+    scrollTop?: number
+  } = {}
+) {
+  const handle = makeListHandle()
+  const listRef = createRef<VirtualizedMessageListHandle>()
+  ;(listRef as { current: VirtualizedMessageListHandle }).current = handle
+  const viewport = document.createElement('div')
+  // jsdom has no layout engine, so scroll metrics/scrollTo are stubbed here.
+  const scrollTo = vi.fn()
+  viewport.scrollTo = scrollTo as unknown as typeof viewport.scrollTo
+  Object.defineProperty(viewport, 'scrollHeight', {
+    value: opts.scrollHeight ?? 9999,
+  })
+  Object.defineProperty(viewport, 'clientHeight', {
+    value: opts.clientHeight ?? 0,
+  })
+  Object.defineProperty(viewport, 'scrollTop', { value: opts.scrollTop ?? 0 })
+  const scrollViewportRef = createRef<HTMLDivElement>()
+  ;(scrollViewportRef as { current: HTMLDivElement }).current = viewport
+
+  render(
+    <ChatNavigationTrail
+      messages={MESSAGES}
+      listRef={listRef}
+      scrollViewportRef={scrollViewportRef}
+      isModal={opts.isModal ?? false}
+    />
+  )
+  return {
+    scrollToIndex: handle.scrollToIndex as ReturnType<typeof vi.fn>,
+    scrollTo,
+  }
+}
+
+function dispatchJump(direction: 'prev' | 'next') {
+  act(() => {
+    window.dispatchEvent(
+      new CustomEvent('jump-user-message', { detail: { direction } })
+    )
+  })
+}
+
+describe('ChatNavigationTrail', () => {
+  beforeEach(() => {
+    useUIStore.setState({ sessionChatModalOpen: false })
+  })
+  afterEach(() => {
+    useUIStore.setState({ sessionChatModalOpen: false })
+  })
+
+  it('renders one tick per user prompt', () => {
+    renderTrail()
+    expect(
+      screen.getAllByRole('button', { name: /Jump to message/ })
+    ).toHaveLength(2)
+  })
+
+  it('jumps with the up/down buttons', () => {
+    const { scrollToIndex, scrollTo } = renderTrail()
+    // Active settles on the first prompt at mount, so "prev" is disabled and
+    // "next" advances to the second prompt.
+    expect(
+      screen.getByRole('button', { name: 'Previous message' })
+    ).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Next message' }))
+    expect(scrollToIndex).toHaveBeenCalledWith(2, { align: 'start' })
+    // On the last prompt now, "next" scrolls to the bottom.
+    fireEvent.click(screen.getByRole('button', { name: 'Next message' }))
+    expect(scrollTo).toHaveBeenCalledWith({ top: 9999, behavior: 'smooth' })
+  })
+
+  it('renders nothing with fewer than two prompts', () => {
+    const listRef = createRef<VirtualizedMessageListHandle>()
+    ;(listRef as { current: VirtualizedMessageListHandle }).current =
+      makeListHandle()
+    const scrollViewportRef = createRef<HTMLDivElement>()
+    ;(scrollViewportRef as { current: HTMLDivElement }).current =
+      document.createElement('div')
+    const { container } = render(
+      <ChatNavigationTrail
+        messages={[msg('u1', 'user'), msg('a1', 'assistant')]}
+        listRef={listRef}
+        scrollViewportRef={scrollViewportRef}
+      />
+    )
+    expect(container.querySelector('button')).toBeNull()
+  })
+
+  it('scrolls to the prompt when its tick is clicked', () => {
+    const { scrollToIndex } = renderTrail()
+    fireEvent.click(screen.getByRole('button', { name: 'Jump to message 1' }))
+    expect(scrollToIndex).toHaveBeenCalledWith(0, { align: 'start' })
+  })
+
+  it('jumps to the next user prompt on the keyboard event', () => {
+    const { scrollToIndex } = renderTrail()
+    dispatchJump('next')
+    // Active settles on the first prompt (index 0) at mount, so next -> 2.
+    expect(scrollToIndex).toHaveBeenCalledWith(2, { align: 'start' })
+  })
+
+  it('marks the last prompt active when the viewport is at the bottom', () => {
+    // Reading-line scrollspy would leave the final tick dark at the bottom;
+    // the at-bottom override forces it active.
+    renderTrail({ scrollHeight: 1000, clientHeight: 900, scrollTop: 100 })
+    expect(
+      screen.getByRole('button', { name: 'Jump to message 2' })
+    ).toHaveAttribute('aria-current', 'true')
+    expect(
+      screen.getByRole('button', { name: 'Jump to message 1' })
+    ).not.toHaveAttribute('aria-current')
+  })
+
+  it('scrolls to the bottom when "next" is pressed on the last prompt', () => {
+    const { scrollToIndex, scrollTo } = renderTrail()
+    dispatchJump('next') // 0 -> 2 (last prompt now active)
+    expect(scrollToIndex).toHaveBeenCalledWith(2, { align: 'start' })
+    dispatchJump('next') // no next prompt -> scroll to bottom instead
+    expect(scrollTo).toHaveBeenCalledWith({ top: 9999, behavior: 'smooth' })
+  })
+
+  it('does not scroll to bottom on "prev" past the first prompt', () => {
+    const { scrollTo } = renderTrail()
+    dispatchJump('prev') // active starts at first prompt -> nothing above
+    expect(scrollTo).not.toHaveBeenCalled()
+  })
+
+  it('ignores the keyboard event on the background window while the session modal is open', () => {
+    const { scrollToIndex } = renderTrail({ isModal: false })
+    act(() => {
+      useUIStore.setState({ sessionChatModalOpen: true })
+    })
+    dispatchJump('next')
+    expect(scrollToIndex).not.toHaveBeenCalled()
+  })
+
+  it('still handles the keyboard event on the modal surface itself', () => {
+    const { scrollToIndex } = renderTrail({ isModal: true })
+    act(() => {
+      useUIStore.setState({ sessionChatModalOpen: true })
+    })
+    dispatchJump('next')
+    expect(scrollToIndex).toHaveBeenCalledWith(2, { align: 'start' })
+  })
+})

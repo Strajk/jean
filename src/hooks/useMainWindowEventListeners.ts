@@ -1012,6 +1012,18 @@ function executeKeybindingAction(
         })
       )
       break
+    // [strajk-fork] Jump to prev/next user message. Consumed by the chat
+    // navigation trail. See xx-chat-message-navigation.md.
+    case 'jump_prev_user_message':
+      window.dispatchEvent(
+        new CustomEvent('jump-user-message', { detail: { direction: 'prev' } })
+      )
+      break
+    case 'jump_next_user_message':
+      window.dispatchEvent(
+        new CustomEvent('jump-user-message', { detail: { direction: 'next' } })
+      )
+      break
     case 'search_chat': {
       logger.debug('Keybinding: search_chat')
       const uiStoreSearch = useUIStore.getState()
