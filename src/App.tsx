@@ -121,6 +121,14 @@ import {
 } from './lib/detached-session-window'
 import { startDetachedSessionWindowEventSync } from './lib/detached-session-state'
 
+// Fork customization: disable the automatic startup + 30-min polling update check.
+// Our local builds never consume upstream coollabsio release artifacts (see the
+// checkForUpdates comment below for the full reasoning), so the auto-check is pure
+// noise. Flip to false only if we ever start shipping real signed updater artifacts.
+// Annotated as `boolean` (not inferred `true`) so the guard below doesn't make the
+// rest of checkForUpdates statically unreachable / trip lint.
+const SKIP_STARTUP_UPDATE_CHECK: boolean = true
+
 interface AutoFixStoppedEvent {
   projectId: string
   projectName: string
@@ -1366,6 +1374,13 @@ function MainApp() {
     // Auto-updater logic - check for updates 5 seconds after app loads
     // (native shell only; web clients use useServerUpdateCheck → host check)
     const checkForUpdates = async () => {
+      // Fork customization: our local builds ship no updater artifacts
+      // (createUpdaterArtifacts:false) and are ad-hoc/"Jean Local Dev"-signed, so the
+      // upstream-release updater can never install over them — the startup + polling
+      // check only produces noise (network calls + a modal advertising coollabsio
+      // releases we don't consume). Disabled here; the manual "Check for Updates" menu
+      // item still works if ever needed.
+      if (SKIP_STARTUP_UPDATE_CHECK) return
       if (!isNativeApp()) return
       const ui = useUIStore.getState()
       // Don't re-offer while deferred, downloading, or already installed (#507)
