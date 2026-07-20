@@ -72,6 +72,7 @@ import {
   DEFAULT_CODE_REVIEW_PROMPT,
   DEFAULT_CONTEXT_SUMMARY_PROMPT,
   DEFAULT_SESSION_RECAP_PROMPT,
+  DEFAULT_STEWARD_PROMPT,
   DEFAULT_RESOLVE_CONFLICTS_PROMPT,
   DEFAULT_INVESTIGATE_WORKFLOW_RUN_PROMPT,
   DEFAULT_INVESTIGATE_SECURITY_ALERT_PROMPT,
@@ -554,6 +555,25 @@ const PROMPT_SECTIONS: PromptSection[] = [
           },
         ],
         defaultValue: DEFAULT_SESSION_RECAP_PROMPT,
+        defaultModel: 'sonnet',
+      },
+      {
+        // [strajk-fork] Steward suggested next steps. See xx-steward.md.
+        key: 'steward',
+        modelKey: 'steward_model',
+        effortKey: 'steward_effort',
+        providerKey: 'steward_provider',
+        backendKey: 'steward_backend',
+        label: 'Steward',
+        description:
+          'Prompt for Steward next-step suggestions. Runs read-only; returns a suggestions array of {text, confidence}. Set its backend independently (e.g. Grok).',
+        variables: [
+          {
+            name: '{conversation}',
+            description: 'Full conversation transcript',
+          },
+        ],
+        defaultValue: DEFAULT_STEWARD_PROMPT,
         defaultModel: 'sonnet',
       },
       {

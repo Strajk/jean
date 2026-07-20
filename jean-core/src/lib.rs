@@ -765,6 +765,29 @@ Now provide a brief summary with exactly two fields:
         .to_string()
 }
 
+// [strajk-fork] Default prompt for Steward suggested next steps. Kept in sync
+// with STEWARD_PROMPT in chat/commands.rs (mirrors the digest pattern).
+// {conversation} is replaced with the formatted transcript. See xx-steward.md.
+fn default_steward_prompt() -> String {
+    r#"You are Steward, a read-only advisor. Your ONLY job is to draft the next prompts the user could send to the AI coding agent working in this session, based on the conversation so far. Do NOT continue the work, do NOT take any actions, and do NOT use any tools. Just draft the instructions.
+
+CONVERSATION TRANSCRIPT:
+{conversation}
+
+END OF TRANSCRIPT.
+
+Return a `suggestions` array of AT MOST 5 next steps, each with:
+- text: the message the user would send NEXT, written AS AN INSTRUCTION TO THE AGENT, ready to send verbatim. Address the agent directly in the imperative (e.g. "Add error-path tests for X", "Refactor Y to Z"). Do NOT phrase it as advice to the user (never "You could...", "Consider...", "The user should..."). MAX 10 WORDS — terse, like a button label.
+- confidence: an integer 0-100 estimating how safe it would be for the agent to carry out this instruction automatically, without the user reviewing it first. High (80-100) = obvious, low-risk, hard to get wrong. Low (0-40) = ambiguous, destructive, or needs a human decision.
+
+Rules:
+- The FIRST suggestion MUST be the single best recommended next step.
+- Make the rest DIVERSE, not variations of the first. Cover different angles, e.g.: one that pushes the original goal forward, one that goes deeper / hardens what's there (tests, edge cases, refactor), and one more lateral or out-of-the-box idea the user may not have considered.
+- Keep each `text` to AT MOST 10 words — short, specific, no trailing detail.
+- If the work looks complete, still suggest wrap-up steps (e.g. review, test, commit)."#
+        .to_string()
+}
+
 fn default_execution_mode() -> String {
     "plan".to_string()
 }
@@ -1528,6 +1551,10 @@ pub struct MagicPrompts {
     // prompt. None = use built-in default_session_recap_prompt. See xx-recap-banner.md.
     #[serde(default)]
     pub session_recap: Option<String>,
+    // [strajk-fork] Steward suggested-next-steps prompt. None = use built-in
+    // default_steward_prompt. See xx-steward.md.
+    #[serde(default)]
+    pub steward: Option<String>,
     // [strajk-fork] User-overridable end-of-turn recap instruction. None = use
     // built-in chat::RECAP_INSTRUCTION default. See xx-recap-banner.md.
     #[serde(default)]
@@ -2319,6 +2346,9 @@ pub struct MagicPromptModels {
     pub automate_security_advisories_model: String,
     #[serde(default = "default_sonnet_model")]
     pub session_recap_model: String,
+    // [strajk-fork] Steward model. See xx-steward.md.
+    #[serde(default = "default_sonnet_model")]
+    pub steward_model: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -2359,6 +2389,7 @@ impl Default for MagicPromptModels {
             automate_github_bugs_model: default_model(),
             automate_security_advisories_model: default_model(),
             session_recap_model: default_sonnet_model(),
+            steward_model: default_sonnet_model(),
         }
     }
 }
@@ -2479,6 +2510,9 @@ pub struct MagicPromptProviders {
     pub automate_security_advisories_provider: Option<String>,
     #[serde(default)]
     pub session_recap_provider: Option<String>,
+    // [strajk-fork] Steward provider. See xx-steward.md.
+    #[serde(default)]
+    pub steward_provider: Option<String>,
 }
 
 /// Per-prompt backend overrides for magic prompts (None = use project/global default_backend)
@@ -2522,6 +2556,9 @@ pub struct MagicPromptBackends {
     pub automate_security_advisories_backend: Option<String>,
     #[serde(default)]
     pub session_recap_backend: Option<String>,
+    // [strajk-fork] Steward backend (e.g. "grok"). See xx-steward.md.
+    #[serde(default)]
+    pub steward_backend: Option<String>,
 }
 
 /// Per-prompt reasoning effort overrides for magic prompts (None = use model default)
@@ -2565,6 +2602,9 @@ pub struct MagicPromptReasoningEfforts {
     pub automate_security_advisories_effort: Option<String>,
     #[serde(default)]
     pub session_recap_effort: Option<String>,
+    // [strajk-fork] Steward reasoning effort. See xx-steward.md.
+    #[serde(default)]
+    pub steward_effort: Option<String>,
 }
 
 fn default_magic_prompt_plan_mode() -> String {
@@ -2690,8 +2730,9 @@ impl MagicPrompts {
     /// This ensures users who never customized a prompt get auto-updated defaults.
     fn migrate_defaults(&mut self) {
         type DefaultEntry<'a> = (fn() -> String, &'a mut Option<String>);
-        let defaults: [DefaultEntry; 19] = [
+        let defaults: [DefaultEntry; 20] = [
             (default_session_recap_prompt, &mut self.session_recap),
+            (default_steward_prompt, &mut self.steward),
             (
                 default_investigate_issue_prompt,
                 &mut self.investigate_issue,

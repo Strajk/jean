@@ -167,6 +167,16 @@ export const ChatInput = memo(function ChatInput({
       useChatStore.getState().inputDrafts[activeSessionId ?? ''] ?? ''
     return !draft.trim()
   })
+  // [strajk-fork] Steward is a slow one-shot; while it generates for this
+  // session we spin the Compass trigger below instead of rendering a separate
+  // loading panel — the suggestions themselves land inline at the end of the
+  // conversation once ready. See xx-steward.md.
+  const isStewardGenerating = useChatStore(s =>
+    activeSessionId
+      ? (s.stewardGeneratingSessionIds[activeSessionId] ?? false)
+      : false
+  )
+
   // Track last session to detect changes
   const lastSessionRef = useRef<string | undefined>(activeSessionId)
 
@@ -1377,11 +1387,27 @@ export const ChatInput = memo(function ChatInput({
         <button
           type="button"
           onClick={() => window.dispatchEvent(new CustomEvent('open-steward'))}
-          title="Steward: suggest next steps"
-          aria-label="Steward: suggest next steps"
-          className="rounded p-0.5 text-muted-foreground/50 transition-colors hover:bg-muted hover:text-foreground"
+          disabled={isStewardGenerating}
+          title={
+            isStewardGenerating
+              ? 'Steward: consulting…'
+              : 'Steward: suggest next steps'
+          }
+          aria-label={
+            isStewardGenerating
+              ? 'Steward: consulting…'
+              : 'Steward: suggest next steps'
+          }
+          className={`rounded p-0.5 transition-colors hover:bg-muted hover:text-foreground ${
+            isStewardGenerating
+              ? 'text-primary'
+              : 'text-muted-foreground/50'
+          }`}
         >
-          <Compass className="h-3.5 w-3.5" />
+          {/* Slow spin (2.5s) reads as "consulting", not a frantic loader. */}
+          <Compass
+            className={`h-3.5 w-3.5 ${isStewardGenerating ? 'animate-[spin_2.5s_linear_infinite]' : ''}`}
+          />
         </button>
       </div>
 

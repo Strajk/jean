@@ -636,7 +636,10 @@ export function useChatWindowEvents({
       }
 
       store.setStewardGenerating(sessionId, true)
-      store.clearStewardResult(sessionId) // show the loading state, not stale suggestions
+      // Clear stale suggestions so the inline list stays empty while the
+      // in-flight state is shown by the spinning Compass in the input; the new
+      // suggestions land inline once generation resolves.
+      store.clearStewardResult(sessionId)
       store.setStewardOpen(sessionId, true)
 
       try {

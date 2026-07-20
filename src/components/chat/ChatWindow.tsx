@@ -1448,11 +1448,8 @@ export function ChatWindow({
   const stewardResult = useChatStore(s =>
     activeSessionId ? (s.stewardResults[activeSessionId] ?? null) : null
   )
-  const isGeneratingSteward = useChatStore(s =>
-    activeSessionId
-      ? (s.stewardGeneratingSessionIds[activeSessionId] ?? false)
-      : false
-  )
+  // The in-flight/generating state is consumed by ChatInput (it spins the
+  // Compass trigger), not here — ChatWindow only needs the result + open flag.
 
   // Plan dialog approval handlers (DRYs 4x-duplicated onApprove/onApproveYolo callbacks)
   const { handlePlanDialogApprove, handlePlanDialogApproveYolo } =
@@ -3178,33 +3175,6 @@ export function ChatWindow({
                         }}
                         isGenerating={isGeneratingRecap}
                       />
-                      {/* [strajk-fork] Steward suggested-next-steps panel. See
-                          xx-steward.md. Picking a suggestion drops it into the
-                          input for review — Steward never sends anything. */}
-                      <StewardPanel
-                        result={stewardResult}
-                        isOpen={isStewardOpen}
-                        onClose={() => {
-                          if (activeSessionId) {
-                            useChatStore
-                              .getState()
-                              .setStewardOpen(activeSessionId, false)
-                          }
-                        }}
-                        isGenerating={isGeneratingSteward}
-                        onSelect={text => {
-                          if (activeSessionId) {
-                            setInputDraft(activeSessionId, text)
-                            useChatStore
-                              .getState()
-                              .setStewardOpen(activeSessionId, false)
-                          }
-                          if (inputRef.current) {
-                            inputRef.current.value = text
-                            inputRef.current.focus()
-                          }
-                        }}
-                      />
                       <ScrollArea
                         className="h-full w-full"
                         viewportRef={scrollViewportRef}
@@ -3674,6 +3644,36 @@ export function ChatWindow({
                                 }
                               />
                             )}
+
+                            {/* [strajk-fork] Steward suggested next steps,
+                                rendered inline at the end of the conversation
+                                like follow-ups. Picking one drops it into the
+                                input for review — Steward never sends. The
+                                in-flight state is shown by spinning the Compass
+                                trigger in the input, not here. See xx-steward.md. */}
+                            <StewardPanel
+                              result={stewardResult}
+                              isOpen={isStewardOpen}
+                              onClose={() => {
+                                if (activeSessionId) {
+                                  useChatStore
+                                    .getState()
+                                    .setStewardOpen(activeSessionId, false)
+                                }
+                              }}
+                              onSelect={text => {
+                                if (activeSessionId) {
+                                  setInputDraft(activeSessionId, text)
+                                  useChatStore
+                                    .getState()
+                                    .setStewardOpen(activeSessionId, false)
+                                }
+                                if (inputRef.current) {
+                                  inputRef.current.value = text
+                                  inputRef.current.focus()
+                                }
+                              }}
+                            />
                           </div>
                         </div>
                       </ScrollArea>

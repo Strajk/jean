@@ -9271,13 +9271,13 @@ CONVERSATION TRANSCRIPT:
 END OF TRANSCRIPT.
 
 Return a `suggestions` array of AT MOST 5 next steps, each with:
-- text: the message the user would send NEXT, written AS AN INSTRUCTION TO THE AGENT, ready to send verbatim. Address the agent directly in the imperative (e.g. "Add tests for the error path in X", "Refactor Y to Z"). Do NOT phrase it as advice to the user (never "You could...", "Consider...", "The user should...").
+- text: the message the user would send NEXT, written AS AN INSTRUCTION TO THE AGENT, ready to send verbatim. Address the agent directly in the imperative (e.g. "Add error-path tests for X", "Refactor Y to Z"). Do NOT phrase it as advice to the user (never "You could...", "Consider...", "The user should..."). MAX 10 WORDS — terse, like a button label.
 - confidence: an integer 0-100 estimating how safe it would be for the agent to carry out this instruction automatically, without the user reviewing it first. High (80-100) = obvious, low-risk, hard to get wrong. Low (0-40) = ambiguous, destructive, or needs a human decision.
 
 Rules:
 - The FIRST suggestion MUST be the single best recommended next step.
 - Make the rest DIVERSE, not variations of the first. Cover different angles, e.g.: one that pushes the original goal forward, one that goes deeper / hardens what's there (tests, edge cases, refactor), and one more lateral or out-of-the-box idea the user may not have considered.
-- Keep each `text` short and specific.
+- Keep each `text` to AT MOST 10 words — short, specific, no trailing detail.
 - If the work looks complete, still suggest wrap-up steps (e.g. review, test, commit)."#;
 
 /// Structured response shape parsed from the AI (matches STEWARD_SCHEMA).
@@ -9338,6 +9338,22 @@ fn execute_steward_claude(
         let json_str = super::cursor::execute_one_shot_cursor(app, prompt, model, working_dir)?;
         return serde_json::from_str(&json_str).map_err(|e| {
             log::error!("Failed to parse Cursor Steward JSON: {e}, content: {json_str}");
+            format!("Failed to parse Steward response: {e}")
+        });
+    }
+
+    if backend == Backend::Grok {
+        log::trace!("Executing one-shot Grok Steward");
+        let json_str = super::grok::execute_one_shot_grok(
+            app,
+            prompt,
+            model,
+            Some(STEWARD_SCHEMA),
+            working_dir,
+            reasoning_effort,
+        )?;
+        return serde_json::from_str(&json_str).map_err(|e| {
+            log::error!("Failed to parse Grok Steward JSON: {e}, content: {json_str}");
             format!("Failed to parse Steward response: {e}")
         });
     }
@@ -9442,20 +9458,23 @@ pub async fn generate_steward_suggestions(
     }
 
     let conversation_history = format_messages_for_summary(&messages);
-    let prompt = STEWARD_PROMPT.replace("{conversation}", &conversation_history);
 
-    // v1: Steward piggybacks on the recap magic-prompt config (model / provider
-    // / backend / effort). Both are lightweight, read-only session-reflection
-    // one-shots, so reusing that config keeps this change small and works across
-    // every backend (the recap presets are already maintained per backend). A
-    // dedicated Steward magic-prompt config is a documented future enhancement.
-    let model = &prefs.magic_prompt_models.session_recap_model;
-    let provider = prefs
-        .magic_prompt_providers
-        .session_recap_provider
-        .as_deref();
-    let magic_backend = prefs.magic_prompt_backends.session_recap_backend.as_deref();
-    let effort = prefs.magic_prompt_efforts.session_recap_effort.as_deref();
+    // Steward is a first-class magic prompt with its own prompt / model /
+    // provider / backend / effort, so it can run on a different backend than
+    // everything else (e.g. Grok). Fall back to the built-in prompt when the
+    // user hasn't customized it.
+    let prompt_template = prefs
+        .magic_prompts
+        .steward
+        .as_deref()
+        .filter(|p| !p.trim().is_empty())
+        .unwrap_or(STEWARD_PROMPT);
+    let prompt = prompt_template.replace("{conversation}", &conversation_history);
+
+    let model = &prefs.magic_prompt_models.steward_model;
+    let provider = prefs.magic_prompt_providers.steward_provider.as_deref();
+    let magic_backend = prefs.magic_prompt_backends.steward_backend.as_deref();
+    let effort = prefs.magic_prompt_efforts.steward_effort.as_deref();
 
     let response = execute_steward_claude(
         &app,

@@ -71,6 +71,8 @@ export interface MagicPrompts {
   context_summary: string | null
   /** Prompt for on-demand session recap digest generation ({conversation} placeholder) */
   session_recap: string | null
+  /** [strajk-fork] Prompt for Steward suggested next steps ({conversation} placeholder) */
+  steward: string | null
   /** Prompt for resolving git conflicts (appended to conflict resolution messages) */
   resolve_conflicts: string | null
   /** Prompt for investigating failed GitHub Actions workflow runs */
@@ -352,6 +354,28 @@ END OF TRANSCRIPT.
 Now provide a brief summary with exactly two fields:
 - chat_summary: One sentence (max 100 chars) describing the overall goal and current status
 - last_action: One sentence (max 200 chars) describing what was just completed in the last exchange`
+
+/**
+ * Default prompt for Steward suggested next steps. Must keep the {conversation}
+ * placeholder. Kept in sync with the Rust STEWARD_PROMPT const / the
+ * default_steward_prompt fallback. [strajk-fork] See xx-steward.md.
+ */
+export const DEFAULT_STEWARD_PROMPT = `You are Steward, a read-only advisor. Your ONLY job is to draft the next prompts the user could send to the AI coding agent working in this session, based on the conversation so far. Do NOT continue the work, do NOT take any actions, and do NOT use any tools. Just draft the instructions.
+
+CONVERSATION TRANSCRIPT:
+{conversation}
+
+END OF TRANSCRIPT.
+
+Return a \`suggestions\` array of AT MOST 5 next steps, each with:
+- text: the message the user would send NEXT, written AS AN INSTRUCTION TO THE AGENT, ready to send verbatim. Address the agent directly in the imperative (e.g. "Add tests for the error path in X", "Refactor Y to Z"). Do NOT phrase it as advice to the user (never "You could...", "Consider...", "The user should...").
+- confidence: an integer 0-100 estimating how safe it would be for the agent to carry out this instruction automatically, without the user reviewing it first. High (80-100) = obvious, low-risk, hard to get wrong. Low (0-40) = ambiguous, destructive, or needs a human decision.
+
+Rules:
+- The FIRST suggestion MUST be the single best recommended next step.
+- Make the rest DIVERSE, not variations of the first. Cover different angles, e.g.: one that pushes the original goal forward, one that goes deeper / hardens what's there (tests, edge cases, refactor), and one more lateral or out-of-the-box idea the user may not have considered.
+- Keep each \`text\` short and specific.
+- If the work looks complete, still suggest wrap-up steps (e.g. review, test, commit).`
 
 /** Default prompt for resolving git conflicts */
 export const DEFAULT_RESOLVE_CONFLICTS_PROMPT = `Please help me resolve these conflicts. Analyze the diff above, explain what's conflicting in each file, and guide me through resolving each conflict.
@@ -811,6 +835,7 @@ export const DEFAULT_MAGIC_PROMPTS: MagicPrompts = {
   code_review: null,
   context_summary: null,
   session_recap: null,
+  steward: null,
   resolve_conflicts: null,
   investigate_workflow_run: null,
   release_notes: null,
@@ -840,6 +865,7 @@ export interface MagicPromptModels {
   code_review_model: MagicPromptModel
   context_summary_model: MagicPromptModel
   session_recap_model: MagicPromptModel
+  steward_model: MagicPromptModel
   resolve_conflicts_model: MagicPromptModel
   release_notes_model: MagicPromptModel
   session_naming_model: MagicPromptModel
@@ -863,6 +889,7 @@ export interface MagicPromptReasoningEfforts {
   code_review_effort: MagicPromptReasoningEffort
   context_summary_effort: MagicPromptReasoningEffort
   session_recap_effort: MagicPromptReasoningEffort
+  steward_effort: MagicPromptReasoningEffort
   resolve_conflicts_effort: MagicPromptReasoningEffort
   release_notes_effort: MagicPromptReasoningEffort
   session_naming_effort: MagicPromptReasoningEffort
@@ -883,6 +910,7 @@ export const DEFAULT_MAGIC_PROMPT_MODELS: MagicPromptModels = {
   code_review_model: 'claude-opus-4-8[1m]',
   context_summary_model: 'claude-opus-4-8[1m]',
   session_recap_model: 'sonnet',
+  steward_model: 'sonnet',
   resolve_conflicts_model: 'claude-opus-4-8[1m]',
   release_notes_model: 'sonnet',
   session_naming_model: 'sonnet',
@@ -905,6 +933,7 @@ function makeMagicPromptModelsPreset(
     code_review_model: model,
     context_summary_model: model,
     session_recap_model: model,
+    steward_model: model,
     resolve_conflicts_model: model,
     release_notes_model: model,
     session_naming_model: model,
@@ -971,6 +1000,7 @@ export const DEFAULT_MAGIC_PROMPT_EFFORTS: MagicPromptReasoningEfforts = {
   code_review_effort: null,
   context_summary_effort: null,
   session_recap_effort: null,
+  steward_effort: null,
   resolve_conflicts_effort: null,
   release_notes_effort: null,
   session_naming_effort: null,
@@ -1040,6 +1070,7 @@ export const CODEX_DEFAULT_MAGIC_PROMPT_EFFORTS: MagicPromptReasoningEfforts = {
   code_review_effort: 'medium',
   context_summary_effort: 'medium',
   session_recap_effort: 'low',
+  steward_effort: 'low',
   resolve_conflicts_effort: 'medium',
   release_notes_effort: 'low',
   session_naming_effort: 'low',
@@ -1069,6 +1100,7 @@ export interface MagicPromptProviders {
   code_review_provider: string | null
   context_summary_provider: string | null
   session_recap_provider: string | null
+  steward_provider: string | null
   resolve_conflicts_provider: string | null
   release_notes_provider: string | null
   session_naming_provider: string | null
@@ -1089,6 +1121,7 @@ export const DEFAULT_MAGIC_PROMPT_PROVIDERS: MagicPromptProviders = {
   code_review_provider: null,
   context_summary_provider: null,
   session_recap_provider: null,
+  steward_provider: null,
   resolve_conflicts_provider: null,
   release_notes_provider: null,
   session_naming_provider: null,
@@ -1113,6 +1146,7 @@ export interface MagicPromptBackends {
   code_review_backend: string | null
   context_summary_backend: string | null
   session_recap_backend: string | null
+  steward_backend: string | null
   resolve_conflicts_backend: string | null
   release_notes_backend: string | null
   session_naming_backend: string | null
@@ -1133,6 +1167,7 @@ export const DEFAULT_MAGIC_PROMPT_BACKENDS: MagicPromptBackends = {
   code_review_backend: null,
   context_summary_backend: null,
   session_recap_backend: null,
+  steward_backend: null,
   resolve_conflicts_backend: null,
   release_notes_backend: null,
   session_naming_backend: null,
@@ -1153,6 +1188,7 @@ function makeBackendsPreset(backend: string): MagicPromptBackends {
     code_review_backend: backend,
     context_summary_backend: backend,
     session_recap_backend: backend,
+    steward_backend: backend,
     resolve_conflicts_backend: backend,
     release_notes_backend: backend,
     session_naming_backend: backend,
