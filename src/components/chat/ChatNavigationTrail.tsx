@@ -58,14 +58,48 @@ export function ChatNavigationTrail({
     activeIndexRef.current = activeIndex
   }, [nodes, activeIndex])
 
+  // Briefly flash a message so you can spot where a jump landed. Retries a few
+  // times because scrollToIndex may expand the lazy window on a later frame, so
+  // an off-window target's anchor isn't in the DOM immediately.
+  const flashMessage = useCallback(
+    (id: string) => {
+      const viewport = scrollViewportRef.current
+      if (!viewport) return
+      let tries = 0
+      const attempt = () => {
+        // Flash the bubble, not the whole row. For a user prompt the id sits on
+        // a wrapper (copy button + bubble); the bubble is its last child, so the
+        // ring hugs the bubble. Fall back to the wrapper if there's no child.
+        const container = viewport.querySelector<HTMLElement>(
+          `[data-message-id="${CSS.escape(id)}"]`
+        )
+        const el =
+          (container?.lastElementChild as HTMLElement | null) ?? container
+        if (el) {
+          // Restart the animation if the same message is jumped to again.
+          el.classList.remove('jean-nav-flash')
+          void el.offsetWidth
+          el.classList.add('jean-nav-flash')
+          window.setTimeout(() => el.classList.remove('jean-nav-flash'), 1300)
+          return
+        }
+        if (tries++ < 5) window.setTimeout(attempt, 60)
+      }
+      requestAnimationFrame(attempt)
+    },
+    [scrollViewportRef]
+  )
+
   const jumpTo = useCallback(
     (index: number) => {
       listRef.current?.scrollToIndex(index, { align: 'start' })
       // Reflect the target immediately so the highlight tracks the click even
       // before the smooth scroll settles and the scroll handler catches up.
       setActiveIndex(index)
+      const id = nodesRef.current.find(n => n.index === index)?.id
+      if (id) flashMessage(id)
     },
-    [listRef]
+    [listRef, flashMessage]
   )
 
   // Move to the prev/next user prompt relative to the current one. Shared by
@@ -243,7 +277,7 @@ export function ChatNavigationTrail({
                     className={cn(
                       'block h-1.5 rounded-full transition-all',
                       isActive
-                        ? 'w-5 bg-primary'
+                        ? 'w-3.5 bg-primary'
                         : 'w-2.5 bg-muted-foreground/40 group-hover:bg-muted-foreground/70'
                     )}
                   />

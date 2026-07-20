@@ -76,6 +76,7 @@ function renderTrail(
   return {
     scrollToIndex: handle.scrollToIndex as ReturnType<typeof vi.fn>,
     scrollTo,
+    viewport,
   }
 }
 
@@ -93,6 +94,27 @@ describe('ChatNavigationTrail', () => {
   })
   afterEach(() => {
     useUIStore.setState({ sessionChatModalOpen: false })
+    vi.unstubAllGlobals()
+  })
+
+  it('flashes the target message bubble on jump', () => {
+    // Run flashMessage's requestAnimationFrame synchronously so we can assert.
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+      cb(0)
+      return 0
+    })
+    const { viewport } = renderTrail()
+    // Mirror the user-message DOM: id on a wrapper, bubble as the last child.
+    const wrapper = document.createElement('div')
+    wrapper.setAttribute('data-message-id', 'u1')
+    const bubble = document.createElement('div')
+    wrapper.appendChild(bubble)
+    viewport.appendChild(wrapper)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Jump to message 1' }))
+    // The bubble (last child), not the wrapper row, gets the flash.
+    expect(bubble.classList.contains('jean-nav-flash')).toBe(true)
+    expect(wrapper.classList.contains('jean-nav-flash')).toBe(false)
   })
 
   it('renders one tick per user prompt', () => {

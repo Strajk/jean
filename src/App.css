@@ -747,3 +747,23 @@ body:not(.native-app) kbd {
   padding-top: 0.125rem;
   padding-bottom: 0.125rem;
 }
+
+/* [strajk-fork] Brief "you are here" flash on the message you jump to via the
+   navigation trail / prev-next shortcuts. A highlighter-yellow ring + soft glow
+   hugging the bubble (box-shadow follows the element's own border-radius), not
+   a full-row fill. See xx-chat-message-navigation.md. */
+@keyframes jean-nav-flash {
+  from {
+    box-shadow:
+      0 0 0 2px #facc15,
+      0 0 6px 2px color-mix(in oklch, #facc15 50%, transparent);
+  }
+  to {
+    box-shadow:
+      0 0 0 2px transparent,
+      0 0 6px 2px transparent;
+  }
+}
+.jean-nav-flash {
+  animation: jean-nav-flash 1.2s ease-out;
+}
