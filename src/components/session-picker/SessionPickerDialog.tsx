@@ -16,6 +16,7 @@ import { SessionRow } from './session-row'
 import {
   type SessionListItem,
   isActionable,
+  isSaved,
   isUnread,
   navigateToSession,
 } from '@/lib/session-utils'
@@ -25,7 +26,7 @@ import {
 } from '@/lib/session-detach'
 import type { Project } from '@/types/projects'
 
-type PickerMode = 'history' | 'finished'
+type PickerMode = 'history' | 'finished' | 'saved'
 
 // cmdk dedupes items by `value`, so append the session id to guarantee
 // uniqueness (many sessions share a name like "Update dependency").
@@ -101,6 +102,22 @@ export function SessionPickerDialog(): React.ReactElement {
     return [...unread.sort(byUpdated), ...read.sort(byUpdated)]
   }, [allSessions, toItem])
 
+  // [strajk-fork] Saved = sessions the user parked for later, most-recently-saved
+  // first. isSaved() already excludes archived sessions. See xx-saved-sessions.md.
+  const savedItems = useMemo((): SessionListItem[] => {
+    if (!allSessions?.entries) return []
+    const result: SessionListItem[] = []
+    for (const entry of allSessions.entries) {
+      for (const item of toItem(entry)) {
+        if (!isSaved(item.session)) continue
+        result.push(item)
+      }
+    }
+    return result.sort(
+      (a, b) => (b.session.saved_at ?? 0) - (a.session.saved_at ?? 0)
+    )
+  }, [allSessions, toItem])
+
   // Snapshot the finished list on entry so rows don't yank out from under the
   // user when a session's status flips mid-interaction (e.g. a queued prompt
   // restarts a session). Only captured once per finished-tab visit.
@@ -129,7 +146,12 @@ export function SessionPickerDialog(): React.ReactElement {
   }, [open])
 
   const finishedItems = finishedSnapshot ?? finishedLive
-  const items = mode === 'history' ? historyItems : finishedItems
+  const items =
+    mode === 'history'
+      ? historyItems
+      : mode === 'saved'
+        ? savedItems
+        : finishedItems
 
   const itemMap = useMemo(() => {
     const map = new Map<string, SessionListItem>()
@@ -228,7 +250,7 @@ export function SessionPickerDialog(): React.ReactElement {
     >
       {/* Tabs */}
       <div className="flex items-center gap-1 border-b px-2 py-1.5">
-        {(['history', 'finished'] as PickerMode[]).map(m => (
+        {(['history', 'finished', 'saved'] as PickerMode[]).map(m => (
           <button
             key={m}
             type="button"
@@ -244,6 +266,11 @@ export function SessionPickerDialog(): React.ReactElement {
             {m === 'finished' && unreadInFinished > 0 && (
               <span className="ml-1.5 rounded-full bg-yellow-400/20 px-1.5 text-[10px] text-yellow-500">
                 {unreadInFinished}
+              </span>
+            )}
+            {m === 'saved' && savedItems.length > 0 && (
+              <span className="ml-1.5 rounded-full bg-blue-400/20 px-1.5 text-[10px] text-blue-500">
+                {savedItems.length}
               </span>
             )}
           </button>
@@ -264,7 +291,11 @@ export function SessionPickerDialog(): React.ReactElement {
       <CommandInput
         autoFocus
         placeholder={
-          mode === 'history' ? 'Search all sessions...' : 'Search finished...'
+          mode === 'history'
+            ? 'Search all sessions...'
+            : mode === 'saved'
+              ? 'Search saved...'
+              : 'Search finished...'
         }
         value={search}
         onValueChange={setSearch}
@@ -274,7 +305,9 @@ export function SessionPickerDialog(): React.ReactElement {
         <CommandEmpty>
           {mode === 'history'
             ? 'No sessions found.'
-            : 'No sessions with activity.'}
+            : mode === 'saved'
+              ? 'No saved sessions. Save one for later from its context menu.'
+              : 'No sessions with activity.'}
         </CommandEmpty>
         {items.map(item => {
           const dimmed =

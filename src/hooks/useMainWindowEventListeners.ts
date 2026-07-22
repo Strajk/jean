@@ -21,8 +21,10 @@ import {
   getCachedSession,
   setSessionUnreadState,
 } from '@/services/session-read-state'
+import { setSessionSavedState } from '@/services/session-saved-state'
 import {
   isActionable,
+  isSaved,
   isUnread,
   navigateToSession,
   type SessionListItem,
@@ -399,6 +401,45 @@ export async function toggleActiveSessionUnreadForShortcut(
   const markUnread = !isUnread(session)
   await setSessionUnreadState(queryClient, worktreeId, sessionId, markUnread)
   toast.success(markUnread ? 'Marked unread' : 'Marked read')
+  return true
+}
+
+// [strajk-fork] Toggle "saved for later" on the active session. Mirrors the
+// unread toggle: resolves the active session (modal → chat → projects store)
+// and flips saved_at. Unlike unread, any session can be saved — saving isn't
+// gated on actionable status. See xx-saved-sessions.md.
+export async function toggleActiveSessionSavedForShortcut(
+  queryClient: QueryClient
+): Promise<boolean> {
+  const uiState = useUIStore.getState()
+  const chatState = useChatStore.getState()
+  const worktreeId =
+    (uiState.sessionChatModalOpen
+      ? uiState.sessionChatModalWorktreeId
+      : null) ??
+    chatState.activeWorktreeId ??
+    useProjectsStore.getState().selectedWorktreeId
+
+  if (!worktreeId) {
+    notify('No session selected', undefined, { type: 'error' })
+    return false
+  }
+
+  const sessionId = chatState.activeSessionIds[worktreeId]
+  if (!sessionId) {
+    notify('No session selected', undefined, { type: 'error' })
+    return false
+  }
+
+  const session = getCachedSession(queryClient, worktreeId, sessionId)
+  if (!session) {
+    notify('Session details are still loading', undefined, { type: 'error' })
+    return false
+  }
+
+  const save = !isSaved(session)
+  await setSessionSavedState(queryClient, worktreeId, sessionId, save)
+  toast.success(save ? 'Saved for later' : 'Removed from Saved')
   return true
 }
 
@@ -927,6 +968,20 @@ function executeKeybindingAction(
       void toggleActiveSessionUnreadForShortcut(queryClient).catch(error => {
         const message = error instanceof Error ? error.message : String(error)
         toast.error('Failed to toggle read/unread', { description: message })
+      })
+      break
+    }
+    case 'open_saved_sessions':
+      logger.debug('Keybinding: open_saved_sessions')
+      // [strajk-fork] Opens the unified session picker on the Saved tab.
+      useUIStore.getState().setSessionPickerMode('saved')
+      useUIStore.getState().setSessionHistoryOpen(true)
+      break
+    case 'toggle_active_session_saved': {
+      logger.debug('Keybinding: toggle_active_session_saved')
+      void toggleActiveSessionSavedForShortcut(queryClient).catch(error => {
+        const message = error instanceof Error ? error.message : String(error)
+        toast.error('Failed to toggle saved', { description: message })
       })
       break
     }

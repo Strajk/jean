@@ -5,6 +5,8 @@ import {
   Bell,
   BellOff,
   Bookmark,
+  BookmarkMinus,
+  BookmarkPlus,
   Compass,
   Copy,
   FileText,
@@ -21,8 +23,9 @@ import { toast } from 'sonner'
 import { copyToClipboard } from '@/lib/clipboard'
 import { isNativeApp } from '@/lib/environment'
 import { openDetachedSessionWindow } from '@/lib/detached-session-window'
-import { isActionable, isUnread } from '@/lib/session-utils'
+import { isActionable, isSaved, isUnread } from '@/lib/session-utils'
 import { setSessionUnreadState } from '@/services/session-read-state'
+import { setSessionSavedState } from '@/services/session-saved-state'
 import { resolveBackendCliPath } from '@/services/cli-binary'
 import {
   canReconnectSession,
@@ -87,6 +90,7 @@ export function SessionContextMenuItems({
   const queryClient = useQueryClient()
   const sessionIsUnread = isUnread(session)
   const sessionCanBeUnread = isActionable(session)
+  const sessionIsSaved = isSaved(session)
   // [strajk-fork] On-demand recap is always available; the open-recap handler
   // generates a SessionDigest and surfaces it via the recap banner (chat) or
   // dialog (canvas). See xx-recap-banner.md.
@@ -153,6 +157,21 @@ export function SessionContextMenuItems({
     }
   }, [queryClient, session.id, sessionCanBeUnread, sessionIsUnread, worktreeId])
 
+  // [strajk-fork] Save for later — see xx-saved-sessions.md. Saving also marks
+  // the session read so it leaves the unread queue (that's the point of triage).
+  const handleToggleSaved = useCallback(async () => {
+    const save = !sessionIsSaved
+    try {
+      await setSessionSavedState(queryClient, worktreeId, session.id, save)
+      toast.success(save ? 'Saved for later' : 'Removed from Saved')
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      toast.error(save ? 'Failed to save' : 'Failed to remove from Saved', {
+        description: message,
+      })
+    }
+  }, [queryClient, session.id, sessionIsSaved, worktreeId])
+
   const handleRecap = useCallback(() => {
     useChatStore.getState().setActiveSession(worktreeId, session.id)
     requestAnimationFrame(() => {
@@ -188,9 +207,7 @@ export function SessionContextMenuItems({
   const handleAssignBookmark = useCallback(
     (slot: number) => {
       useSessionBookmarksStore.getState().assignBookmark(slot, session.id)
-      toast.success(
-        `Bookmarked "${session.name || 'session'}" to slot ${slot}`
-      )
+      toast.success(`Bookmarked "${session.name || 'session'}" to slot ${slot}`)
     },
     [session.id, session.name]
   )
@@ -281,6 +298,19 @@ export function SessionContextMenuItems({
           )}
         </ContextMenuItem>
       )}
+      <ContextMenuItem onSelect={handleToggleSaved}>
+        {sessionIsSaved ? (
+          <>
+            <BookmarkMinus className="mr-2 h-4 w-4" />
+            Remove from Saved
+          </>
+        ) : (
+          <>
+            <BookmarkPlus className="mr-2 h-4 w-4" />
+            Save for Later
+          </>
+        )}
+      </ContextMenuItem>
       {isNativeApp() && worktreePath && (
         <ContextMenuItem onSelect={() => void handleDetach()}>
           <PanelTopOpen className="mr-2 h-4 w-4" />

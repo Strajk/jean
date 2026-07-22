@@ -54,6 +54,15 @@ export function isUnread(session: Session): boolean {
   return isUnreadSession(session)
 }
 
+/**
+ * [strajk-fork] Whether a session is saved for later (Slack-style triage marker).
+ * Archived sessions never count as saved — archiving takes them out of the picture.
+ * See .strajk/customizations/xx-saved-sessions.md.
+ */
+export function isSaved(session: Session): boolean {
+  return !!session.saved_at && !session.archived_at
+}
+
 /** Format a unix timestamp (seconds or ms) to relative time like "2m ago", "3h ago" */
 export function formatRelativeTime(timestamp: number): string {
   const ms = timestamp < 1_000_000_000_000 ? timestamp * 1000 : timestamp

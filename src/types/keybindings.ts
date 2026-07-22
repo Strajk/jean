@@ -37,6 +37,8 @@ export type KeybindingAction =
   | 'open_thinking_dropdown'
   | 'open_unread_sessions'
   | 'toggle_active_session_unread'
+  | 'open_saved_sessions'
+  | 'toggle_active_session_saved'
   | 'cancel_prompt'
   | 'scroll_chat_up'
   | 'scroll_chat_down'
@@ -127,6 +129,8 @@ export const DEFAULT_KEYBINDINGS: KeybindingsMap = {
   open_thinking_dropdown: 'mod+shift+e',
   open_unread_sessions: 'mod+shift+f',
   toggle_active_session_unread: 'mod+shift+u',
+  open_saved_sessions: 'mod+alt+b',
+  toggle_active_session_saved: 'mod+alt+s',
   cancel_prompt: 'mod+alt+backspace',
   scroll_chat_up: 'mod+arrowup',
   scroll_chat_down: 'mod+arrowdown',
@@ -424,6 +428,20 @@ export const KEYBINDING_DEFINITIONS: KeybindingDefinition[] = [
     label: 'Toggle read/unread',
     description: 'Mark the current actionable session read or unread',
     default_shortcut: 'mod+shift+u',
+    category: 'chat',
+  },
+  {
+    action: 'open_saved_sessions',
+    label: 'Saved sessions',
+    description: 'Open the session picker on the Saved tab',
+    default_shortcut: 'mod+alt+b',
+    category: 'navigation',
+  },
+  {
+    action: 'toggle_active_session_saved',
+    label: 'Toggle saved',
+    description: 'Save the current session for later, or remove it from Saved',
+    default_shortcut: 'mod+alt+s',
     category: 'chat',
   },
   {

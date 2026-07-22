@@ -2907,6 +2907,39 @@ pub async fn clear_session_last_opened(app: AppHandle, session_id: String) -> Re
     Ok(())
 }
 
+/// Mark a session as "saved for later" (Slack-style triage marker).
+/// Metadata-only, mirroring set_session_last_opened: it only sets saved_at and
+/// never touches run/waiting/review state. The caller separately bumps
+/// last_opened_at (mark-read) so a saved session also leaves the unread queue —
+/// that's the whole point of postponing during triage.
+pub async fn set_session_saved(app: AppHandle, session_id: String) -> Result<(), String> {
+    log::trace!("Setting saved_at for session: {session_id}");
+
+    if let Ok(Some(mut metadata)) = load_metadata(&app, &session_id) {
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs();
+        metadata.saved_at = Some(now);
+        save_metadata(&app, &metadata)?;
+    }
+
+    Ok(())
+}
+
+/// Clear the saved_at marker so a session drops out of the Saved list.
+/// View-only like clear_session_last_opened: does not touch read/run state.
+pub async fn clear_session_saved(app: AppHandle, session_id: String) -> Result<(), String> {
+    log::trace!("Clearing saved_at for session: {session_id}");
+
+    if let Ok(Some(mut metadata)) = load_metadata(&app, &session_id) {
+        metadata.saved_at = None;
+        save_metadata(&app, &metadata)?;
+    }
+
+    Ok(())
+}
+
 // ============================================================================
 // Chat Commands (now session-based)
 // ============================================================================

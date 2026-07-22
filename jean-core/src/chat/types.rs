@@ -857,6 +857,11 @@ pub struct Session {
     /// Unix timestamp when session was last opened/viewed by the user
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_opened_at: Option<u64>,
+    /// Unix timestamp when the session was saved for later (None = not saved).
+    /// A triage marker (Slack-style "Save for later") independent of read/archive
+    /// state, so users can postpone finished work and revisit it via the Saved tab.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub saved_at: Option<u64>,
     /// Primary surface for this session ("chat" or "terminal").
     /// Terminal sessions render as full-screen PTY-backed CLI sessions.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1070,6 +1075,7 @@ impl Session {
             archived_at: None,
             archived_by_base_close: None,
             last_opened_at: None,
+            saved_at: None,
             primary_surface: None,
             terminal_command: None,
             terminal_command_args: vec![],
@@ -1297,6 +1303,7 @@ impl SessionMetadata {
             archived_at: self.archived_at,
             archived_by_base_close: self.archived_by_base_close,
             last_opened_at: self.last_opened_at,
+            saved_at: self.saved_at,
             primary_surface: self.primary_surface.clone(),
             terminal_command: self.terminal_command.clone(),
             terminal_command_args: self.terminal_command_args.clone(),
@@ -1858,6 +1865,10 @@ pub struct SessionMetadata {
     /// Unix timestamp when session was last opened/viewed by the user
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_opened_at: Option<u64>,
+    /// Unix timestamp when the session was saved for later (None = not saved).
+    /// Triage marker (Slack-style "Save for later"), independent of read/archive.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub saved_at: Option<u64>,
     /// Primary surface for this session ("chat" or "terminal").
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub primary_surface: Option<String>,
@@ -2007,6 +2018,7 @@ impl SessionMetadata {
             queued_messages: vec![],
             highlights: vec![],
             last_opened_at: None,
+            saved_at: None,
             primary_surface: None,
             terminal_command: None,
             terminal_command_args: vec![],

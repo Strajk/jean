@@ -19,6 +19,7 @@ import {
   shouldLetChatInputHandleAction,
   shouldLetPlanDialogHandleAction,
   switchActiveTerminalTabByIndexForShortcut,
+  toggleActiveSessionSavedForShortcut,
   toggleActiveSessionUnreadForShortcut,
   toggleSelectedSidebarExpansionForShortcut,
   useWindowKeyboardFocusRestore,
@@ -303,6 +304,58 @@ describe('useMainWindowEventListeners terminal shortcuts', () => {
         chatQueryKeys.sessions('worktree-1')
       )?.sessions[0]?.last_opened_at
     ).toBeUndefined()
+  })
+
+  it('maps Option+Cmd+S / Option+Cmd+B to the saved shortcuts', () => {
+    expect(findKeybindingAction('mod+alt+s', DEFAULT_KEYBINDINGS)).toBe(
+      'toggle_active_session_saved'
+    )
+    expect(findKeybindingAction('mod+alt+b', DEFAULT_KEYBINDINGS)).toBe(
+      'open_saved_sessions'
+    )
+  })
+
+  it('saves the active session and marks it read (leaves the unread queue)', async () => {
+    const queryClient = new QueryClient()
+    const session = {
+      id: 'session-1',
+      name: 'Session one',
+      order: 0,
+      created_at: 1,
+      updated_at: 2_000,
+      last_opened_at: 1_000, // opened before update → unread
+      messages: [],
+      last_run_status: 'completed',
+    } as Session
+    const sessions: WorktreeSessions = {
+      worktree_id: 'worktree-1',
+      active_session_id: 'session-1',
+      version: 2,
+      sessions: [session],
+    }
+    queryClient.setQueryData(chatQueryKeys.sessions('worktree-1'), sessions)
+    useChatStore.setState({
+      activeWorktreeId: 'worktree-1',
+      activeSessionIds: { 'worktree-1': 'session-1' },
+    })
+
+    await expect(
+      toggleActiveSessionSavedForShortcut(queryClient)
+    ).resolves.toBe(true)
+
+    // Saving both marks saved AND marks read.
+    expect(mockInvoke).toHaveBeenCalledWith('set_session_saved', {
+      sessionId: 'session-1',
+    })
+    expect(mockInvoke).toHaveBeenCalledWith('set_session_last_opened', {
+      sessionId: 'session-1',
+    })
+    const patched = queryClient.getQueryData<WorktreeSessions>(
+      chatQueryKeys.sessions('worktree-1')
+    )?.sessions[0]
+    expect(patched?.saved_at).toBeGreaterThan(0)
+    // last_opened_at bumped past updated_at → no longer unread.
+    expect(patched?.last_opened_at).toBeGreaterThanOrEqual(2_000)
   })
 
   it('does not resolve terminal shortcuts when the terminal is open but unfocused', () => {

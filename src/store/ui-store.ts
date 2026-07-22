@@ -336,8 +336,8 @@ interface UIState {
   // [STRAJK FORK] Unified session picker — `sessionHistoryOpen` controls the
   // shared dialog; this selects which tab it opens on (Cmd+Shift+H → history,
   // Cmd+Shift+F → finished).
-  sessionPickerMode: 'history' | 'finished'
-  setSessionPickerMode: (mode: 'history' | 'finished') => void
+  sessionPickerMode: 'history' | 'finished' | 'saved'
+  setSessionPickerMode: (mode: 'history' | 'finished' | 'saved') => void
   // [STRAJK FORK] Scratchpad — Cmd+J / Shift+Cmd+J markdown notes panel.
   // `null` = closed. `'session'` and `'project'` keep separate scratchpads so
   // toggling between them remembers which scope you last looked at.
@@ -1382,7 +1382,7 @@ export const useUIStore = create<UIState>()(
           'setSessionHistoryOpen'
         ),
 
-      setSessionPickerMode: (mode: 'history' | 'finished') =>
+      setSessionPickerMode: (mode: 'history' | 'finished' | 'saved') =>
         set(
           state =>
             state.sessionPickerMode === mode

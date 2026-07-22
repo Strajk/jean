@@ -332,6 +332,9 @@ export interface Session {
   table_checked_rows?: Record<string, number[]>
   /** Unix timestamp when session was last opened/viewed by the user */
   last_opened_at?: number
+  /** Unix timestamp when the session was saved for later (undefined = not saved).
+   * Slack-style triage marker, independent of read/archive state. */
+  saved_at?: number
   /** Primary surface for this session. Terminal sessions render as full-screen CLI sessions. */
   primary_surface?: 'chat' | 'terminal'
   /** Command used by full-screen terminal sessions. Undefined/null means default shell. */

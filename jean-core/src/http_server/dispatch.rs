@@ -3391,6 +3391,18 @@ pub async fn dispatch_command(
             emit_cache_invalidation(app, &["session", "sessions"]);
             Ok(Value::Null)
         }
+        "set_session_saved" => {
+            let session_id: String = field(&args, "sessionId", "session_id")?;
+            crate::chat::set_session_saved(app.clone(), session_id).await?;
+            emit_cache_invalidation(app, &["session", "sessions"]);
+            Ok(Value::Null)
+        }
+        "clear_session_saved" => {
+            let session_id: String = field(&args, "sessionId", "session_id")?;
+            crate::chat::clear_session_saved(app.clone(), session_id).await?;
+            emit_cache_invalidation(app, &["session", "sessions"]);
+            Ok(Value::Null)
+        }
 
         // =====================================================================
         // Git & Project (additional)
