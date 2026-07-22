@@ -159,7 +159,7 @@ export function SessionPalette() {
       onOpenChange={handleOpenChange}
       title="Go to Session"
       description="Search sessions across all projects"
-      className="top-4 translate-y-0 sm:top-[50%] sm:translate-y-[-50%] sm:max-w-3xl"
+      className="top-4 translate-y-0 sm:top-[8%] sm:translate-y-0 sm:max-w-3xl"
       disablePointerSelection
       filter={filter}
     >
@@ -168,7 +168,7 @@ export function SessionPalette() {
         value={search}
         onValueChange={setSearch}
       />
-      <CommandList className="max-h-[min(70vh,800px)]">
+      <CommandList className="max-h-[80vh]">
         <CommandEmpty>No sessions found.</CommandEmpty>
 
         {/* Flat, table-aligned list mirroring the unified SessionPickerDialog so

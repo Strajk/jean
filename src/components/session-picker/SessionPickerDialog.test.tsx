@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AllSessionsResponse, Session } from '@/types/chat'
+import { useChatStore } from '@/store/chat-store'
 import { SessionPickerDialog } from './SessionPickerDialog'
 
 const mocks = vi.hoisted(() => ({
@@ -100,6 +101,8 @@ describe('SessionPickerDialog', () => {
     vi.clearAllMocks()
     mocks.isNative = true
     mocks.mode = 'history'
+    // Not viewing any session by default so nothing is filtered out.
+    useChatStore.setState({ activeWorktreeId: null, activeSessionIds: {} })
     mocks.detachSessionListItem.mockResolvedValue(true)
     mocks.invoke.mockResolvedValue(undefined)
     allSessions = {
@@ -164,6 +167,37 @@ describe('SessionPickerDialog', () => {
         sessionId: 'unread-1',
       })
     })
+  })
+
+  it('renames the History tab to "Recent"', async () => {
+    renderDialog()
+    await screen.findByText('Read session')
+    expect(screen.getByRole('button', { name: 'Recent' })).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'History' })
+    ).not.toBeInTheDocument()
+  })
+
+  it('hides the currently active session from the Recent tab', async () => {
+    // The user is viewing "read-1"; it should not be offered in the picker.
+    useChatStore.setState({
+      activeWorktreeId: 'worktree-1',
+      activeSessionIds: { 'worktree-1': 'read-1' },
+    })
+    renderDialog()
+    expect(await screen.findByText('Unread session')).toBeInTheDocument()
+    expect(screen.queryByText('Read session')).not.toBeInTheDocument()
+  })
+
+  it('hides the currently active session from the Finished tab', async () => {
+    mocks.mode = 'finished'
+    useChatStore.setState({
+      activeWorktreeId: 'worktree-1',
+      activeSessionIds: { 'worktree-1': 'unread-1' },
+    })
+    renderDialog()
+    expect(await screen.findByText('Read session')).toBeInTheDocument()
+    expect(screen.queryByText('Unread session')).not.toBeInTheDocument()
   })
 
   it('switches tabs when a tab is clicked', async () => {

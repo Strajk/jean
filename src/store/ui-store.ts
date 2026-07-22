@@ -474,7 +474,9 @@ export const useUIStore = create<UIState>()(
         ),
       transcriptSearchOpen: false,
       sessionHistoryOpen: false,
-      sessionPickerMode: 'history',
+      // [strajk-fork] Default to the Finished tab — it's the notification center
+      // and the tab most often opened to triage. See xx-session-surfaces.md.
+      sessionPickerMode: 'finished',
       toggleLeftSidebar: () =>
         set(
           state => ({ leftSidebarVisible: !state.leftSidebarVisible }),

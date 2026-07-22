@@ -1,8 +1,9 @@
-import { useEffect, useState, useCallback, useMemo, useRef } from 'react'
+import { useEffect, useState, useCallback, useMemo } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { cn } from '@/lib/utils'
 import { invoke } from '@/lib/transport'
 import { useUIStore } from '@/store/ui-store'
+import { useChatStore } from '@/store/chat-store'
 import { useAllSessions } from '@/services/chat'
 import { useProjects } from '@/services/projects'
 import {
@@ -28,6 +29,17 @@ import type { Project } from '@/types/projects'
 
 type PickerMode = 'history' | 'finished' | 'saved'
 
+// [strajk-fork] Finished leads because it's the notification center — the tab you
+// most often open to triage. "History" is surfaced as "Recent" (clearer than the
+// generic "History"); the internal mode key stays `history` to avoid churn.
+// See xx-session-surfaces.md.
+const TAB_ORDER: PickerMode[] = ['finished', 'history', 'saved']
+const TAB_LABELS: Record<PickerMode, string> = {
+  finished: 'Finished',
+  history: 'Recent',
+  saved: 'Saved',
+}
+
 // cmdk dedupes items by `value`, so append the session id to guarantee
 // uniqueness (many sessions share a name like "Update dependency").
 function rowValue(item: SessionListItem): string {
@@ -41,11 +53,20 @@ export function SessionPickerDialog(): React.ReactElement {
   const setMode = useUIStore(state => state.setSessionPickerMode)
 
   const [search, setSearch] = useState('')
-  const [commandValue, setCommandValue] = useState('')
   const queryClient = useQueryClient()
 
   const { data: allSessions } = useAllSessions(open)
   const { data: projects = [] } = useProjects()
+
+  // [strajk-fork] The session the user is currently viewing. We hide it from the
+  // Recent/Finished lists because the picker is for jumping *elsewhere* — offering
+  // to navigate to the session you're already on is noise. Session ids are globally
+  // unique, so matching on id alone is sufficient. See xx-session-surfaces.md.
+  const activeSessionId = useChatStore(state =>
+    state.activeWorktreeId
+      ? state.activeSessionIds[state.activeWorktreeId]
+      : undefined
+  )
 
   const projectMap = useMemo(() => {
     const map = new Map<string, Project>()
@@ -80,11 +101,12 @@ export function SessionPickerDialog(): React.ReactElement {
     for (const entry of allSessions.entries) {
       for (const item of toItem(entry)) {
         if (item.session.archived_at) continue
+        if (item.session.id === activeSessionId) continue
         result.push(item)
       }
     }
     return result.sort((a, b) => b.session.updated_at - a.session.updated_at)
-  }, [allSessions, toItem])
+  }, [allSessions, toItem, activeSessionId])
 
   // Finished = actionable sessions, unread first then read, each recency desc.
   const finishedLive = useMemo((): SessionListItem[] => {
@@ -94,13 +116,14 @@ export function SessionPickerDialog(): React.ReactElement {
     for (const entry of allSessions.entries) {
       for (const item of toItem(entry)) {
         if (!isActionable(item.session)) continue
+        if (item.session.id === activeSessionId) continue
         ;(isUnread(item.session) ? unread : read).push(item)
       }
     }
     const byUpdated = (a: SessionListItem, b: SessionListItem) =>
       b.session.updated_at - a.session.updated_at
     return [...unread.sort(byUpdated), ...read.sort(byUpdated)]
-  }, [allSessions, toItem])
+  }, [allSessions, toItem, activeSessionId])
 
   // [strajk-fork] Saved = sessions the user parked for later, most-recently-saved
   // first. isSaved() already excludes archived sessions. See xx-saved-sessions.md.
@@ -144,6 +167,22 @@ export function SessionPickerDialog(): React.ReactElement {
       setSearch('')
     }
   }, [open])
+
+  // Keep the top (best-scored) match flush under the search input. cmdk re-sorts
+  // the list best-match-first on every keystroke, and its own scroll-into-view
+  // races that re-sort across its internal multi-pass scheduler — so it can leave
+  // the list scrolled a fraction past the first row, hiding it behind the input
+  // (you had to scroll up to see it). Forcing scrollTop to 0 on the next frame,
+  // after cmdk's scheduler has settled, guarantees the top result is visible.
+  // The list is the sole scroll container, so this can't hide anything valid.
+  useEffect(() => {
+    if (!open) return
+    const id = requestAnimationFrame(() => {
+      const list = document.querySelector<HTMLElement>('[cmdk-list]')
+      if (list) list.scrollTop = 0
+    })
+    return () => cancelAnimationFrame(id)
+  }, [search, mode, open])
 
   const finishedItems = finishedSnapshot ?? finishedLive
   const items =
@@ -212,10 +251,22 @@ export function SessionPickerDialog(): React.ReactElement {
 
   // Shift+Enter detaches the highlighted row. Handled on the input so we can
   // stop cmdk's default Enter (which would open the session) before it fires.
+  //
+  // We read the highlighted row from the DOM rather than tracking it in React
+  // state. cmdk owns the selection here (uncontrolled) on purpose: controlling
+  // cmdk's `value` made it scroll to the *previous* selection on every keystroke
+  // (the value round-trips through React async, so cmdk's scroll-into-view fires
+  // against the stale selection while the re-sort has already moved rows), which
+  // left the top result hidden behind the search input. Uncontrolled cmdk
+  // re-selects and scrolls to the top match itself.
   const handleInputKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
       if (e.key === 'Enter' && e.shiftKey && detachAvailable) {
-        const target = itemMap.get(commandValue)
+        const selected = document.querySelector<HTMLElement>(
+          '[cmdk-list] [cmdk-item][aria-selected="true"]'
+        )
+        const value = selected?.getAttribute('data-value')
+        const target = value ? itemMap.get(value) : undefined
         if (target) {
           e.preventDefault()
           e.stopPropagation()
@@ -223,19 +274,8 @@ export function SessionPickerDialog(): React.ReactElement {
         }
       }
     },
-    [detachAvailable, itemMap, commandValue, handleDetach]
+    [detachAvailable, itemMap, handleDetach]
   )
-
-  // Reset the highlighted value when the visible list changes so Shift+Enter
-  // never targets a stale row.
-  const listSignature = useRef('')
-  useEffect(() => {
-    const sig = `${mode}:${items[0] ? rowValue(items[0]) : ''}`
-    if (sig !== listSignature.current) {
-      listSignature.current = sig
-      if (items[0]) setCommandValue(rowValue(items[0]))
-    }
-  }, [mode, items])
 
   return (
     <CommandDialog
@@ -243,26 +283,24 @@ export function SessionPickerDialog(): React.ReactElement {
       onOpenChange={setOpen}
       title="Sessions"
       description="Browse and search sessions across all projects"
-      className="top-4 translate-y-0 sm:top-[50%] sm:translate-y-[-50%] sm:max-w-3xl"
+      className="top-4 translate-y-0 sm:top-[8%] sm:translate-y-0 sm:max-w-3xl"
       disablePointerSelection
-      commandValue={commandValue}
-      onCommandValueChange={setCommandValue}
     >
       {/* Tabs */}
       <div className="flex items-center gap-1 border-b px-2 py-1.5">
-        {(['history', 'finished', 'saved'] as PickerMode[]).map(m => (
+        {TAB_ORDER.map(m => (
           <button
             key={m}
             type="button"
             onClick={() => setMode(m)}
             className={cn(
-              'rounded px-2 py-1 text-xs font-medium capitalize transition-colors',
+              'rounded px-2 py-1 text-xs font-medium transition-colors',
               mode === m
                 ? 'bg-accent text-accent-foreground'
                 : 'text-muted-foreground hover:text-foreground'
             )}
           >
-            {m}
+            {TAB_LABELS[m]}
             {m === 'finished' && unreadInFinished > 0 && (
               <span className="ml-1.5 rounded-full bg-yellow-400/20 px-1.5 text-[10px] text-yellow-500">
                 {unreadInFinished}
@@ -301,7 +339,7 @@ export function SessionPickerDialog(): React.ReactElement {
         onValueChange={setSearch}
         onKeyDown={handleInputKeyDown}
       />
-      <CommandList className="max-h-[min(70vh,800px)]">
+      <CommandList className="max-h-[80vh]">
         <CommandEmpty>
           {mode === 'history'
             ? 'No sessions found.'
