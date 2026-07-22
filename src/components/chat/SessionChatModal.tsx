@@ -35,6 +35,7 @@ import {
 } from '@/components/ui/tooltip'
 import { DismissButton } from '@/components/ui/dismiss-button'
 import { StatusLegendTooltip } from '@/components/chat/StatusLegendTooltip'
+import { SessionSourceIndicator } from '@/components/chat/SessionSourceIndicator'
 import { GitStatusBadges } from '@/components/ui/git-status-badges'
 import { NewIssuesBadge } from '@/components/shared/NewIssuesBadge'
 import { OpenPRsBadge } from '@/components/shared/OpenPRsBadge'
@@ -1439,6 +1440,7 @@ export function SessionChatModal({
                               side="bottom"
                               className="h-1.5 w-1.5"
                             />
+                            <SessionSourceIndicator source={session.source} />
                             {renamingSessionId === session.id ? (
                               <input
                                 ref={renameInputRef}

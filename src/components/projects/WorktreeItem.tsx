@@ -36,6 +36,7 @@ import { CloseWorktreeDialog } from '@/components/chat/CloseWorktreeDialog'
 import { useSessionArchive } from '@/components/chat/hooks/useSessionArchive'
 import { LabelModal } from '@/components/chat/LabelModal'
 import { SessionBookmarkIndicator } from '@/components/chat/SessionBookmarkIndicator'
+import { SessionSourceIndicator } from '@/components/chat/SessionSourceIndicator'
 import { middleClickClose } from '@/lib/middle-click'
 import {
   decideWorktreeMiddleClose,
@@ -1141,6 +1142,9 @@ export function WorktreeItem({
                                     aria-label="Has scratchpad notes"
                                   />
                                 )}
+                                <SessionSourceIndicator
+                                  source={card.session.source}
+                                />
                                 <SessionBookmarkIndicator
                                   sessionId={card.session.id}
                                   className="ml-auto"
@@ -1236,6 +1240,9 @@ export function WorktreeItem({
                               aria-label="Has scratchpad notes"
                             />
                           )}
+                          <SessionSourceIndicator
+                            source={card.session.source}
+                          />
                           <SessionBookmarkIndicator
                             sessionId={card.session.id}
                             className="ml-auto"
