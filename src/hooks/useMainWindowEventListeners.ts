@@ -1108,6 +1108,12 @@ function executeKeybindingAction(
       logger.debug('Keybinding: go_to_session')
       useUIStore.getState().setSessionPaletteOpen(true)
       break
+    // [STRAJK FORK] Full-text search across transcripts. See
+    // xx-transcript-search.md.
+    case 'search_session_transcripts':
+      logger.debug('Keybinding: search_session_transcripts')
+      useUIStore.getState().setTranscriptSearchOpen(true)
+      break
     case 'rename_session':
       logger.debug('Keybinding: rename_session')
       commandContext.renameSession()

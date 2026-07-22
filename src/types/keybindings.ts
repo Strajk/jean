@@ -75,6 +75,9 @@ export type KeybindingAction =
   | 'open_session_history'
   | 'toggle_session_scratchpad'
   | 'toggle_project_scratchpad'
+  // [strajk-fork] Full-text search across session transcripts. See
+  // xx-transcript-search.md.
+  | 'search_session_transcripts'
 
 // Shortcut string format: "mod+key" where mod is cmd/ctrl
 // Examples: "mod+l", "mod+shift+p", "mod+1"
@@ -170,6 +173,9 @@ export const DEFAULT_KEYBINDINGS: KeybindingsMap = {
   open_session_history: 'mod+shift+h',
   toggle_session_scratchpad: 'mod+j',
   toggle_project_scratchpad: 'mod+shift+j',
+  // [strajk-fork] Cmd+Opt+F. mod+alt+f (not mod+f — that's the in-chat find, and
+  // mod+shift+f is unread-sessions). mod+alt+* is browser-safe in web access.
+  search_session_transcripts: 'mod+alt+f',
 }
 
 // UI definitions for the settings pane
@@ -662,6 +668,15 @@ export const KEYBINDING_DEFINITIONS: KeybindingDefinition[] = [
       'Open/close a markdown scratchpad scoped to the current project',
     default_shortcut: 'mod+shift+j',
     category: 'chat',
+  },
+  // [strajk-fork] See xx-transcript-search.md.
+  {
+    action: 'search_session_transcripts',
+    label: 'Search transcripts',
+    description:
+      'Full-text search across all session transcripts (find in transcripts)',
+    default_shortcut: 'mod+alt+f',
+    category: 'navigation',
   },
 ]
 

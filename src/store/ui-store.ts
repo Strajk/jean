@@ -331,6 +331,10 @@ interface UIState {
   zenMode: boolean
   toggleZenMode: () => void
   setZenMode: (enabled: boolean) => void
+  // [strajk-fork] Transcript search dialog (Cmd+Opt+F). See
+  // xx-transcript-search.md.
+  transcriptSearchOpen: boolean
+  setTranscriptSearchOpen: (open: boolean) => void
   sessionHistoryOpen: boolean
   setSessionHistoryOpen: (open: boolean) => void
   // [STRAJK FORK] Unified session picker — `sessionHistoryOpen` controls the
@@ -468,6 +472,7 @@ export const useUIStore = create<UIState>()(
           undefined,
           'setZenMode'
         ),
+      transcriptSearchOpen: false,
       sessionHistoryOpen: false,
       sessionPickerMode: 'history',
       toggleLeftSidebar: () =>
@@ -1370,6 +1375,18 @@ export const useUIStore = create<UIState>()(
               : { githubDashboardOpen: open },
           undefined,
           'setGitHubDashboardOpen'
+        ),
+
+      // [strajk-fork] See xx-transcript-search.md. Guarded no-op set to avoid
+      // waking subscribers when the value is unchanged.
+      setTranscriptSearchOpen: (open: boolean) =>
+        set(
+          state =>
+            state.transcriptSearchOpen === open
+              ? state
+              : { transcriptSearchOpen: open },
+          undefined,
+          'setTranscriptSearchOpen'
         ),
 
       setSessionHistoryOpen: (open: boolean) =>

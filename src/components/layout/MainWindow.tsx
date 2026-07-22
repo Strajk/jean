@@ -182,6 +182,13 @@ const SessionPickerDialog = lazy(() =>
     default: mod.SessionPickerDialog,
   }))
 )
+// [STRAJK FORK] Transcript search (Cmd+Opt+F) — full-text find across all
+// session transcripts. See xx-transcript-search.md.
+const TranscriptSearchDialog = lazy(() =>
+  import('@/components/transcript-search/TranscriptSearchDialog').then(mod => ({
+    default: mod.TranscriptSearchDialog,
+  }))
+)
 // [STRAJK FORK] Scratchpad — Cmd+J / Shift+Cmd+J markdown notes panel
 const Scratchpad = lazy(() =>
   import('@/components/scratchpad/Scratchpad').then(mod => ({
@@ -541,6 +548,9 @@ export function MainWindow() {
   )
   const sessionHistoryOpen = useUIStore(state => state.sessionHistoryOpen)
   const shouldRenderSessionHistoryModal = useRetainedMount(sessionHistoryOpen)
+  // [STRAJK FORK] Transcript search dialog. See xx-transcript-search.md.
+  const transcriptSearchOpen = useUIStore(state => state.transcriptSearchOpen)
+  const shouldRenderTranscriptSearch = useRetainedMount(transcriptSearchOpen)
   // [STRAJK FORK] Scratchpad — keep mounted once opened so its draft + cursor
   // state survive a quick close/reopen.
   const scratchpadScope = useUIStore(state => state.scratchpadOpen)
@@ -847,6 +857,12 @@ export function MainWindow() {
       {shouldRenderSessionHistoryModal && (
         <Suspense fallback={null}>
           <SessionPickerDialog />
+        </Suspense>
+      )}
+      {/* [STRAJK FORK] Transcript search. See xx-transcript-search.md. */}
+      {shouldRenderTranscriptSearch && (
+        <Suspense fallback={null}>
+          <TranscriptSearchDialog />
         </Suspense>
       )}
       {shouldRenderScratchpad && (

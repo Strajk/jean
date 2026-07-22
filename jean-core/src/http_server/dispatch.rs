@@ -1150,6 +1150,14 @@ pub async fn dispatch_command(
             let result = crate::chat::list_all_sessions(app.clone()).await?;
             to_value(result)
         }
+        // [STRAJK FORK] Full-text search across session transcripts.
+        // See .strajk/customizations/xx-transcript-search.md.
+        "search_session_transcripts" => {
+            let query: String = from_field(&args, "query")?;
+            let limit: Option<usize> = from_field_opt(&args, "limit")?;
+            let result = crate::chat::search_session_transcripts(app.clone(), query, limit).await?;
+            to_value(result)
+        }
         "start_background_investigation" => {
             let worktree_id: String = field(&args, "worktreeId", "worktree_id")?;
             let worktree_path: String = field(&args, "worktreePath", "worktree_path")?;
