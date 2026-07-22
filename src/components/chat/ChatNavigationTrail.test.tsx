@@ -138,21 +138,36 @@ describe('ChatNavigationTrail', () => {
     expect(scrollTo).toHaveBeenCalledWith({ top: 9999, behavior: 'smooth' })
   })
 
-  it('renders nothing with fewer than two prompts', () => {
+  function renderWith(messages: ChatMessage[]) {
     const listRef = createRef<VirtualizedMessageListHandle>()
     ;(listRef as { current: VirtualizedMessageListHandle }).current =
       makeListHandle()
     const scrollViewportRef = createRef<HTMLDivElement>()
     ;(scrollViewportRef as { current: HTMLDivElement }).current =
       document.createElement('div')
-    const { container } = render(
+    return render(
       <ChatNavigationTrail
-        messages={[msg('u1', 'user'), msg('a1', 'assistant')]}
+        messages={messages}
         listRef={listRef}
         scrollViewportRef={scrollViewportRef}
       />
     )
+  }
+
+  it('renders nothing when there are no user prompts', () => {
+    const { container } = renderWith([msg('a1', 'assistant')])
     expect(container.querySelector('button')).toBeNull()
+  })
+
+  it('renders with a single user prompt (one tick + nav buttons)', () => {
+    // A one-prompt/long-response chat still gets the tick and shortcuts.
+    renderWith([msg('u1', 'user'), msg('a1', 'assistant')])
+    expect(
+      screen.getAllByRole('button', { name: /Jump to message/ })
+    ).toHaveLength(1)
+    expect(
+      screen.getByRole('button', { name: 'Next message' })
+    ).toBeInTheDocument()
   })
 
   it('scrolls to the prompt when its tick is clicked', () => {

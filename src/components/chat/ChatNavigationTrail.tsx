@@ -234,8 +234,12 @@ export function ChatNavigationTrail({
   )
   const atFirst = nodes[0] !== undefined && activeIndex === nodes[0].index
 
-  // Nothing to navigate between with fewer than two prompts.
-  if (nodes.length < 2) return null
+  // Show the trail with even a single user prompt. A one-prompt chat with a
+  // long response still benefits: the tick + shortcuts let you jump back to the
+  // prompt or (via "next") down to the bottom of the response, and the jump
+  // still flashes the message. Only a prompt-less session has nothing to point
+  // at, so that's the only case we hide.
+  if (nodes.length === 0) return null
 
   return (
     <div
