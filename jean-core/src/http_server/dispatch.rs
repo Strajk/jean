@@ -1166,6 +1166,12 @@ pub async fn dispatch_command(
             .await?;
             to_value(result)
         }
+        // [strajk-fork] AI session search palette
+        "search_sessions_ai" => {
+            let description: String = from_field(&args, "description")?;
+            let result = crate::chat::search_sessions_ai(app.clone(), description).await?;
+            to_value(result)
+        }
         "start_background_investigation" => {
             let worktree_id: String = field(&args, "worktreeId", "worktree_id")?;
             let worktree_path: String = field(&args, "worktreePath", "worktree_path")?;

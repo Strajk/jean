@@ -8104,6 +8104,295 @@ pub(crate) fn truncate_error_preview(text: &str, max_chars: usize) -> String {
     }
 }
 
+// ============================================================================
+// [strajk-fork] AI Session Search (Cmd/Ctrl+P palette)
+//
+// Ranks existing sessions by natural-language description via a single fast
+// one-shot model call. Complements the fuzzy command palette: you type what a
+// session was *about* instead of remembering its (auto-generated) title.
+//
+// Fed only cheap in-memory metadata (name, label, project/worktree) — no
+// per-session run-log reads — so it stays one sub-5s call. See the local spec
+// at .strajk/customizations/xx-ai-session-search.md.
+// ============================================================================
+
+/// JSON schema for the session-match one-shot. Mirrors CONTEXT_SUMMARY_SCHEMA's
+/// `--json-schema` shape so it reuses the exact StructuredOutput extraction path.
+const SESSION_MATCH_SCHEMA: &str = r#"{"type":"object","properties":{"matches":{"type":"array","items":{"type":"object","properties":{"session_id":{"type":"string","description":"The exact session id from the candidate list"},"score":{"type":"integer","description":"Confidence 0-100 that this session matches the description"},"reason":{"type":"string","description":"Short (max ~12 words) reason this session matches"}},"required":["session_id","score","reason"],"additionalProperties":false},"description":"Sessions plausibly matching the description, best first"}},"required":["matches"],"additionalProperties":false}"#;
+
+/// One ranked session match returned by the AI.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct SessionMatch {
+    pub session_id: String,
+    pub score: i64,
+    pub reason: String,
+}
+
+/// Structured response for `search_sessions_ai`.
+///
+/// `matches` is what the model returns; the two counts are filled in by
+/// `search_sessions_ai` afterwards (hence `serde(default)` — the model's
+/// StructuredOutput JSON only carries `matches`) so the UI can disclose when
+/// the corpus was truncated instead of silently searching a subset.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct SessionMatchResponse {
+    pub matches: Vec<SessionMatch>,
+    /// How many sessions were actually sent to the model.
+    #[serde(default)]
+    pub searched_count: usize,
+    /// How many non-archived sessions exist in total.
+    #[serde(default)]
+    pub total_count: usize,
+}
+
+/// Cap the candidate corpus so latency/tokens stay bounded (Gemini flagged
+/// unbounded corpus size as the main risk).
+///
+/// Each candidate line is ~40 tokens (id + name + label + project/worktree), so
+/// 400 sessions is ~16k input tokens — still a single fast sub-5s call on a
+/// 200k-context model, while covering the whole corpus for all but the heaviest
+/// users. When the cap *does* bite, the response reports both counts and the
+/// palette says so — an invisible cutoff is worse than a visible one.
+const SESSION_MATCH_MAX_CANDIDATES: usize = 400;
+
+/// A flattened candidate with the project/worktree context needed to build the
+/// prompt line. Not serialized — internal to prompt assembly.
+struct SessionMatchCandidate {
+    id: String,
+    name: String,
+    label: Option<String>,
+    project_name: String,
+    worktree_name: String,
+    updated_at: u64,
+}
+
+/// Rank sessions by how well they match a natural-language `description`.
+///
+/// Enumerates every non-archived session via `list_all_sessions`, keeps the
+/// most-recently-updated `SESSION_MATCH_MAX_CANDIDATES`, and asks the model to
+/// return only plausible matches scored by confidence. Digest/message bodies
+/// are intentionally NOT loaded — the session name (AI-generated title) is the
+/// primary signal, keeping this a single fast call.
+pub async fn search_sessions_ai(
+    app: AppHandle,
+    description: String,
+) -> Result<SessionMatchResponse, String> {
+    let description = description.trim();
+    if description.is_empty() {
+        return Err("Search description is empty".to_string());
+    }
+
+    // Enumerate candidates (reuses the Load-Context enumeration).
+    let all = list_all_sessions(app.clone()).await?;
+
+    let mut candidates: Vec<SessionMatchCandidate> = Vec::new();
+    for entry in &all.entries {
+        for session in &entry.sessions {
+            // Skip archived sessions — they're not navigation targets.
+            if session.archived_at.is_some() {
+                continue;
+            }
+            candidates.push(SessionMatchCandidate {
+                id: session.id.clone(),
+                name: session.name.clone(),
+                label: session.label.as_ref().map(|l| l.name.clone()),
+                project_name: entry.project_name.clone(),
+                worktree_name: entry.worktree_name.clone(),
+                updated_at: session.updated_at,
+            });
+        }
+    }
+
+    if candidates.is_empty() {
+        return Ok(SessionMatchResponse {
+            matches: vec![],
+            searched_count: 0,
+            total_count: 0,
+        });
+    }
+
+    // Most-recent first, then cap to bound latency/tokens. Both counts are
+    // reported back so the palette can disclose a truncated corpus.
+    let total_count = candidates.len();
+    candidates.sort_by_key(|c| std::cmp::Reverse(c.updated_at));
+    candidates.truncate(SESSION_MATCH_MAX_CANDIDATES);
+    let searched_count = candidates.len();
+
+    // Build a compact candidate list. Presented most-recent first; the model
+    // uses name/label/project as the semantic signal (raw timestamps omitted).
+    let mut candidate_block = String::new();
+    for c in &candidates {
+        let label_part = match &c.label {
+            Some(l) if !l.is_empty() => format!(" | label: {l}"),
+            _ => String::new(),
+        };
+        candidate_block.push_str(&format!(
+            "- id={} | name: {}{} | project: {} / {}\n",
+            c.id, c.name, label_part, c.project_name, c.worktree_name
+        ));
+    }
+
+    let prompt = format!(
+        "You are helping a developer find one of their existing AI coding sessions by \
+description. Each session has an AI-generated title (name), an optional label, and its \
+project/worktree. Below is the candidate list (most-recently-active first).\n\n\
+The user is looking for: \"{description}\"\n\n\
+Return ONLY sessions that plausibly match the description, ranked best-first, each with a \
+confidence score (0-100) and a short reason (max ~12 words). Drop clearly-irrelevant \
+sessions entirely — do not pad the list. Return at most 20 matches. Use the exact `id` \
+values from the list. If nothing plausibly matches, return an empty list.\n\n\
+Candidates:\n{candidate_block}"
+    );
+
+    let mut response = execute_session_match(&app, &prompt, Some("sonnet"), None)?;
+
+    // Trust the model's ranking but enforce best-first defensively, and cap.
+    response.matches.sort_by_key(|m| std::cmp::Reverse(m.score));
+    response.matches.truncate(20);
+    response.searched_count = searched_count;
+    response.total_count = total_count;
+    Ok(response)
+}
+
+/// One-shot structured call for session matching. Mirrors
+/// `execute_summarization_claude` (same multi-backend dispatch + `--json-schema`
+/// StructuredOutput path) but returns a `SessionMatchResponse`.
+fn execute_session_match(
+    app: &AppHandle,
+    prompt: &str,
+    model: Option<&str>,
+    worktree_id: Option<&str>,
+) -> Result<SessionMatchResponse, String> {
+    let model_str = model.unwrap_or("sonnet");
+    let backend = resolve_magic_prompt_backend(app, None, worktree_id);
+
+    if backend == super::types::Backend::Opencode {
+        let json_str = super::opencode::execute_one_shot_opencode(
+            app,
+            prompt,
+            model_str,
+            Some(SESSION_MATCH_SCHEMA),
+            None,
+            None,
+        )?;
+        return serde_json::from_str(&json_str)
+            .map_err(|e| format!("Failed to parse OpenCode session-match response: {e}"));
+    }
+
+    if backend == super::types::Backend::Codex {
+        let json_str = super::codex::execute_one_shot_codex(
+            app,
+            prompt,
+            model_str,
+            SESSION_MATCH_SCHEMA,
+            None,
+            None,
+        )?;
+        return serde_json::from_str(&json_str)
+            .map_err(|e| format!("Failed to parse Codex session-match response: {e}"));
+    }
+
+    if backend == super::types::Backend::Cursor {
+        let json_str = super::cursor::execute_one_shot_cursor(app, prompt, model_str, None)?;
+        return serde_json::from_str(&json_str)
+            .map_err(|e| format!("Failed to parse Cursor session-match response: {e}"));
+    }
+
+    if backend == super::types::Backend::Grok {
+        let json_str = super::grok::execute_one_shot_grok(
+            app,
+            prompt,
+            model_str,
+            Some(SESSION_MATCH_SCHEMA),
+            None,
+            None,
+        )?;
+        return serde_json::from_str(&json_str)
+            .map_err(|e| format!("Failed to parse Grok session-match response: {e}"));
+    }
+
+    if backend == super::types::Backend::Kimi {
+        let json_str = super::kimi::execute_one_shot_kimi(
+            app,
+            prompt,
+            model_str,
+            Some(SESSION_MATCH_SCHEMA),
+            None,
+        )?;
+        return serde_json::from_str(&json_str)
+            .map_err(|e| format!("Failed to parse Kimi session-match response: {e}"));
+    }
+
+    // Default: Claude CLI --json-schema path (identical to the summarizer).
+    let cli_path = resolve_cli_binary(app);
+    if !cli_path.exists() {
+        return Err("Claude CLI not installed".to_string());
+    }
+
+    let mut cmd = crate::platform::cli_command(&cli_path.to_string_lossy(), None);
+    cmd.args([
+        "--print",
+        "--input-format",
+        "stream-json",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--tools",
+        "default",
+        "--model",
+        model_str,
+        "--no-session-persistence",
+        "--max-turns",
+        "2",
+        "--json-schema",
+        SESSION_MATCH_SCHEMA,
+        "--permission-mode",
+        "plan",
+    ]);
+
+    cmd.stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| format!("Failed to spawn Claude CLI: {e}"))?;
+
+    {
+        let stdin = child.stdin.as_mut().ok_or("Failed to open stdin")?;
+        let input_message = serde_json::json!({
+            "type": "user",
+            "message": { "role": "user", "content": prompt }
+        });
+        writeln!(stdin, "{input_message}").map_err(|e| format!("Failed to write to stdin: {e}"))?;
+    }
+
+    let output = child
+        .wait_with_output()
+        .map_err(|e| format!("Failed to wait for Claude CLI: {e}"))?;
+
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        return Err(format!(
+            "Claude CLI failed (exit code {:?}): {}",
+            output.status.code(),
+            stderr.trim()
+        ));
+    }
+
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let text_content = extract_text_from_stream_json(&stdout)?;
+
+    if text_content.trim().is_empty() {
+        return Err("Empty response from Claude CLI".to_string());
+    }
+
+    serde_json::from_str(&text_content).map_err(|e| {
+        log::error!("Failed to parse session-match JSON: {e}, content: {text_content}");
+        format!("Failed to parse session-match response: {e}")
+    })
+}
+
 /// Generate a context summary from a session's messages in the background
 ///
 /// This command loads a session's messages, sends them to Claude for summarization,
@@ -12105,6 +12394,33 @@ also not json"#;
         let result = extract_text_from_stream_json(output);
         assert!(result.is_ok());
         assert_eq!(result.unwrap(), "After tool");
+    }
+
+    // [strajk-fork] AI session search: the StructuredOutput extraction path must
+    // yield JSON that deserializes into SessionMatchResponse.
+    #[test]
+    fn test_extract_session_match_structured_output() {
+        let output = r#"{"type":"assistant","message":{"content":[{"type":"text","text":"Searching..."},{"type":"tool_use","id":"toolu_1","name":"StructuredOutput","input":{"matches":[{"session_id":"abc-123","score":92,"reason":"about jean followups"},{"session_id":"def-456","score":40,"reason":"tangentially related"}]}}]}}"#;
+
+        let text = extract_text_from_stream_json(output).expect("extraction should succeed");
+        let parsed: SessionMatchResponse =
+            serde_json::from_str(&text).expect("should deserialize into SessionMatchResponse");
+        assert_eq!(parsed.matches.len(), 2);
+        assert_eq!(parsed.matches[0].session_id, "abc-123");
+        assert_eq!(parsed.matches[0].score, 92);
+        assert_eq!(parsed.matches[1].reason, "tangentially related");
+        // The model never returns the corpus counts — they must default to 0
+        // and be filled in by search_sessions_ai afterwards.
+        assert_eq!(parsed.searched_count, 0);
+        assert_eq!(parsed.total_count, 0);
+    }
+
+    #[test]
+    fn test_session_match_schema_is_valid_json() {
+        let schema: serde_json::Value =
+            serde_json::from_str(SESSION_MATCH_SCHEMA).expect("SESSION_MATCH_SCHEMA must be JSON");
+        assert_eq!(schema["type"], "object");
+        assert!(schema["properties"]["matches"].is_object());
     }
 
     #[test]

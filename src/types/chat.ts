@@ -1704,6 +1704,28 @@ export interface AllSessionsResponse {
   entries: AllSessionsEntry[]
 }
 
+/**
+ * [strajk-fork] One ranked session match from the AI session search palette.
+ * snake_case to match the Rust `SessionMatch` struct (serde default).
+ */
+export interface SessionMatch {
+  session_id: string
+  /** Confidence 0-100 that the session matches the description */
+  score: number
+  reason: string
+}
+
+/**
+ * [strajk-fork] Response from the `search_sessions_ai` command.
+ */
+export interface SessionMatchResponse {
+  matches: SessionMatch[]
+  /** How many sessions were actually sent to the ranking model. */
+  searched_count?: number
+  /** How many non-archived sessions exist in total (> searched when capped). */
+  total_count?: number
+}
+
 // ============================================================================
 // Debug Info Types (for SessionDebugPanel)
 // ============================================================================

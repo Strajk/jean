@@ -1101,6 +1101,11 @@ function executeKeybindingAction(
       })
       break
     }
+    // [strajk-fork] AI session search palette (mod+alt+p)
+    case 'open_ai_session_search':
+      logger.debug('Keybinding: open_ai_session_search')
+      useUIStore.getState().setAiSessionPaletteOpen(true)
+      break
     case 'toggle_terminal': {
       logger.debug('Keybinding: toggle_terminal')
       const uiState = useUIStore.getState()

@@ -83,6 +83,7 @@ export type KeybindingAction =
   // [strajk-fork] Derived list of http(s) links in the current session.
   // See xx-session-references.md.
   | 'toggle_session_references'
+  | 'open_ai_session_search' // [strajk-fork] AI session search palette
 
 // Shortcut string format: "mod+key" where mod is cmd/ctrl
 // Examples: "mod+l", "mod+shift+p", "mod+1"
@@ -185,6 +186,12 @@ export const DEFAULT_KEYBINDINGS: KeybindingsMap = {
   // mod+shift+f is unread-sessions). mod+alt+* is browser-safe in web access.
   search_session_transcripts: 'mod+alt+f',
   toggle_session_references: 'mod+shift+l',
+  // [strajk-fork] AI session search — a third P-chord alongside the existing
+  // two: `mod+p` is the fuzzy go-to-session palette and `mod+shift+p` is the
+  // provider dropdown, both left untouched. The plan's `mod+ctrl+p` is
+  // unrepresentable here (eventToShortcutString folds meta+ctrl into a single
+  // `mod` token), so this uses the free `mod+alt+p` (Cmd/Ctrl+Alt+P) chord.
+  open_ai_session_search: 'mod+alt+p',
 }
 
 // UI definitions for the settings pane
@@ -703,6 +710,14 @@ export const KEYBINDING_DEFINITIONS: KeybindingDefinition[] = [
       'Open/close a list of http(s) links mentioned in the current session',
     default_shortcut: 'mod+shift+l',
     category: 'chat',
+  },
+  {
+    // [strajk-fork] AI session search palette
+    action: 'open_ai_session_search',
+    label: 'AI session search',
+    description: 'Find a session by describing what it was about (AI-ranked)',
+    default_shortcut: 'mod+alt+p',
+    category: 'navigation',
   },
 ]
 

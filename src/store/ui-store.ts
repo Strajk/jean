@@ -98,6 +98,8 @@ interface UIState {
   rightSidebarVisible: boolean
   commandPaletteOpen: boolean
   sessionPaletteOpen: boolean
+  // [strajk-fork] AI session search palette (mod+alt+p)
+  aiSessionPaletteOpen: boolean
   preferencesOpen: boolean
   preferencesPane: PreferencePane | null
   commitModalOpen: boolean
@@ -224,6 +226,8 @@ interface UIState {
   toggleCommandPalette: () => void
   setCommandPaletteOpen: (open: boolean) => void
   setSessionPaletteOpen: (open: boolean) => void
+  // [strajk-fork] AI session search palette (mod+alt+p)
+  setAiSessionPaletteOpen: (open: boolean) => void
   togglePreferences: () => void
   setPreferencesOpen: (open: boolean) => void
   openPreferencesPane: (pane: PreferencePane) => void
@@ -381,6 +385,7 @@ export const useUIStore = create<UIState>()(
       rightSidebarVisible: false,
       commandPaletteOpen: false,
       sessionPaletteOpen: false,
+      aiSessionPaletteOpen: false, // [strajk-fork]
       preferencesOpen: false,
       preferencesPane: null,
       commitModalOpen: false,
@@ -577,6 +582,17 @@ export const useUIStore = create<UIState>()(
 
       setSessionPaletteOpen: open =>
         set({ sessionPaletteOpen: open }, undefined, 'setSessionPaletteOpen'),
+
+      // [strajk-fork] AI session search palette (mod+alt+p)
+      setAiSessionPaletteOpen: open =>
+        set(
+          state =>
+            state.aiSessionPaletteOpen === open
+              ? state
+              : { aiSessionPaletteOpen: open },
+          undefined,
+          'setAiSessionPaletteOpen'
+        ),
 
       togglePreferences: () =>
         set(

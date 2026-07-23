@@ -18,6 +18,8 @@ import { SidebarWidthProvider } from './SidebarWidthContext'
 import { MainWindowContent } from './MainWindowContent'
 import { CommandPalette } from '@/components/command-palette/CommandPalette'
 import { SessionPalette } from '@/components/command-palette/SessionPalette'
+// [strajk-fork] AI session search palette (mod+alt+p)
+import { AiSessionPalette } from '@/components/command-palette/AiSessionPalette'
 import { BranchConflictDialog } from '@/components/worktree/BranchConflictDialog'
 import { TeardownOutputDialog } from '@/components/worktree/TeardownOutputDialog'
 import { WindowResizeHandles } from './WindowResizeHandles'
@@ -706,6 +708,8 @@ export function MainWindow() {
       {/* Global UI Components (hidden until triggered) */}
       <CommandPalette />
       <SessionPalette />
+      {/* [strajk-fork] AI session search palette (mod+alt+p) */}
+      <AiSessionPalette />
       {/* Global file viewer/editor (tool clicks + file browser) */}
       <Suspense fallback={null}>
         <FileContentModal
