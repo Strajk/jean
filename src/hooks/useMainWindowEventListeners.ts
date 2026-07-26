@@ -30,6 +30,8 @@ import {
   type SessionListItem,
 } from '@/lib/session-utils'
 import { useSessionBookmarksStore } from '@/store/session-bookmarks-store'
+// [strajk-fork] Ephemeral (disposable) prompt — see xx-ephemeral-sessions.md.
+import { useEphemeralStore, startEphemeralRun } from '@/store/ephemeral-store'
 // [STRAJK FORK] Reveal active session in sidebar. See
 // xx-reveal-active-session-in-sidebar.md.
 import { revealSessionInSidebar } from '@/lib/reveal-session-in-sidebar'
@@ -1240,6 +1242,36 @@ function executeKeybindingAction(
     case 'toggle_project_scratchpad': {
       logger.debug('Keybinding: toggle_project_scratchpad')
       useUIStore.getState().toggleScratchpad('project')
+      break
+    }
+    // [strajk-fork] Cmd+D: if the composer has text, fire it as a disposable
+    // ephemeral prompt (keyboard equivalent of the ⚡ button); otherwise open
+    // the ⚡ preset menu so a useful side-analysis is one keystroke away. See
+    // xx-ephemeral-sessions.md.
+    case 'toggle_ephemeral_panel': {
+      logger.debug('Keybinding: toggle_ephemeral_panel')
+      const chatForEphemeral = useChatStore.getState()
+      const uiForEphemeral = useUIStore.getState()
+      const wid = uiForEphemeral.sessionChatModalOpen
+        ? (uiForEphemeral.sessionChatModalWorktreeId ??
+          chatForEphemeral.activeWorktreeId)
+        : chatForEphemeral.activeWorktreeId
+      if (!wid) break
+      const sessionId = chatForEphemeral.activeSessionIds[wid]
+      if (!sessionId) break
+      const draft = (chatForEphemeral.inputDrafts[sessionId] ?? '').trim()
+      if (draft) {
+        // Working dir is irrelevant now that the run is a tool-less reasoning
+        // pass, but we pass the active path for parity with the ⚡ button.
+        startEphemeralRun(
+          sessionId,
+          draft,
+          chatForEphemeral.activeWorktreePath ?? undefined
+        )
+        chatForEphemeral.setInputDraft(sessionId, '')
+      } else {
+        useEphemeralStore.getState().setPresetMenuOpen(true)
+      }
       break
     }
     case 'toggle_session_label': {

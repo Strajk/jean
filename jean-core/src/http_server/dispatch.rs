@@ -1385,6 +1385,27 @@ pub async fn dispatch_command(
             to_value(result)
         }
 
+        // [STRAJK FORK] Ephemeral sessions — disposable read-only one-shot Grok
+        // prompts run against the full current-session transcript.
+        "run_ephemeral_grok" => {
+            let session_id: String = field(&args, "sessionId", "session_id")?;
+            let prompt: String = from_field(&args, "prompt")?;
+            let working_dir: Option<String> = field_opt(&args, "workingDir", "working_dir")?;
+            let result =
+                crate::chat::run_ephemeral_grok(app.clone(), session_id, prompt, working_dir)
+                    .await?;
+            to_value(result)
+        }
+        "save_ephemeral_runs" => {
+            let data: Value = from_field(&args, "data")?;
+            crate::chat::save_ephemeral_runs(app.clone(), data).await?;
+            Ok(Value::Null)
+        }
+        "load_ephemeral_runs" => {
+            let result = crate::chat::load_ephemeral_runs(app.clone()).await?;
+            to_value(result)
+        }
+
         // =====================================================================
         // Chat Messaging
         // =====================================================================

@@ -27,11 +27,16 @@ pub mod wakeup;
 // See `.strajk/customizations/xx-highlight-ask.md` for intent.
 pub mod highlight_thread;
 
+// [STRAJK FORK] Ephemeral sessions — disposable read-only one-shot prompts.
+// See `.strajk/customizations/xx-ephemeral-sessions.md`.
+pub mod ephemeral;
+
 // [STRAJK FORK] Full-text search across session transcripts (find in
 // transcripts). See `.strajk/customizations/xx-transcript-search.md`.
 pub mod transcript_search;
 
 pub use commands::*;
+pub use ephemeral::{load_ephemeral_runs, run_ephemeral_grok, save_ephemeral_runs};
 pub use highlight_thread::{
     cancel_highlight_thread, load_highlight_threads, save_highlight_threads, start_highlight_thread,
 };

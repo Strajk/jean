@@ -75,6 +75,8 @@ export type KeybindingAction =
   | 'open_session_history'
   | 'toggle_session_scratchpad'
   | 'toggle_project_scratchpad'
+  // [strajk-fork] Ephemeral (disposable) prompt. See xx-ephemeral-sessions.md.
+  | 'toggle_ephemeral_panel'
   // [strajk-fork] Full-text search across session transcripts. See
   // xx-transcript-search.md.
   | 'search_session_transcripts'
@@ -173,6 +175,9 @@ export const DEFAULT_KEYBINDINGS: KeybindingsMap = {
   open_session_history: 'mod+shift+h',
   toggle_session_scratchpad: 'mod+j',
   toggle_project_scratchpad: 'mod+shift+j',
+  // [strajk-fork] Cmd+D — fire a disposable ephemeral prompt from the composer,
+  // or toggle the ephemeral result panel. See xx-ephemeral-sessions.md.
+  toggle_ephemeral_panel: 'mod+d',
   // [strajk-fork] Cmd+Opt+F. mod+alt+f (not mod+f — that's the in-chat find, and
   // mod+shift+f is unread-sessions). mod+alt+* is browser-safe in web access.
   search_session_transcripts: 'mod+alt+f',
@@ -667,6 +672,15 @@ export const KEYBINDING_DEFINITIONS: KeybindingDefinition[] = [
     description:
       'Open/close a markdown scratchpad scoped to the current project',
     default_shortcut: 'mod+shift+j',
+    category: 'chat',
+  },
+  // [strajk-fork] See xx-ephemeral-sessions.md.
+  {
+    action: 'toggle_ephemeral_panel',
+    label: 'Ephemeral prompt',
+    description:
+      'Fire a disposable, read-only prompt from the composer (or toggle the result panel)',
+    default_shortcut: 'mod+d',
     category: 'chat',
   },
   // [strajk-fork] See xx-transcript-search.md.

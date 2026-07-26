@@ -4678,6 +4678,90 @@ pub fn execute_one_shot_grok(
     extract_json_object(&stdout)
 }
 
+/// [STRAJK FORK] Pull the human-readable answer out of Grok's `--output-format
+/// json` envelope (`{"text": "...", "stopReason": ...}`). Falls back to the raw
+/// output when it isn't the expected wrapper (best effort).
+fn extract_grok_text_output(stdout: &str) -> Result<String, String> {
+    let trimmed = stdout.trim();
+    if trimmed.is_empty() {
+        return Err("Empty response from Grok".to_string());
+    }
+    if let Ok(value) = serde_json::from_str::<Value>(trimmed) {
+        if let Some(text) = value.get("text").and_then(Value::as_str) {
+            return Ok(text.to_string());
+        }
+    }
+    Ok(trimmed.to_string())
+}
+
+/// Built-in Grok tools we remove for a non-agentic reasoning pass. grok-4.5 is
+/// aggressively agentic: given a task it emits a "I'll go explore the code…"
+/// preamble and tries to call tools, and if it can't it *cancels* the turn
+/// rather than answering — so the caller gets the preamble, not a final answer.
+/// Removing the exploration/execution tools (plus a matching "you have no tools,
+/// answer directly" prompt from the caller) forces a single-turn answer grounded
+/// only in the prompt's own context. Mutation tools are already blocked by the
+/// read-only sandbox, but listing them costs nothing and prevents preambles.
+const ONE_SHOT_DISALLOWED_TOOLS: &str =
+    "Read,Grep,Glob,List,Bash,WebFetch,WebSearch,Task,Write,Edit,Delete";
+
+/// [STRAJK FORK] One-shot Grok call that returns the raw text answer (no JSON
+/// schema) as a NON-AGENTIC single-turn reasoning pass. Used by ephemeral
+/// sessions, which want free-form markdown reasoned purely over the context
+/// embedded in `prompt`. Forcing the model to wrap markdown in a JSON string
+/// field is fragile — code fences, braces, and quotes routinely break the
+/// wrapper, and `extract_json_object` then fails with "No JSON object found".
+/// Taking Grok's plain text output directly is robust for prose. Read-only.
+pub fn execute_one_shot_grok_text(
+    app: &AppHandle,
+    prompt: &str,
+    model: &str,
+    working_dir: Option<&Path>,
+    effort_level: Option<&str>,
+) -> Result<String, String> {
+    let cli_path = crate::grok_cli::resolve_cli_binary(app);
+    if !crate::grok_cli::binary_exists(&cli_path) {
+        return Err("Grok CLI not installed".to_string());
+    }
+    let dir = working_dir.unwrap_or_else(|| Path::new("."));
+    let model = resolve_one_shot_grok_model(model);
+    let mut cmd = crate::platform::cli_command(&cli_path.to_string_lossy(), None);
+    cmd.args([
+        "--no-auto-update",
+        "-p",
+        prompt,
+        "--output-format",
+        "json",
+        "--cwd",
+        &dir.to_string_lossy(),
+        "--permission-mode",
+        "dontAsk",
+        "--sandbox",
+        "read-only",
+        "--disallowed-tools",
+        ONE_SHOT_DISALLOWED_TOOLS,
+        "--disable-web-search",
+        "--model",
+        raw_grok_model(Some(model)).unwrap_or(model),
+    ]);
+    if let Some(effort) = effort_level.filter(|effort| !effort.is_empty()) {
+        cmd.args(["--effort", effort]);
+    }
+    cmd.current_dir(dir)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+
+    let output = cmd
+        .output()
+        .map_err(|e| format!("Failed to run Grok one-shot request: {e}"))?;
+    if !output.status.success() {
+        let stderr = strip_ansi(&String::from_utf8_lossy(&output.stderr));
+        return Err(format!("Grok one-shot request failed: {}", stderr.trim()));
+    }
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    extract_grok_text_output(&stdout)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -32,6 +32,8 @@ import { DesktopToolbarControls } from '@/components/chat/toolbar/DesktopToolbar
 import { DockBurgerButton } from '@/components/chat/toolbar/DockBurgerButton'
 import { ExecutionModeDropdown } from '@/components/chat/toolbar/ExecutionModeDropdown'
 import { SendCancelButton } from '@/components/chat/toolbar/SendCancelButton'
+// [STRAJK FORK] Ephemeral (disposable) prompt trigger — see xx-ephemeral-sessions.md.
+import { EphemeralButton } from '@/components/chat/EphemeralButton'
 import { ContextViewerDialog } from '@/components/chat/toolbar/ContextViewerDialog'
 import {
   AlertDialog,
@@ -677,6 +679,16 @@ export const ChatToolbar = memo(function ChatToolbar({
             />
 
             <div className="h-4 w-px shrink-0 bg-border/50" />
+          </div>
+
+          {/* [STRAJK FORK] Ephemeral prompt trigger — disposable read-only
+              side-analysis, off the linear thread. See xx-ephemeral-sessions.md. */}
+          <div className="shrink-0">
+            <EphemeralButton
+              activeSessionId={activeSessionId}
+              activeWorktreePath={activeWorktreePath}
+              hasInputValue={hasInputValue}
+            />
           </div>
 
           <div className="shrink-0">

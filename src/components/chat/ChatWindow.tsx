@@ -18,6 +18,8 @@ import { HighlightActionPopover } from './HighlightActionPopover'
 import { useTextHighlights } from './hooks/useTextHighlights'
 // [STRAJK FORK] Highlight threads (ephemeral side-discussions).
 import { HighlightThreadPanel } from './HighlightThreadPanel'
+// [STRAJK FORK] Ephemeral (disposable) prompt side panel — see xx-ephemeral-sessions.md.
+import { EphemeralPanel } from './EphemeralPanel'
 import { useHighlightThreadEvents } from './hooks/useHighlightThreadEvents'
 import { Button } from '@/components/ui/button'
 import {
@@ -3160,6 +3162,10 @@ export function ChatWindow({
                       )}
                       {/* [STRAJK FORK] Side-discussion panel for highlights. */}
                       <HighlightThreadPanel />
+
+                      {/* [STRAJK FORK] Side panel for ephemeral (disposable)
+                          prompts — tied to the active session. */}
+                      <EphemeralPanel activeSessionId={activeSessionId} />
 
                       {/* Bottom fade gradient so messages don't hard-cut at the input area */}
                       <div className="pointer-events-none absolute bottom-0 left-0 right-0 z-10 h-8 bg-gradient-to-b from-transparent to-background" />

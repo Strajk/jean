@@ -79,6 +79,8 @@ import { useOpenFolderHandler } from './hooks/useOpenFolderHandler'
 import { useDeepLinkHandler } from './hooks/useDeepLinkHandler'
 // [STRAJK FORK] Highlight-thread disk persistence (see xx-highlight-ask.md).
 import { useHighlightThreadPersistence } from './components/chat/hooks/useHighlightThreadPersistence'
+// [STRAJK FORK] Ephemeral (disposable) prompt persistence — see xx-ephemeral-sessions.md.
+import { useEphemeralPersistence } from './components/chat/hooks/useEphemeralPersistence'
 import { useZoom } from './hooks/use-zoom'
 import { useExternalDisplayZoomTip } from './hooks/use-external-display-zoom-tip'
 import { useImmediateSessionStateSave } from './hooks/useImmediateSessionStateSave'
@@ -218,6 +220,10 @@ function MainApp() {
   // they survive app restarts. Mounted here (stable for the app lifetime) rather
   // than in ChatWindow, which remounts on view changes. See xx-highlight-ask.md.
   useHighlightThreadPersistence()
+
+  // [STRAJK FORK] Load + persist ephemeral (disposable) prompt runs from disk so
+  // they survive app restarts. Same rationale as above. See xx-ephemeral-sessions.md.
+  useEphemeralPersistence()
 
   // Holds the update object so the title bar indicator can trigger install later
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
