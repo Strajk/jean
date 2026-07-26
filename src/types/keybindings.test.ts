@@ -44,6 +44,13 @@ function keyboardKey(token: string): { key: string; code: string } {
     arrowdown: { key: 'ArrowDown', code: 'ArrowDown' },
     arrowleft: { key: 'ArrowLeft', code: 'ArrowLeft' },
     arrowright: { key: 'ArrowRight', code: 'ArrowRight' },
+    // [strajk-fork] Tokens used by fork keybindings (direct model/mode shortcuts
+    // and browser-style navigation history).
+    semicolon: { key: ';', code: 'Semicolon' },
+    quote: { key: "'", code: 'Quote' },
+    backslash: { key: '\\', code: 'Backslash' },
+    bracketleft: { key: '[', code: 'BracketLeft' },
+    bracketright: { key: ']', code: 'BracketRight' },
   }
   const result = named[token]
   if (!result) throw new Error(`Missing keyboard test mapping for ${token}`)
@@ -119,9 +126,7 @@ describe('eventToShortcutString', () => {
     expect(eventToShortcutString(altOnlyEvent)).toBeNull()
   })
 
-  it('matches every default mod shortcut with the platform mod key (Ctrl on non-mac)', () => {
-    setPlatform({ isClientMacOS: false, isNativeApp: false })
-
+  it('matches every default mod shortcut with the platform mod key', () => {
     for (const shortcut of Object.values(DEFAULT_KEYBINDINGS)) {
       const parts = shortcut.split('+')
       if (!parts.includes('mod')) continue
@@ -134,43 +139,41 @@ describe('eventToShortcutString', () => {
         altKey: parts.includes('alt'),
       }
 
+      // [strajk-fork] `mod+ctrl+<key>` (switch_mode_*) is specifically Cmd+Ctrl
+      // on macOS — eventToShortcutString only emits the ctrl part when it
+      // detects macOS, so the plain Control-only variant can't reproduce it.
+      if (parts.includes('ctrl')) {
+        setPlatform({ isClientMacOS: true, isNativeApp: false })
+        expect(
+          eventToShortcutString(
+            new KeyboardEvent('keydown', {
+              ...key,
+              ...modifiers,
+              metaKey: true,
+              ctrlKey: true,
+            })
+          ),
+          `Cmd+Ctrl should match ${shortcut}`
+        ).toBe(shortcut)
+        continue
+      }
+
+      // Non-mac: Control is the platform mod key.
+      setPlatform({ isClientMacOS: false, isNativeApp: false })
       expect(
         eventToShortcutString(
-          new KeyboardEvent('keydown', {
-            ...key,
-            ...modifiers,
-            ctrlKey: true,
-          })
+          new KeyboardEvent('keydown', { ...key, ...modifiers, ctrlKey: true })
         ),
-        `Control should match ${shortcut}`
+        `Control should match ${shortcut} on non-mac`
       ).toBe(shortcut)
-    }
-  })
 
-  it('matches every default mod shortcut with Command on macOS native', () => {
-    setPlatform({ isClientMacOS: true, isNativeApp: true })
-
-    for (const shortcut of Object.values(DEFAULT_KEYBINDINGS)) {
-      const parts = shortcut.split('+')
-      if (!parts.includes('mod')) continue
-
-      const keyToken = parts.at(-1)
-      if (!keyToken) throw new Error(`Missing key in ${shortcut}`)
-      const key = keyboardKey(keyToken)
-      const modifiers = {
-        shiftKey: parts.includes('shift'),
-        altKey: parts.includes('alt'),
-      }
-
+      // macOS: Command is the platform mod key.
+      setPlatform({ isClientMacOS: true, isNativeApp: false })
       expect(
         eventToShortcutString(
-          new KeyboardEvent('keydown', {
-            ...key,
-            ...modifiers,
-            metaKey: true,
-          })
+          new KeyboardEvent('keydown', { ...key, ...modifiers, metaKey: true })
         ),
-        `Command should match ${shortcut}`
+        `Command should match ${shortcut} on mac`
       ).toBe(shortcut)
     }
   })
