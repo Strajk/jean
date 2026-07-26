@@ -28,6 +28,8 @@ const storeState = {
   addPendingSkill: vi.fn(),
   addPendingImage: vi.fn(),
   addPendingTextFile: vi.fn(),
+  // [strajk-fork] Steward reads this selector in ChatInput (see xx-steward.md).
+  stewardGeneratingSessionIds: {} as Record<string, boolean>,
 }
 
 vi.mock('@/hooks/use-mobile', () => ({
@@ -55,12 +57,20 @@ vi.mock('@/lib/transport', () => ({
   invoke: vi.fn(),
 }))
 
-vi.mock('@/store/chat-store', () => ({
-  useChatStore: {
-    getState: () => storeState,
-    subscribe: vi.fn(() => vi.fn()),
-  },
-}))
+vi.mock('@/store/chat-store', () => {
+  // [strajk-fork] useChatStore is a selector hook (ChatInput reads
+  // isStewardGenerating via useChatStore(selector); see xx-steward.md), so the
+  // mock must be callable as well as expose getState/subscribe.
+  const useChatStore = ((selector?: (s: typeof storeState) => unknown) =>
+    selector ? selector(storeState) : storeState) as unknown as {
+    (selector?: (s: typeof storeState) => unknown): unknown
+    getState: () => typeof storeState
+    subscribe: ReturnType<typeof vi.fn>
+  }
+  useChatStore.getState = () => storeState
+  useChatStore.subscribe = vi.fn(() => vi.fn())
+  return { useChatStore }
+})
 
 describe('ChatInput attachments', () => {
   const renderInput = () => {
