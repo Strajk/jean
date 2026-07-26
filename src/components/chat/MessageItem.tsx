@@ -1,5 +1,5 @@
-import { memo, useCallback, useMemo, useState } from 'react'
-import { Check, Copy, GitBranch } from 'lucide-react'
+import { memo, useCallback, useMemo } from 'react'
+import { Copy, GitBranch } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 import { useChatStore } from '@/store/chat-store'
