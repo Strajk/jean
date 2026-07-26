@@ -4266,7 +4266,7 @@ mod tests {
                 terminal_error,
             ));
 
-            assert!(result.is_none());
+            assert!(result.unwrap().is_none());
             assert!(start.elapsed() < Duration::from_millis(50));
         })
         .join()
