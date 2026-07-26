@@ -65,10 +65,15 @@ pub struct TranscriptSearchSessionResult {
 
 /// Search every session's transcript for `query`. Multi-word queries use AND
 /// semantics (every whitespace-separated term must appear in the transcript).
+///
+/// Archived sessions are excluded unless `include_archived` is set (the
+/// "Include archived" toggle) — they're intentionally set aside, so they're
+/// noise in the common case.
 pub async fn search_session_transcripts(
     app: AppHandle,
     query: String,
     limit: Option<usize>,
+    include_archived: bool,
 ) -> Result<Vec<TranscriptSearchSessionResult>, String> {
     let query = query.trim().to_string();
     if query.chars().count() < MIN_QUERY_LEN {
@@ -77,7 +82,7 @@ pub async fn search_session_transcripts(
     let limit = limit.unwrap_or(DEFAULT_RESULT_LIMIT);
 
     // Heavy, blocking file IO — keep it off the async runtime.
-    tokio::task::spawn_blocking(move || search_blocking(&app, &query, limit))
+    tokio::task::spawn_blocking(move || search_blocking(&app, &query, limit, include_archived))
         .await
         .map_err(|e| format!("transcript search task panicked: {e}"))?
 }
@@ -86,6 +91,7 @@ fn search_blocking(
     app: &AppHandle,
     query: &str,
     limit: usize,
+    include_archived: bool,
 ) -> Result<Vec<TranscriptSearchSessionResult>, String> {
     let terms: Vec<String> = query
         .split_whitespace()
@@ -115,7 +121,7 @@ fn search_blocking(
             handles.push(scope.spawn(move || {
                 let mut local = Vec::new();
                 for id in &chunk {
-                    match scan_session(app, id, terms) {
+                    match scan_session(app, id, terms, include_archived) {
                         Ok(Some(result)) => local.push(result),
                         Ok(None) => {}
                         Err(e) => log::warn!("transcript search: skipping {id}: {e}"),
@@ -145,10 +151,16 @@ fn scan_session(
     app: &AppHandle,
     session_id: &str,
     terms: &[String],
+    include_archived: bool,
 ) -> Result<Option<TranscriptSearchSessionResult>, String> {
     let Some(metadata) = storage::load_metadata(app, session_id)? else {
         return Ok(None);
     };
+
+    // Archived sessions are hidden unless the caller opted in.
+    if !include_archived && metadata.archived_at.is_some() {
+        return Ok(None);
+    }
 
     // Stage 1: cheap byte pre-filter. Rejects the vast majority of sessions
     // without any JSON parsing.
@@ -205,7 +217,7 @@ fn scan_session(
     }
 
     // Prefer snippets that pack the most distinct terms.
-    candidates.sort_by(|a, b| b.0.cmp(&a.0));
+    candidates.sort_by_key(|c| std::cmp::Reverse(c.0));
     let matches: Vec<TranscriptSearchMatch> = candidates
         .into_iter()
         .take(MAX_SNIPPETS_PER_SESSION)

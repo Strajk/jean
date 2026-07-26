@@ -20,6 +20,8 @@ import {
   CommandItem,
 } from '@/components/ui/command'
 import { ProjectAvatar } from '@/components/ui/project-avatar'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Label } from '@/components/ui/label'
 import {
   type SessionListItem,
   navigateToSession,
@@ -89,6 +91,8 @@ export function TranscriptSearchDialog() {
 
   const [query, setQuery] = useState('')
   const [debouncedQuery, setDebouncedQuery] = useState('')
+  // Archived sessions are excluded by default; this opts them back in.
+  const [includeArchived, setIncludeArchived] = useState(false)
 
   // Debounce so we don't fire a full-disk search on every keystroke.
   useEffect(() => {
@@ -98,7 +102,8 @@ export function TranscriptSearchDialog() {
 
   const { data: results = [], isFetching } = useTranscriptSearch(
     debouncedQuery,
-    open
+    open,
+    includeArchived
   )
   // Sessions provide the project/worktree context + navigation target. Loaded
   // lazily (only while the dialog is open).
@@ -188,6 +193,21 @@ export function TranscriptSearchDialog() {
           <Loader2 className="absolute top-1/2 right-3 size-4 -translate-y-1/2 animate-spin text-muted-foreground" />
         )}
       </div>
+      {/* Scope toggle. Sits outside CommandList so it isn't treated as a result
+          row by cmdk's keyboard navigation. */}
+      <div className="flex items-center justify-end gap-2 border-b px-3 py-1.5">
+        <Checkbox
+          id="transcript-search-include-archived"
+          checked={includeArchived}
+          onCheckedChange={checked => setIncludeArchived(checked === true)}
+        />
+        <Label
+          htmlFor="transcript-search-include-archived"
+          className="cursor-pointer text-xs font-normal text-muted-foreground"
+        >
+          Include archived
+        </Label>
+      </div>
       <CommandList className="max-h-[75vh]">
         {tooShort ? (
           <div className="py-8 text-center text-sm text-muted-foreground">
@@ -215,42 +235,45 @@ export function TranscriptSearchDialog() {
               onSelect={() => handleSelect(item)}
               className="flex-col items-stretch gap-1.5 py-2.5"
             >
-              {/* Header: project · session name · worktree · match count · time */}
+              {/* Metadata header: session name (primary) + project/worktree
+                  context (secondary), with match count + time pinned right.
+                  No fixed columns — snippets below run full width. */}
               <div className="flex min-w-0 items-center gap-2">
-                <span className="flex w-[6rem] shrink-0 items-center gap-1.5 text-xs text-muted-foreground sm:w-[11rem]">
+                <span className="shrink-0">
                   <ProjectAvatar project={project} size={16} />
-                  <span className="truncate">{item.projectName}</span>
                 </span>
-                <span className="min-w-0 flex-1 truncate font-medium">
-                  {item.session.name}
+                <span className="min-w-0 flex-1 truncate">
+                  <span className="font-medium">{item.session.name}</span>
                   {item.session.archived_at ? (
                     <span className="ml-1.5 text-xs font-normal text-muted-foreground">
                       (archived)
                     </span>
                   ) : null}
-                </span>
-                <span className="hidden max-w-[10rem] shrink-0 truncate text-xs text-muted-foreground sm:inline">
-                  {item.worktreeName}
+                  <span className="ml-2 text-xs text-muted-foreground">
+                    {item.projectName}
+                    {item.worktreeName ? ` · ${item.worktreeName}` : ''}
+                  </span>
                 </span>
                 <span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-[11px] tabular-nums text-muted-foreground">
                   {result.matchCount}
                   {result.matchCount === 1 ? ' match' : ' matches'}
                 </span>
-                <span className="w-16 shrink-0 text-right text-xs text-muted-foreground tabular-nums">
+                <span className="shrink-0 text-right text-xs text-muted-foreground tabular-nums">
                   {formatRelativeTime(item.session.updated_at)}
                 </span>
               </div>
 
-              {/* Snippets with the query terms highlighted, labelled by speaker. */}
-              <div className="space-y-1 pl-[6rem] sm:pl-[11rem]">
+              {/* Full-width finding: snippets with query terms highlighted,
+                  labelled by speaker. Left accent reads them as quoted content. */}
+              <div className="space-y-1 border-l-2 border-border/60 pl-2.5">
                 {result.matches.map((m, i) => (
                   <div
                     key={i}
-                    className="flex gap-2 text-xs leading-relaxed text-muted-foreground"
+                    className="text-xs leading-relaxed text-muted-foreground"
                   >
                     <span
                       className={cn(
-                        'shrink-0 font-medium uppercase tracking-wide',
+                        'mr-2 font-medium uppercase tracking-wide',
                         m.role === 'user'
                           ? 'text-blue-500 dark:text-blue-400'
                           : 'text-emerald-600 dark:text-emerald-400'
@@ -258,7 +281,7 @@ export function TranscriptSearchDialog() {
                     >
                       {m.role === 'user' ? 'You' : 'AI'}
                     </span>
-                    <span className="min-w-0 break-words">
+                    <span className="break-words">
                       <HighlightTerms text={m.snippet} terms={terms} />
                     </span>
                   </div>

@@ -29,15 +29,21 @@ export const MIN_TRANSCRIPT_QUERY_LEN = 2
  * Search every session transcript for `query` (AND across whitespace-separated
  * terms). Debounce the `query` at the call site; this keeps previous results
  * visible while the next search runs so the list doesn't flicker.
+ *
+ * Archived sessions are excluded unless `includeArchived` is true.
  */
-export function useTranscriptSearch(query: string, enabled: boolean) {
+export function useTranscriptSearch(
+  query: string,
+  enabled: boolean,
+  includeArchived = false
+) {
   return useQuery({
-    queryKey: ['transcript-search', query],
+    queryKey: ['transcript-search', query, includeArchived],
     queryFn: async (): Promise<TranscriptSearchSessionResult[]> => {
       try {
         return await invoke<TranscriptSearchSessionResult[]>(
           'search_session_transcripts',
-          { query }
+          { query, includeArchived }
         )
       } catch (error) {
         logger.error('Transcript search failed', { error, query })

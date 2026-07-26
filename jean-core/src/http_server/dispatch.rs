@@ -1155,7 +1155,15 @@ pub async fn dispatch_command(
         "search_session_transcripts" => {
             let query: String = from_field(&args, "query")?;
             let limit: Option<usize> = from_field_opt(&args, "limit")?;
-            let result = crate::chat::search_session_transcripts(app.clone(), query, limit).await?;
+            let include_archived: bool =
+                field_opt(&args, "includeArchived", "include_archived")?.unwrap_or(false);
+            let result = crate::chat::search_session_transcripts(
+                app.clone(),
+                query,
+                limit,
+                include_archived,
+            )
+            .await?;
             to_value(result)
         }
         "start_background_investigation" => {
