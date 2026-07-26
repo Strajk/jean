@@ -328,6 +328,7 @@ impl Worktree {
             path,
             branch,
             base_branch: None,
+            base_remote: None,
             pr_push_remote: None,
             pr_push_branch: None,
             created_at: std::time::SystemTime::now()
