@@ -42,6 +42,18 @@ pub struct ProjectCronConfig {
     pub catch_up_days: Option<u32>,
     #[serde(default)]
     pub disabled: bool,
+    /// `enabled: false` is an alias for `disabled: true`. The repo's other agent
+    /// tooling (`.agents/crons.yaml`) uses `enabled` to toggle entries, so we
+    /// accept it for parity. Absent means "run" (the negative of `disabled`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enabled: Option<bool>,
+}
+
+impl ProjectCronConfig {
+    /// An entry is skipped when explicitly `disabled: true` or `enabled: false`.
+    fn is_disabled(&self) -> bool {
+        self.disabled || self.enabled == Some(false)
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -139,7 +151,7 @@ fn collect_due_project_crons(app: &AppHandle) -> Result<Vec<DueProjectCron>, Str
         };
 
         for (cron_id, cron) in crons {
-            if cron.disabled {
+            if cron.is_disabled() {
                 continue;
             }
             if cron.prompt.trim().is_empty() {
@@ -563,7 +575,41 @@ mod tests {
             catch_up,
             catch_up_days: Some(3),
             disabled: false,
+            enabled: None,
         }
+    }
+
+    #[test]
+    fn enabled_false_disables_like_disabled_true() {
+        let mut c = cron("0 9 * * *", false);
+        assert!(!c.is_disabled());
+        c.enabled = Some(false);
+        assert!(c.is_disabled());
+        c.enabled = Some(true);
+        assert!(!c.is_disabled());
+        c.enabled = None;
+        c.disabled = true;
+        assert!(c.is_disabled());
+    }
+
+    #[test]
+    fn parses_enabled_field() {
+        let dir = tempfile::tempdir().unwrap();
+        let agents = dir.path().join(".agents");
+        std::fs::create_dir_all(&agents).unwrap();
+        std::fs::write(
+            agents.join("crons.yaml"),
+            r#"
+off:
+  enabled: false
+  schedule: "0 9 * * *"
+  prompt: "Disabled prompt"
+"#,
+        )
+        .unwrap();
+        let crons = read_project_crons(dir.path()).unwrap();
+        assert_eq!(crons["off"].enabled, Some(false));
+        assert!(crons["off"].is_disabled());
     }
 
     #[test]
