@@ -2576,6 +2576,148 @@ pub fn tail_claude_output(
     })
 }
 
+// ---------------------------------------------------------------------------
+// CLI-side session forking ("Fork chat at message" support)
+//
+// Jean resumes Claude with plain `--resume <id>`, which appends to the same
+// transcript file and keeps the same session id. If a forked Jean session
+// simply inherited the source's claude_session_id, both Jean sessions would
+// keep reading from and writing into ONE shared CLI transcript — their
+// contexts mingle, and two concurrent runs can even interleave writes in the
+// same file (observed in practice). So at fork time we materialize a real
+// CLI-side fork: copy the source transcript truncated at the fork point under
+// a fresh session id and point the forked Jean session at the copy. This is
+// what the CLI's own `--fork-session` flag does, except `--fork-session`
+// forks at the transcript *tip* (which may already contain turns from after
+// the fork point), while we cut precisely at the chosen assistant message.
+
+/// Extract the last assistant `message.id` from a Jean run log (raw Claude
+/// stream-json lines). The same id appears on the matching entries in the
+/// Claude CLI session transcript, so it anchors the fork cut point exactly.
+pub(crate) fn last_assistant_message_id_in_run_log(path: &std::path::Path) -> Option<String> {
+    let content = std::fs::read_to_string(path).ok()?;
+    let mut last = None;
+    for line in content.lines() {
+        let Ok(value) = serde_json::from_str::<serde_json::Value>(line) else {
+            continue;
+        };
+        if value.get("type").and_then(|t| t.as_str()) == Some("assistant") {
+            if let Some(id) = value.pointer("/message/id").and_then(|i| i.as_str()) {
+                last = Some(id.to_string());
+            }
+        }
+    }
+    last
+}
+
+/// Find the inclusive cut index for truncating a Claude CLI transcript at a
+/// fork point. Prefers the last line carrying `anchor_message_id` (assistant
+/// messages stream as several transcript lines sharing one `message.id`; the
+/// fork keeps all of them). Falls back to the last line whose `timestamp` is
+/// at or before `cutoff_epoch_secs` (the kept run's ended_at — recorded after
+/// the CLI process exits, so every entry of the kept run is at or before it).
+fn claude_transcript_fork_cut_index(
+    lines: &[&str],
+    anchor_message_id: Option<&str>,
+    cutoff_epoch_secs: Option<i64>,
+) -> Option<usize> {
+    if let Some(anchor) = anchor_message_id {
+        let idx = lines.iter().rposition(|line| {
+            // Cheap substring pre-filter, then verify it's really the
+            // message id (the anchor could appear inside message text).
+            line.contains(anchor)
+                && serde_json::from_str::<serde_json::Value>(line)
+                    .ok()
+                    .and_then(|v| {
+                        v.pointer("/message/id")
+                            .and_then(|i| i.as_str())
+                            .map(|i| i == anchor)
+                    })
+                    .unwrap_or(false)
+        });
+        if idx.is_some() {
+            return idx;
+        }
+    }
+    let cutoff = cutoff_epoch_secs?;
+    lines.iter().rposition(|line| {
+        serde_json::from_str::<serde_json::Value>(line)
+            .ok()
+            .and_then(|v| {
+                v.get("timestamp")
+                    .and_then(|t| t.as_str())
+                    .and_then(|ts| chrono::DateTime::parse_from_rfc3339(ts).ok())
+            })
+            .map(|dt| dt.timestamp() <= cutoff)
+            .unwrap_or(false)
+    })
+}
+
+/// Materialize a CLI-side fork of a Claude session transcript: copy the
+/// source session's `.jsonl` truncated at the fork point under a fresh
+/// session id, in the same project directory (where `--resume` looks given
+/// the same cwd). Returns the new session id, or `Ok(None)` when the source
+/// transcript can't be found or no cut point can be determined — the caller
+/// keeps the shared id in that case (degraded pre-fix behavior).
+pub(crate) fn fork_claude_cli_session_file(
+    worktree_path: &str,
+    source_session_id: &str,
+    anchor_message_id: Option<&str>,
+    cutoff_epoch_secs: Option<i64>,
+) -> Result<Option<String>, String> {
+    let Some(home) = dirs::home_dir() else {
+        return Ok(None);
+    };
+    let projects_root = home.join(".claude").join("projects");
+    let file_name = format!("{source_session_id}.jsonl");
+
+    // The escaped-cwd directory is where the CLI wrote this session; fall
+    // back to scanning all project dirs (native history does the same — the
+    // CLI's path escaping covers more characters than ours).
+    let direct = projects_root
+        .join(super::native_history::escape_claude_project_dir(
+            worktree_path,
+        ))
+        .join(&file_name);
+    let source_path = if direct.exists() {
+        Some(direct)
+    } else {
+        std::fs::read_dir(&projects_root)
+            .ok()
+            .into_iter()
+            .flatten()
+            .filter_map(|entry| entry.ok())
+            .map(|entry| entry.path().join(&file_name))
+            .find(|path| path.exists())
+    };
+    let Some(source_path) = source_path else {
+        return Ok(None);
+    };
+
+    let content = std::fs::read_to_string(&source_path)
+        .map_err(|e| format!("Failed to read Claude session transcript: {e}"))?;
+    let lines: Vec<&str> = content.lines().collect();
+    let Some(cut) = claude_transcript_fork_cut_index(&lines, anchor_message_id, cutoff_epoch_secs)
+    else {
+        return Ok(None);
+    };
+
+    let new_session_id = uuid::Uuid::new_v4().to_string();
+    // Rewrite every occurrence of the source id (sessionId fields) so the
+    // copied entries belong to the new session and match its filename.
+    let mut forked = lines[..=cut]
+        .iter()
+        .map(|line| line.replace(source_session_id, &new_session_id))
+        .collect::<Vec<_>>()
+        .join("\n");
+    forked.push('\n');
+
+    let target_path = source_path.with_file_name(format!("{new_session_id}.jsonl"));
+    std::fs::write(&target_path, forked)
+        .map_err(|e| format!("Failed to write forked Claude session transcript: {e}"))?;
+    Ok(Some(new_session_id))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2587,6 +2729,22 @@ mod tests {
         assert_eq!(
             startup_failure_message(true, false, "", &lines),
             Some("Claude CLI failed: claude: command not found".to_string())
+        );
+    }
+
+    #[test]
+    fn fork_cut_index_prefers_anchor_message_id() {
+        let lines = vec![
+            r#"{"type":"user","uuid":"u1","timestamp":"2026-07-28T06:31:29.022Z"}"#,
+            r#"{"type":"assistant","message":{"id":"msg_A"},"timestamp":"2026-07-28T06:32:28.114Z"}"#,
+            r#"{"type":"assistant","message":{"id":"msg_A"},"timestamp":"2026-07-28T06:32:29.113Z"}"#,
+            // Mentions the anchor in text content but is a different message —
+            // must not be picked up by the substring pre-filter.
+            r#"{"type":"assistant","message":{"id":"msg_B","content":[{"type":"text","text":"see msg_A"}]},"timestamp":"2026-07-28T07:00:50.694Z"}"#,
+        ];
+        assert_eq!(
+            claude_transcript_fork_cut_index(&lines, Some("msg_A"), None),
+            Some(2)
         );
     }
 
@@ -2604,6 +2762,33 @@ mod tests {
         assert_eq!(startup_failure_message(true, true, "", &[]), None);
         assert_eq!(startup_failure_message(true, false, "done", &[]), None);
         assert_eq!(startup_failure_message(false, false, "", &[]), None);
+    }
+
+    #[test]
+    fn fork_cut_index_falls_back_to_timestamp_cutoff() {
+        let lines = vec![
+            r#"{"type":"user","timestamp":"2026-07-28T06:31:29.022Z"}"#,
+            r#"{"type":"last-prompt"}"#,
+            r#"{"type":"assistant","message":{"id":"msg_A"},"timestamp":"2026-07-28T06:32:28.114Z"}"#,
+            r#"{"type":"user","timestamp":"2026-07-28T07:00:50.694Z"}"#,
+        ];
+        // Anchor absent from the transcript → timestamp fallback. Cutoff is
+        // the run's ended_at: 2026-07-28T06:33:00Z == 1785220380.
+        assert_eq!(
+            claude_transcript_fork_cut_index(&lines, Some("msg_missing"), Some(1785220380)),
+            Some(2)
+        );
+    }
+
+    #[test]
+    fn fork_cut_index_none_without_anchor_or_cutoff_match() {
+        let lines = vec![r#"{"type":"user","timestamp":"2026-07-28T06:31:29.022Z"}"#];
+        assert_eq!(claude_transcript_fork_cut_index(&lines, None, None), None);
+        // Cutoff before every entry → nothing to keep.
+        assert_eq!(
+            claude_transcript_fork_cut_index(&lines, None, Some(1000)),
+            None
+        );
     }
 
     #[test]

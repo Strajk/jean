@@ -972,7 +972,7 @@ fn humanize_slug(slug: &str) -> String {
         .join(" ")
 }
 
-fn escape_claude_project_dir(path: &str) -> String {
+pub(crate) fn escape_claude_project_dir(path: &str) -> String {
     path.replace('/', "-")
 }
 

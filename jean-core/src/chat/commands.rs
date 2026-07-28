@@ -1116,12 +1116,53 @@ pub async fn fork_session_at_message(
     // The last kept run carries the per-run CLI session IDs Claude/Codex/Cursor
     // assigned at that point. Promoting them to session-level fields lets the
     // next send resume the actual CLI conversation from the fork point.
-    let last_run = kept_runs.last();
-    let new_claude_session_id = last_run.and_then(|r| r.claude_session_id.clone());
-    let new_codex_thread_id = last_run.and_then(|r| r.codex_thread_id.clone());
-    let new_cursor_chat_id = last_run.and_then(|r| r.cursor_chat_id.clone());
+    let last_run = kept_runs.last().cloned();
+    let mut new_claude_session_id = last_run.as_ref().and_then(|r| r.claude_session_id.clone());
+    let new_codex_thread_id = last_run.as_ref().and_then(|r| r.codex_thread_id.clone());
+    let new_cursor_chat_id = last_run.as_ref().and_then(|r| r.cursor_chat_id.clone());
     // OpenCode tracks session at session-level (not per-run); inherit as-is.
     let new_opencode_session_id = source_metadata.opencode_session_id.clone();
+
+    let source_dir = get_session_dir(&app, &source_session_id)?;
+
+    // For Claude, sharing the source's session id is NOT enough: plain
+    // `--resume <id>` keeps the same id and appends to the same transcript
+    // file, so the fork and the original would keep reading/writing one
+    // shared CLI conversation — their contexts mingle, and concurrent runs
+    // interleave writes in one file. Materialize a real CLI-side fork instead:
+    // copy the transcript truncated at the fork point under a fresh session
+    // id and point the fork at it. Codex/Cursor/OpenCode pointers are still
+    // shared tip-resumes (no equivalent file-level fork implemented yet).
+    if let (Some(source_claude_sid), Some(last)) = (new_claude_session_id.clone(), &last_run) {
+        let anchor = super::claude::last_assistant_message_id_in_run_log(
+            &source_dir.join(format!("{}.jsonl", last.run_id)),
+        );
+        let cutoff = i64::try_from(last.ended_at.unwrap_or(last.started_at)).ok();
+        match super::claude::fork_claude_cli_session_file(
+            &worktree_path,
+            &source_claude_sid,
+            anchor.as_deref(),
+            cutoff,
+        ) {
+            Ok(Some(forked_sid)) => {
+                // Re-point the kept runs that lived in the copied transcript
+                // at the copy, so forking the fork later forks the right file.
+                for run in &mut kept_runs {
+                    if run.claude_session_id.as_deref() == Some(source_claude_sid.as_str()) {
+                        run.claude_session_id = Some(forked_sid.clone());
+                    }
+                }
+                log::info!(
+                    "Forked Claude CLI transcript {source_claude_sid} -> {forked_sid} for session fork"
+                );
+                new_claude_session_id = Some(forked_sid);
+            }
+            Ok(None) => log::warn!(
+                "Fork: Claude transcript for {source_claude_sid} not found or no cut point; fork will share the source CLI session"
+            ),
+            Err(e) => log::warn!("Fork: failed to fork Claude CLI transcript: {e}"),
+        }
+    }
 
     let backend_for_session = source_metadata.backend.clone();
     let source_name = source_metadata.name.clone();
@@ -1158,7 +1199,6 @@ pub async fn fork_session_at_message(
     // 3. Copy the kept runs' NDJSON files. Each run has its own
     //    {run_id}.jsonl, so duplicating only the kept ones gives the new
     //    session the right visible history without bringing along the future.
-    let source_dir = get_session_dir(&app, &source_session_id)?;
     let target_dir = get_session_dir(&app, &new_session_id)?;
     for run in &kept_runs {
         let src_path = source_dir.join(format!("{}.jsonl", run.run_id));
