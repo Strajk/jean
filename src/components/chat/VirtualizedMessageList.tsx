@@ -11,6 +11,7 @@ import {
 } from 'react'
 import { flushSync } from 'react-dom'
 import type {
+  Backend,
   ChatMessage,
   Question,
   QuestionAnswer,
@@ -61,6 +62,8 @@ interface VirtualizedMessageListProps {
   lastPlanMessageIndex: number
   /** Current session ID */
   sessionId: string
+  /** Owning session backend; gates prose-based plan extraction */
+  backend?: Backend
   /** Worktree path for resolving file mentions */
   worktreePath: string
   /** Worktree id for checkpoint restore */
@@ -150,6 +153,7 @@ export const VirtualizedMessageList = memo(
         totalMessages,
         lastPlanMessageIndex,
         sessionId,
+        backend,
         worktreePath,
         worktreeId = null,
         approveShortcut,
@@ -477,6 +481,7 @@ export const VirtualizedMessageList = memo(
                   lastPlanMessageIndex={lastPlanMessageIndex}
                   hasFollowUpMessage={hasFollowUpMessage}
                   sessionId={sessionId}
+                  backend={backend}
                   worktreePath={worktreePath}
                   worktreeId={worktreeId}
                   approveShortcut={approveShortcut}

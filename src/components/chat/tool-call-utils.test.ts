@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  backendEmitsPlansAsText,
   buildTimeline,
   coalesceContentBlocks,
   getIntroTextBeforeDuplicatePlan,
@@ -240,6 +241,78 @@ describe('resolvePlanContent', () => {
           'Plan:\n- Do the thing\n- Add tests\n- Verify handoff quality for YOLO',
       })
     ).toEqual({ content: null, source: null })
+  })
+})
+
+describe('backendEmitsPlansAsText', () => {
+  it('is false for tool-only plan backends (claude, pi)', () => {
+    expect(backendEmitsPlansAsText('claude')).toBe(false)
+    expect(backendEmitsPlansAsText('pi')).toBe(false)
+  })
+
+  it('is true for prose-plan backends and unknown backends (legacy default)', () => {
+    expect(backendEmitsPlansAsText('codex')).toBe(true)
+    expect(backendEmitsPlansAsText('cursor')).toBe(true)
+    expect(backendEmitsPlansAsText(undefined)).toBe(true)
+  })
+})
+
+describe('resolvePlanContent backend gate', () => {
+  // Regression: Claude wrote ordinary prose containing a "Plan:" paragraph
+  // ("...tweaks.\n\nPlan: branch off main..."). Claude never enters plan mode
+  // via text — it uses the ExitPlanMode tool — so mining a plan out of that
+  // prose produced a phantom "Plan" card the model had no awareness of.
+  const prose =
+    'Both changes are on-theme.\n\nPlan: branch off main, then push and open a draft MR. Proceeding:'
+
+  it('does NOT extract a prose plan for claude', () => {
+    expect(
+      resolvePlanContent({
+        toolCalls: [],
+        messageContent: prose,
+        backend: 'claude',
+      })
+    ).toEqual({ content: null, source: null })
+  })
+
+  it('does NOT extract a prose plan for pi', () => {
+    expect(
+      resolvePlanContent({
+        toolCalls: [],
+        messageContent: prose,
+        backend: 'pi',
+      })
+    ).toEqual({ content: null, source: null })
+  })
+
+  it('still extracts a prose plan for codex', () => {
+    expect(
+      resolvePlanContent({
+        toolCalls: [],
+        messageContent: 'Repo inspected.\n\nPlan:\n- Do the thing',
+        backend: 'codex',
+      })
+    ).toEqual({
+      content: 'Plan:\n- Do the thing',
+      source: 'message_text',
+    })
+  })
+
+  it('still resolves claude tool-call plans (ExitPlanMode) regardless of gate', () => {
+    const toolCalls: ToolCall[] = [
+      {
+        id: 'plan-1',
+        name: 'ExitPlanMode',
+        input: { plan: 'Plan:\n- Real tool plan' },
+      },
+    ]
+    expect(
+      resolvePlanContent({
+        toolCalls,
+        messageContent: prose,
+        backend: 'claude',
+      })
+    ).toEqual({ content: 'Plan:\n- Real tool plan', source: 'plan' })
   })
 })
 

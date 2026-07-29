@@ -9,6 +9,7 @@ import { copyToClipboard } from '@/lib/clipboard'
 import { Markdown } from '@/components/ui/markdown'
 import { MessageThreadContextMenu } from './message-thread-context-menu'
 import type {
+  Backend,
   ChatMessage,
   Question,
   QuestionAnswer,
@@ -95,6 +96,8 @@ interface MessageItemProps {
   hasFollowUpMessage: boolean
   /** Session ID for this message */
   sessionId: string
+  /** Owning session backend; gates prose-based plan extraction */
+  backend?: Backend
   /** Worktree path for resolving file mentions */
   worktreePath: string
   /** Worktree id for checkpoint restore (modal + main window) */
@@ -184,6 +187,7 @@ export const MessageItem = memo(function MessageItem({
   lastPlanMessageIndex,
   hasFollowUpMessage,
   sessionId,
+  backend,
   worktreePath,
   worktreeId = null,
   approveShortcut,
@@ -411,6 +415,7 @@ export const MessageItem = memo(function MessageItem({
     toolCalls: message.tool_calls ?? [],
     messageContent: message.content,
     contentBlocks: message.content_blocks,
+    backend,
   })
   const hiddenPlanTextBlockIndices = getPlanTextBlockIndicesToHide(
     message.content_blocks,
@@ -768,6 +773,7 @@ export const MessageItem = memo(function MessageItem({
                               toolCalls: [item.tool],
                               messageContent: message.content,
                               contentBlocks: message.content_blocks,
+                              backend,
                             }).content
                             if (inlinePlan) {
                               return (

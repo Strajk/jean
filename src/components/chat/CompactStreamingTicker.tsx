@@ -290,6 +290,7 @@ export const CompactStreamingTicker = memo(function CompactStreamingTicker(
     onCopySteeredText,
     worktreePath,
     showLoadingIndicator = true,
+    backend,
   } = props
   const { data: preferences } = usePreferences()
   const simplifyShellToolCommands =
@@ -309,6 +310,7 @@ export const CompactStreamingTicker = memo(function CompactStreamingTicker(
       toolCalls,
       messageContent: streamingContent,
       contentBlocks,
+      backend,
     }).content
     const plans = toolCalls.filter(isPlanToolCall)
     const ordered = contentBlocks.filter(block => {
@@ -335,7 +337,7 @@ export const CompactStreamingTicker = memo(function CompactStreamingTicker(
         block.type === 'user_input' && block.text.trim() ? [block.text] : []
       ),
     }
-  }, [contentBlocks, toolCalls, streamingContent])
+  }, [contentBlocks, toolCalls, streamingContent, backend])
 
   const hasActivity = hasVisibleActivity(
     activityBlocks,

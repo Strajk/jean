@@ -315,6 +315,37 @@ describe('MessageItem', () => {
     expect(screen.getAllByText('Add tests')).toHaveLength(1)
   })
 
+  it('does NOT render a Plan card for claude prose containing "Plan:" (backend gate)', () => {
+    // Regression: Claude delivers plans via the ExitPlanMode tool, never as
+    // prose. A "Plan:" paragraph in ordinary Claude output must stay inline
+    // text — not be re-boxed into a phantom Plan card the model never made.
+    render(
+      <MessageItem
+        {...baseProps}
+        backend="claude"
+        message={{
+          ...baseMessage,
+          content:
+            'Both changes are on-theme.\n\nPlan: branch off main and open a draft MR.',
+          tool_calls: [],
+          content_blocks: [
+            {
+              type: 'text',
+              text: 'Both changes are on-theme.\n\nPlan: branch off main and open a draft MR.',
+            },
+          ],
+        }}
+      />
+    )
+
+    // No PlanDisplay card (its copy button is uniquely labelled)
+    expect(screen.queryByLabelText('Copy plan markdown')).toBeNull()
+    // The prose stays visible as ordinary message text
+    expect(
+      screen.getByText(/branch off main and open a draft MR/)
+    ).toBeVisible()
+  })
+
   it('renders intro text from message content when persisted content blocks only contain plan tools', () => {
     render(
       <MessageItem

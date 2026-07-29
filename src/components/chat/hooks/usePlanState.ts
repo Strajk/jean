@@ -1,6 +1,11 @@
 import { useMemo } from 'react'
 import { isPlanToolCall } from '@/types/chat'
-import type { ToolCall, ChatMessage, ContentBlock } from '@/types/chat'
+import type {
+  Backend,
+  ToolCall,
+  ChatMessage,
+  ContentBlock,
+} from '@/types/chat'
 import { findPlanFilePath, resolvePlanContent } from '../tool-call-utils'
 
 interface UsePlanStateParams {
@@ -9,6 +14,8 @@ interface UsePlanStateParams {
   currentStreamingContent: string
   currentStreamingContentBlocks: ContentBlock[]
   isSending: boolean
+  /** Owning session backend; gates prose-based plan extraction */
+  backend?: Backend
 }
 
 /**
@@ -20,6 +27,7 @@ export function usePlanState({
   currentStreamingContent,
   currentStreamingContentBlocks,
   isSending,
+  backend,
 }: UsePlanStateParams) {
   // Returns the message that has an unapproved plan awaiting action, if any
   const pendingPlanMessage = useMemo(() => {
@@ -58,6 +66,7 @@ export function usePlanState({
       toolCalls: currentToolCalls,
       messageContent: currentStreamingContent,
       contentBlocks: currentStreamingContentBlocks,
+      backend,
     }).content
     if (streamingPlan) return streamingPlan
     const msgs = sessionMessages ?? []
@@ -68,6 +77,7 @@ export function usePlanState({
           toolCalls: m.tool_calls,
           messageContent: m.content,
           contentBlocks: m.content_blocks,
+          backend,
         }).content
         if (content) return content
       }
@@ -78,6 +88,7 @@ export function usePlanState({
     currentToolCalls,
     currentStreamingContent,
     currentStreamingContentBlocks,
+    backend,
   ])
 
   // Find latest plan file path (fallback for old-style file-based plans)

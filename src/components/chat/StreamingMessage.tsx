@@ -3,6 +3,7 @@ import { Activity, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Markdown } from '@/components/ui/markdown'
 import type {
+  Backend,
   ToolCall,
   ContentBlock,
   Question,
@@ -56,6 +57,8 @@ function WorkingVisualRow() {
 interface StreamingMessageProps {
   /** Session ID for the streaming message */
   sessionId: string
+  /** Owning session backend; gates prose-based plan extraction */
+  backend?: Backend
   /** Streaming content blocks (new format) */
   contentBlocks: ContentBlock[]
   /** Active tool calls during streaming */
@@ -93,6 +96,7 @@ interface StreamingMessageProps {
  */
 export const StreamingMessage = memo(function StreamingMessage({
   sessionId,
+  backend,
   contentBlocks,
   toolCalls,
   streamingContent,
@@ -113,8 +117,9 @@ export const StreamingMessage = memo(function StreamingMessage({
         toolCalls,
         messageContent: streamingContent,
         contentBlocks,
+        backend,
       }),
-    [toolCalls, streamingContent, contentBlocks]
+    [toolCalls, streamingContent, contentBlocks, backend]
   )
   const hiddenPlanTextBlockIndices = useMemo(
     () => getPlanTextBlockIndicesToHide(contentBlocks, resolvedPlan.content),

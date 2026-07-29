@@ -1,5 +1,8 @@
-import type { ContentBlock, ToolCall } from '@/types/chat'
-import { splitTextAroundPlan } from '../tool-call-utils'
+import type { Backend, ContentBlock, ToolCall } from '@/types/chat'
+import {
+  backendEmitsPlansAsText,
+  splitTextAroundPlan,
+} from '../tool-call-utils'
 
 export function hasMeaningfulAssistantPayload(
   content: string,
@@ -64,8 +67,14 @@ export function shouldHydrateCompletedSessionFromBackend(
   if (hasPlanTool) return true
 
   // No plan tool emitted, but text contains a plan section → hydrate so the
-  // backend can re-parse and persist a structured plan.
-  if (splitTextAroundPlan(content).plan) {
+  // backend can re-parse and persist a structured plan. Only for backends that
+  // emit plans as prose — Claude/Pi "Plan:" text is ordinary prose, not a plan,
+  // so hydrating on it would be a needless round-trip (and matches the
+  // resolvePlanContent gate so the two never disagree about what's a plan).
+  if (
+    backendEmitsPlansAsText((options?.backend ?? undefined) as Backend | undefined) &&
+    splitTextAroundPlan(content).plan
+  ) {
     return true
   }
 

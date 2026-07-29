@@ -25,6 +25,30 @@ describe('shouldHydrateCompletedSessionFromBackend', () => {
     ).toBe(true)
   })
 
+  it('does NOT hydrate on prose "Plan:" text for claude (it is ordinary prose, not a plan)', () => {
+    // Regression: Claude prose containing a "Plan:" paragraph is not a plan —
+    // hydrating on it is a needless round-trip and mirrors the resolvePlanContent gate.
+    expect(
+      shouldHydrateCompletedSessionFromBackend(
+        'Both changes are on-theme.\n\nPlan: branch off main and open a draft MR.',
+        [],
+        [],
+        { backend: 'claude' }
+      )
+    ).toBe(false)
+  })
+
+  it('still hydrates on prose "Plan:" text for codex', () => {
+    expect(
+      shouldHydrateCompletedSessionFromBackend(
+        'Repo inspected.\n\nPlan:\n- Implement changes',
+        [],
+        [],
+        { backend: 'codex' }
+      )
+    ).toBe(true)
+  })
+
   it('requests hydration when an ExitPlanMode tool is present (Claude plan)', () => {
     expect(
       shouldHydrateCompletedSessionFromBackend(

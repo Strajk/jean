@@ -17,6 +17,7 @@ import {
   CollapsibleTrigger,
 } from '@/components/ui/collapsible'
 import type {
+  Backend,
   ChatMessage,
   ContentBlock,
   Question,
@@ -65,6 +66,8 @@ interface CompactMessageListProps {
   totalMessages: number
   lastPlanMessageIndex: number
   sessionId: string
+  /** Owning session backend; gates prose-based plan extraction */
+  backend?: Backend
   worktreePath: string
   worktreeId?: string | null
   approveShortcut: string
@@ -669,6 +672,7 @@ export const CompactMessageList = memo(
         totalMessages,
         lastPlanMessageIndex,
         sessionId,
+        backend,
         worktreePath,
         worktreeId = null,
         approveShortcut,
@@ -885,6 +889,7 @@ export const CompactMessageList = memo(
             lastPlanMessageIndex={lastPlanMessageIndex}
             hasFollowUpMessage={extra.hasFollowUpMessage}
             sessionId={sessionId}
+            backend={backend}
             worktreePath={worktreePath}
             worktreeId={worktreeId}
             approveShortcut={approveShortcut}

@@ -1417,6 +1417,7 @@ export function ChatWindow({
     currentStreamingContent: streamingContent,
     currentStreamingContentBlocks,
     isSending,
+    backend: selectedBackend,
   })
 
   // State for plan dialog
@@ -3307,6 +3308,7 @@ export function ChatWindow({
                                       compactLastPlanMessageIndex
                                     }
                                     sessionId={deferredSessionId ?? ''}
+                                    backend={selectedBackend}
                                     worktreePath={activeWorktreePath ?? ''}
                                     worktreeId={activeWorktreeId ?? null}
                                     approveShortcut={approveShortcut}
@@ -3387,6 +3389,7 @@ export function ChatWindow({
                                     totalMessages={messages.length}
                                     lastPlanMessageIndex={lastPlanMessageIndex}
                                     sessionId={deferredSessionId ?? ''}
+                                    backend={selectedBackend}
                                     worktreePath={activeWorktreePath ?? ''}
                                     worktreeId={activeWorktreeId ?? null}
                                     approveShortcut={approveShortcut}
@@ -3459,6 +3462,7 @@ export function ChatWindow({
                                   (preferences?.compact_chat_view_enabled ? (
                                     <CompactStreamingTicker
                                       sessionId={activeSessionId}
+                                      backend={selectedBackend}
                                       contentBlocks={
                                         currentStreamingContentBlocks
                                       }
@@ -3480,6 +3484,7 @@ export function ChatWindow({
                                   ) : (
                                     <StreamingMessage
                                       sessionId={activeSessionId}
+                                      backend={selectedBackend}
                                       contentBlocks={
                                         currentStreamingContentBlocks
                                       }

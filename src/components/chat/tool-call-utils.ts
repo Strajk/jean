@@ -4,6 +4,7 @@ import type {
   Todo,
   PlanToolInput,
   Question,
+  Backend,
 } from '@/types/chat'
 import {
   isTodoWrite,
@@ -722,16 +723,51 @@ function collectPlanTextCandidates(params: {
   return candidates
 }
 
+/**
+ * Whether a backend can deliver a plan as plain assistant prose (a paragraph
+ * beginning with "Plan:") instead of a structured plan tool call.
+ *
+ * Codex/Cursor (and other CLI backends) sometimes emit the plan as final text,
+ * so we mine it out of the message body. Claude and Pi, however, ALWAYS deliver
+ * plans through a dedicated plan tool call (ExitPlanMode / plan tool). For them
+ * a "Plan:" paragraph is ordinary prose — treating it as a plan yanks the text
+ * out of the message and re-boxes it as a standalone "Plan" card the model has
+ * no awareness of (it never entered plan mode). So text-based plan extraction
+ * must be disabled for those backends.
+ *
+ * Fail-safe default: an unknown/undefined backend keeps the legacy text
+ * extraction, so only backends we KNOW are tool-only get the stricter path.
+ */
+export function backendEmitsPlansAsText(backend: Backend | undefined): boolean {
+  return backend !== 'claude' && backend !== 'pi'
+}
+
 export function resolvePlanContent(params: {
   toolCalls: ToolCall[]
   messageContent?: string | null
   contentBlocks?: ContentBlock[]
+  /** Owning session backend; gates prose-based plan extraction (see above). */
+  backend?: Backend
 }): ResolvedPlanContent {
   // Plan UI only exists when the backend emitted a real plan tool call.
   // Never promote ordinary assistant narration (Grok/Claude YOLO status text
   // between tools) into a synthetic Plan card — that hides text from the
   // timeline and stuffs every response into "Plan".
   if (!params.toolCalls.some(isPlanToolCall)) {
+    // [strajk-fork] Codex and other CLI backends emit plans as prose without a
+    // plan tool call. Extract an explicit "Plan:" section here so it survives
+    // the no-tool-call guard below. Only the explicit-section extractor runs —
+    // ordinary narration (no "Plan:" marker) still returns null, preserving
+    // upstream's "don't promote narration to a plan card" intent. Requires an
+    // explicitly-set prose backend — an unknown/undefined backend stays null.
+    if (params.backend != null && backendEmitsPlansAsText(params.backend)) {
+      const extractedFromText = extractPlanSectionFromCandidates(
+        collectPlanTextCandidates(params)
+      )
+      if (extractedFromText) {
+        return { content: extractedFromText, source: 'message_text' }
+      }
+    }
     return { content: null, source: null }
   }
 
@@ -751,11 +787,13 @@ export function resolvePlanContent(params: {
     return { content: planPreview, source: 'plan_preview' }
   }
 
-  const extractedFromText = extractPlanSectionFromCandidates(
-    collectPlanTextCandidates(params)
-  )
-  if (extractedFromText) {
-    return { content: extractedFromText, source: 'message_text' }
+  if (backendEmitsPlansAsText(params.backend)) {
+    const extractedFromText = extractPlanSectionFromCandidates(
+      collectPlanTextCandidates(params)
+    )
+    if (extractedFromText) {
+      return { content: extractedFromText, source: 'message_text' }
+    }
   }
 
   // Prefer full assistant text over thin checklist/status when a plan tool

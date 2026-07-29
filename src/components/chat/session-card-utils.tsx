@@ -474,6 +474,7 @@ export function computeSessionCardData(
       toolCalls: tcs,
       messageContent: streaming.content,
       contentBlocks: streaming.blocks,
+      backend: session.backend,
     }).content
   }
 
@@ -528,6 +529,7 @@ export function computeSessionCardData(
               toolCalls: msg.tool_calls,
               messageContent: msg.content,
               contentBlocks: msg.content_blocks,
+              backend: session.backend,
             }).content
           }
         }
