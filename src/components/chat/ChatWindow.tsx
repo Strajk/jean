@@ -2914,7 +2914,6 @@ export function ChatWindow({
     handleRemovePendingTextFile,
     handleRemovePendingSkill,
     handleRemovePendingFile,
-    handleCommandExecute,
   } = usePendingAttachments({
     activeSessionId,
     activeWorktreeId,
@@ -3244,13 +3243,13 @@ export function ChatWindow({
                               activeWorktreeId &&
                               isFirstSession &&
                               !isSetupScriptDismissed && (
-                              <SetupScriptOutput
-                                result={setupScriptResult}
-                                onDismiss={() =>
-                                  dismissSetupScript(activeWorktreeId)
-                                }
-                              />
-                            )}
+                                <SetupScriptOutput
+                                  result={setupScriptResult}
+                                  onDismiss={() =>
+                                    dismissSetupScript(activeWorktreeId)
+                                  }
+                                />
+                              )}
                             <CodexGoalBanner
                               sessionId={activeSessionId ?? null}
                               worktreeId={activeWorktreeId ?? null}
@@ -3750,385 +3749,91 @@ export function ChatWindow({
                         floating bubble overlay rendered separately below. */}
                     {!inputCollapsed && (
                       <div className="bg-background">
-                      <div className="mx-auto max-w-7xl">
-                        <div
-                          ref={setChatComposerNode}
-                          data-chat-composer=""
-                          className="relative sm:mx-auto sm:mb-3 sm:max-w-3xl xl:max-w-4xl"
-                        >
-                          {/* Queued prompts - rendered as an extension above the chat input */}
-                          {activeSessionId &&
-                            currentQueuedMessages.length > 0 && (
-                              <QueuedPromptsPanel
-                                key={activeSessionId}
-                                sessionId={activeSessionId}
-                                messages={currentQueuedMessages}
-                                isSessionBusy={isSending || isWaitingForInput}
-                                onRemove={handleRemoveQueuedMessage}
-                                onSendNow={handleSendQueuedNow}
-                                onEdit={handleEditQueuedMessage}
-                              />
-                            )}
-                          {/* Input area - unified container with textarea and toolbar */}
-                          <form
-                            ref={formRef}
-                            onSubmit={handleSubmit}
-                            className={cn(
-                              'relative overflow-hidden border-t border-border bg-card transition-[background-color,box-shadow] duration-150 sm:rounded-lg sm:border',
-                              activeSessionId &&
-                                currentQueuedMessages.length > 0 &&
-                                'sm:rounded-t-none',
-                              isDragging &&
-                                'ring-2 ring-primary ring-inset bg-primary/5'
-                            )}
-                            style={
-                              isMobile
-                                ? { paddingBottom: 'var(--safe-area-bottom)' }
-                                : undefined
-                            }
+                        <div className="mx-auto max-w-7xl">
+                          <div
+                            ref={setChatComposerNode}
+                            data-chat-composer=""
+                            className="relative sm:mx-auto sm:mb-3 sm:max-w-3xl xl:max-w-4xl"
                           >
-                            {/* Pending file preview (@ mentions) */}
-                            <FilePreview
-                              files={currentPendingFiles}
-                              onRemove={handleRemovePendingFile}
-                            />
-
-                            {/* Pending image preview */}
-                            <ImagePreview
-                              images={currentPendingImages}
-                              onRemove={handleRemovePendingImage}
-                            />
-
-                            {/* Pending text file preview */}
-                            <TextFilePreview
-                              textFiles={currentPendingTextFiles}
-                              onRemove={handleRemovePendingTextFile}
-                              sessionId={activeSessionId}
-                            />
-
-                            {/* Pending skills preview */}
-                            {currentPendingSkills.length > 0 && (
-                              <div className="px-4 md:px-6 pt-2 flex flex-wrap gap-2">
-                                {currentPendingSkills.map(skill => (
-                                  <SkillBadge
-                                    key={skill.id}
-                                    skill={skill}
-                                    onRemove={() =>
-                                      handleRemovePendingSkill(skill.id)
-                                    }
-                                  />
-                                ))}
-                              </div>
-                            )}
-
-                            {/* Task widget - inline fallback for narrow screens */}
-                            {!zenMode &&
-                              activeTodos.length > 0 &&
-                              (dismissedTodoMessageId === null ||
-                                (todoSourceMessageId !== null &&
-                                  todoSourceMessageId !==
-                                    dismissedTodoMessageId)) && (
-                                <div
-                                  className={
-                                    terminalPanelOpen
-                                      ? 'px-4 md:px-6 pt-2'
-                                      : 'px-4 md:px-6 pt-2 xl:hidden'
-                                  }
-                                >
-                                  <TodoWidget
-                                    todos={normalizeTodosForDisplay(
-                                      activeTodos,
-                                      isFromStreaming
-                                    )}
-                                    isStreaming={isSending}
-                                    onClose={() =>
-                                      setDismissedTodoMessageId(
-                                        todoSourceMessageId ?? '__streaming__'
-                                      )
-                                    }
-                                  />
-                                </div>
-                              )}
-
-                            {/* Agent widget - inline fallback for narrow screens */}
-                            {!zenMode &&
-                              activeAgents.length > 0 &&
-                              (dismissedAgentMessageId === null ||
-                                (agentSourceMessageId !== null &&
-                                  agentSourceMessageId !==
-                                    dismissedAgentMessageId)) && (
-                                <div
-                                  className={
-                                    terminalPanelOpen
-                                      ? 'px-4 md:px-6 pt-2'
-                                      : 'px-4 md:px-6 pt-2 xl:hidden'
-                                  }
-                                >
-                                  <AgentWidget
-                                    agents={activeAgents}
-                                    isStreaming={agentIsFromStreaming}
-                                    onClose={() =>
-                                      setDismissedAgentMessageId(
-                                        agentSourceMessageId ?? '__streaming__'
-                                      )
-                                    }
-                                  />
-                                </div>
-                              )}
-
-                            <div
-                              className={cn(
-                                zenMode && 'flex items-center overflow-hidden',
-                                zenMode && 'max-h-20'
-                              )}
-                            >
-                              {/* Textarea section */}
-                              <div
-                                className={cn(
-                                  'px-4 pt-3 pb-2 md:px-6',
-                                  zenMode && 'min-w-0 flex-1'
-                                )}
-                              >
-                                <ChatInput
-                                  activeSessionId={activeSessionId}
-                                  activeWorktreePath={activeWorktreePath}
-                                  activeProjectId={worktree?.project_id ?? null}
-                                  isSending={isSending}
-                                  executionMode={executionMode}
-                                  canSwitchBackendWithTab={
-                                    (session?.messages?.length ?? 0) === 0
-                                  }
-                                  onSubmit={handleSubmit}
-                                  onCancel={handleCancel}
-                                  onSwitchBackendWithTab={
-                                    handleTabBackendSwitch
-                                  }
-                                  onCommandExecute={handleCommandExecute}
-                                  onHasValueChange={setHasInputValue}
-                                  onSteerModifierChange={setSteerModifierActive}
-                                  onRegisterClearHandler={(
-                                    handler: (() => void) | null
-                                  ) => {
-                                    clearChatInputStateRef.current = handler
-                                  }}
-                                  onRegisterAttachHandler={handler => {
-                                    triggerChatAttachRef.current = handler
-                                  }}
-                                  formRef={formRef}
-                                  inputRef={inputRef}
-                                  installedBackends={installedBackends}
-                                  selectedBackend={selectedBackend}
+                            {/* Queued prompts - rendered as an extension above the chat input */}
+                            {activeSessionId &&
+                              currentQueuedMessages.length > 0 && (
+                                <QueuedPromptsPanel
+                                  key={activeSessionId}
+                                  sessionId={activeSessionId}
+                                  messages={currentQueuedMessages}
+                                  isSessionBusy={isSending || isWaitingForInput}
+                                  onRemove={handleRemoveQueuedMessage}
+                                  onSendNow={handleSendQueuedNow}
+                                  onEdit={handleEditQueuedMessage}
                                 />
-                              </div>
+                              )}
+                            {/* Input area - unified container with textarea and toolbar */}
+                            <form
+                              ref={formRef}
+                              onSubmit={handleSubmit}
+                              className={cn(
+                                'relative overflow-hidden border-t border-border bg-card transition-[background-color,box-shadow] duration-150 sm:rounded-lg sm:border',
+                                activeSessionId &&
+                                  currentQueuedMessages.length > 0 &&
+                                  'sm:rounded-t-none',
+                                isDragging &&
+                                  'ring-2 ring-primary ring-inset bg-primary/5'
+                              )}
+                              style={
+                                isMobile
+                                  ? { paddingBottom: 'var(--safe-area-bottom)' }
+                                  : undefined
+                              }
+                            >
+                              {/* Pending file preview (@ mentions) */}
+                              <FilePreview
+                                files={currentPendingFiles}
+                                onRemove={handleRemovePendingFile}
+                              />
 
-                              {/* Bottom toolbar */}
-                              {zenMode ? (
-                                <div className="shrink-0 pr-3">
-                                  <SendCancelButton
-                                    isSending={isSending}
-                                    canSend={
-                                      hasInputValue || hasPendingAttachments
-                                    }
-                                    willSteer={
-                                      isBackendAutoSteerEnabled(
-                                        selectedBackend,
-                                        preferences
-                                      ) ||
-                                      (steerModifierActive &&
-                                        isSteerCapableBackend(selectedBackend))
-                                    }
-                                    steerWithModifier={
-                                      steerModifierActive &&
-                                      !isBackendAutoSteerEnabled(
-                                        selectedBackend,
-                                        preferences
-                                      )
-                                    }
-                                    queuedMessageCount={
-                                      currentQueuedMessages.length
-                                    }
-                                    onCancel={handleCancel}
-                                  />
-                                </div>
-                              ) : (
-                                <div className={cn(zenMode && 'shrink-0')}>
-                                  <ChatToolbar
-                                    isSending={isSending}
-                                    hasPendingQuestions={hasPendingQuestions}
-                                    hasPendingAttachments={
-                                      hasPendingAttachments
-                                    }
-                                    hasInputValue={hasInputValue}
-                                    executionMode={executionMode}
-                                    selectedBackend={selectedBackend}
-                                    sessionHasMessages={
-                                      (session?.messages?.length ?? 0) > 0
-                                    }
-                                    selectedModel={selectedModel}
-                                    selectedProvider={selectedProvider}
-                                    providerLocked={
-                                      (session?.messages?.length ?? 0) > 0
-                                    }
-                                    selectedThinkingLevel={
-                                      selectedThinkingLevel
-                                    }
-                                    selectedEffortLevel={selectedEffortLevel}
-                                    useAdaptiveThinking={
-                                      useAdaptiveThinkingFlag
-                                    }
-                                    hideThinkingLevel={hideThinkingLevel}
-                                    baseBranch={
-                                      gitStatus?.base_branch ??
-                                      worktree?.base_branch ??
-                                      'main'
-                                    }
-                                    baseRemote={
-                                      gitStatus?.base_remote ??
-                                      worktree?.base_remote
-                                    }
-                                    uncommittedAdded={uncommittedAdded}
-                                    uncommittedRemoved={uncommittedRemoved}
-                                    branchDiffAdded={branchDiffAdded}
-                                    branchDiffRemoved={branchDiffRemoved}
-                                    prUrl={worktree?.pr_url}
-                                    prNumber={worktree?.pr_number}
-                                    displayStatus={displayStatus}
-                                    checkStatus={checkStatus}
-                                    mergeableStatus={mergeableStatus}
-                                    activeWorktreePath={activeWorktreePath}
-                                    worktreeId={activeWorktreeId ?? null}
-                                    activeSessionId={activeSessionId}
-                                    projectId={worktree?.project_id}
-                                    runScripts={runScripts}
-                                    loadedIssueContexts={
-                                      loadedIssueContexts ?? []
-                                    }
-                                    loadedPRContexts={loadedPRContexts ?? []}
-                                    loadedSecurityContexts={
-                                      loadedSecurityContexts ?? []
-                                    }
-                                    loadedAdvisoryContexts={
-                                      loadedAdvisoryContexts ?? []
-                                    }
-                                    loadedLinearContexts={
-                                      loadedLinearContexts ?? []
-                                    }
-                                    loadedSentryContexts={
-                                      loadedSentryContexts ?? []
-                                    }
-                                    attachedSavedContexts={
-                                      attachedSavedContexts ?? []
-                                    }
-                                    onOpenMagicModal={handleOpenMagicModal}
-                                    onSaveContext={handleSaveContext}
-                                    onLoadContext={handleLoadContext}
-                                    onCommit={handleCommit}
-                                    onCommitAndPush={
-                                      handleCommitAndPushWithPicker
-                                    }
-                                    onOpenPr={handleOpenPr}
-                                    onReview={() =>
-                                      setReviewMethodModalOpen(true)
-                                    }
-                                    onMerge={handleMerge}
-                                    onMergePr={handleMergePr}
-                                    onResolvePrConflicts={
-                                      handleResolvePrConflicts
-                                    }
-                                    onBackendModelChange={
-                                      handleToolbarBackendModelChange
-                                    }
-                                    onResolveConflicts={handleResolveConflicts}
-                                    hasOpenPr={Boolean(
-                                      worktree?.pr_number || worktree?.pr_url
-                                    )}
-                                    onSetDiffRequest={setDiffRequest}
-                                    installedBackends={installedBackends}
-                                    onModelChange={handleToolbarModelChange}
-                                    onProviderChange={
-                                      handleToolbarProviderChange
-                                    }
-                                    customCliProfiles={
-                                      preferences?.custom_cli_profiles ?? []
-                                    }
-                                    customCodexProviders={
-                                      preferences?.custom_codex_providers ?? []
-                                    }
-                                    onThinkingLevelChange={
-                                      handleToolbarThinkingLevelChange
-                                    }
-                                    onEffortLevelChange={
-                                      handleToolbarEffortLevelChange
-                                    }
-                                    onSetExecutionMode={
-                                      handleToolbarSetExecutionMode
-                                    }
-                                    onAttach={() =>
-                                      triggerChatAttachRef.current?.()
-                                    }
-                                    onCancel={handleCancel}
-                                    willSteer={
-                                      isBackendAutoSteerEnabled(
-                                        selectedBackend,
-                                        preferences
-                                      ) ||
-                                      (steerModifierActive &&
-                                        isSteerCapableBackend(selectedBackend))
-                                    }
-                                    steerWithModifier={
-                                      steerModifierActive &&
-                                      !isBackendAutoSteerEnabled(
-                                        selectedBackend,
-                                        preferences
-                                      )
-                                    }
-                                    queuedMessageCount={
-                                      currentQueuedMessages.length
-                                    }
-                                    availableMcpServers={availableMcpServers}
-                                    enabledMcpServers={enabledMcpServers}
-                                    onToggleMcpServer={handleToggleMcpServer}
-                                    onOpenProjectSettings={
-                                      handleOpenProjectSettings
-                                    }
-                                    onRunCommand={handleRunCommand}
-                                    packageScripts={packageScripts}
-                                    favoritePackageScripts={
-                                      favoritePackageScripts
-                                    }
-                                    onRunPackageScript={handleRunPackageScript}
-                                    onToggleFavoritePackageScript={
-                                      handleToggleFavoritePackageScript
-                                    }
-                                  />
+                              {/* Pending image preview */}
+                              <ImagePreview
+                                images={currentPendingImages}
+                                onRemove={handleRemovePendingImage}
+                              />
+
+                              {/* Pending text file preview */}
+                              <TextFilePreview
+                                textFiles={currentPendingTextFiles}
+                                onRemove={handleRemovePendingTextFile}
+                                sessionId={activeSessionId}
+                              />
+
+                              {/* Pending skills preview */}
+                              {currentPendingSkills.length > 0 && (
+                                <div className="px-4 md:px-6 pt-2 flex flex-wrap gap-2">
+                                  {currentPendingSkills.map(skill => (
+                                    <SkillBadge
+                                      key={skill.id}
+                                      skill={skill}
+                                      onRemove={() =>
+                                        handleRemovePendingSkill(skill.id)
+                                      }
+                                    />
+                                  ))}
                                 </div>
                               )}
-                            </div>
 
-                            {/* [STRAJK FORK] Collapse button — bottom-right
-                                corner of the input. Tapping it hides the whole
-                                input into the bottom-right bubble. */}
-                            <button
-                              type="button"
-                              onClick={() => setInputCollapsed(true)}
-                              aria-label="Collapse prompt input"
-                              className="absolute bottom-2 right-2 z-20 flex size-7 items-center justify-center rounded-md text-muted-foreground/60 transition-colors hover:bg-accent/50 hover:text-foreground"
-                            >
-                              <ChevronDown className="size-4" />
-                            </button>
-                          </form>
-
-                          {/* Side panel widgets (Tasks + Agents) for wide screens */}
-                          {!zenMode &&
-                            !terminalPanelOpen &&
-                            (activeTodos.length > 0 ||
-                              activeAgents.length > 0) && (
-                              <div className="hidden xl:flex flex-col gap-2 absolute left-full bottom-0 ml-3 w-64 z-20">
-                                {activeTodos.length > 0 &&
-                                  (dismissedTodoMessageId === null ||
-                                    (todoSourceMessageId !== null &&
-                                      todoSourceMessageId !==
-                                        dismissedTodoMessageId)) && (
+                              {/* Task widget - inline fallback for narrow screens */}
+                              {!zenMode &&
+                                activeTodos.length > 0 &&
+                                (dismissedTodoMessageId === null ||
+                                  (todoSourceMessageId !== null &&
+                                    todoSourceMessageId !==
+                                      dismissedTodoMessageId)) && (
+                                  <div
+                                    className={
+                                      terminalPanelOpen
+                                        ? 'px-4 md:px-6 pt-2'
+                                        : 'px-4 md:px-6 pt-2 xl:hidden'
+                                    }
+                                  >
                                     <TodoWidget
                                       todos={normalizeTodosForDisplay(
                                         activeTodos,
@@ -4141,12 +3846,23 @@ export function ChatWindow({
                                         )
                                       }
                                     />
-                                  )}
-                                {activeAgents.length > 0 &&
-                                  (dismissedAgentMessageId === null ||
-                                    (agentSourceMessageId !== null &&
-                                      agentSourceMessageId !==
-                                        dismissedAgentMessageId)) && (
+                                  </div>
+                                )}
+
+                              {/* Agent widget - inline fallback for narrow screens */}
+                              {!zenMode &&
+                                activeAgents.length > 0 &&
+                                (dismissedAgentMessageId === null ||
+                                  (agentSourceMessageId !== null &&
+                                    agentSourceMessageId !==
+                                      dismissedAgentMessageId)) && (
+                                  <div
+                                    className={
+                                      terminalPanelOpen
+                                        ? 'px-4 md:px-6 pt-2'
+                                        : 'px-4 md:px-6 pt-2 xl:hidden'
+                                    }
+                                  >
                                     <AgentWidget
                                       agents={activeAgents}
                                       isStreaming={agentIsFromStreaming}
@@ -4157,12 +3873,310 @@ export function ChatWindow({
                                         )
                                       }
                                     />
+                                  </div>
+                                )}
+
+                              <div
+                                className={cn(
+                                  zenMode &&
+                                    'flex items-center overflow-hidden',
+                                  zenMode && 'max-h-20'
+                                )}
+                              >
+                                {/* Textarea section */}
+                                <div
+                                  className={cn(
+                                    'px-4 pt-3 pb-2 md:px-6',
+                                    zenMode && 'min-w-0 flex-1'
                                   )}
+                                >
+                                  <ChatInput
+                                    activeSessionId={activeSessionId}
+                                    activeWorktreePath={activeWorktreePath}
+                                    activeProjectId={
+                                      worktree?.project_id ?? null
+                                    }
+                                    isSending={isSending}
+                                    executionMode={executionMode}
+                                    canSwitchBackendWithTab={
+                                      (session?.messages?.length ?? 0) === 0
+                                    }
+                                    onSubmit={handleSubmit}
+                                    onCancel={handleCancel}
+                                    onSwitchBackendWithTab={
+                                      handleTabBackendSwitch
+                                    }
+                                    onHasValueChange={setHasInputValue}
+                                    onSteerModifierChange={
+                                      setSteerModifierActive
+                                    }
+                                    onRegisterClearHandler={(
+                                      handler: (() => void) | null
+                                    ) => {
+                                      clearChatInputStateRef.current = handler
+                                    }}
+                                    onRegisterAttachHandler={handler => {
+                                      triggerChatAttachRef.current = handler
+                                    }}
+                                    formRef={formRef}
+                                    inputRef={inputRef}
+                                    installedBackends={installedBackends}
+                                    selectedBackend={selectedBackend}
+                                  />
+                                </div>
+
+                                {/* Bottom toolbar */}
+                                {zenMode ? (
+                                  <div className="shrink-0 pr-3">
+                                    <SendCancelButton
+                                      isSending={isSending}
+                                      canSend={
+                                        hasInputValue || hasPendingAttachments
+                                      }
+                                      willSteer={
+                                        isBackendAutoSteerEnabled(
+                                          selectedBackend,
+                                          preferences
+                                        ) ||
+                                        (steerModifierActive &&
+                                          isSteerCapableBackend(
+                                            selectedBackend
+                                          ))
+                                      }
+                                      steerWithModifier={
+                                        steerModifierActive &&
+                                        !isBackendAutoSteerEnabled(
+                                          selectedBackend,
+                                          preferences
+                                        )
+                                      }
+                                      queuedMessageCount={
+                                        currentQueuedMessages.length
+                                      }
+                                      onCancel={handleCancel}
+                                    />
+                                  </div>
+                                ) : (
+                                  <div className={cn(zenMode && 'shrink-0')}>
+                                    <ChatToolbar
+                                      isSending={isSending}
+                                      hasPendingQuestions={hasPendingQuestions}
+                                      hasPendingAttachments={
+                                        hasPendingAttachments
+                                      }
+                                      hasInputValue={hasInputValue}
+                                      executionMode={executionMode}
+                                      selectedBackend={selectedBackend}
+                                      sessionHasMessages={
+                                        (session?.messages?.length ?? 0) > 0
+                                      }
+                                      selectedModel={selectedModel}
+                                      selectedProvider={selectedProvider}
+                                      providerLocked={
+                                        (session?.messages?.length ?? 0) > 0
+                                      }
+                                      selectedThinkingLevel={
+                                        selectedThinkingLevel
+                                      }
+                                      selectedEffortLevel={selectedEffortLevel}
+                                      useAdaptiveThinking={
+                                        useAdaptiveThinkingFlag
+                                      }
+                                      hideThinkingLevel={hideThinkingLevel}
+                                      baseBranch={
+                                        gitStatus?.base_branch ??
+                                        worktree?.base_branch ??
+                                        'main'
+                                      }
+                                      baseRemote={
+                                        gitStatus?.base_remote ??
+                                        worktree?.base_remote
+                                      }
+                                      uncommittedAdded={uncommittedAdded}
+                                      uncommittedRemoved={uncommittedRemoved}
+                                      branchDiffAdded={branchDiffAdded}
+                                      branchDiffRemoved={branchDiffRemoved}
+                                      prUrl={worktree?.pr_url}
+                                      prNumber={worktree?.pr_number}
+                                      displayStatus={displayStatus}
+                                      checkStatus={checkStatus}
+                                      mergeableStatus={mergeableStatus}
+                                      activeWorktreePath={activeWorktreePath}
+                                      worktreeId={activeWorktreeId ?? null}
+                                      activeSessionId={activeSessionId}
+                                      projectId={worktree?.project_id}
+                                      runScripts={runScripts}
+                                      loadedIssueContexts={
+                                        loadedIssueContexts ?? []
+                                      }
+                                      loadedPRContexts={loadedPRContexts ?? []}
+                                      loadedSecurityContexts={
+                                        loadedSecurityContexts ?? []
+                                      }
+                                      loadedAdvisoryContexts={
+                                        loadedAdvisoryContexts ?? []
+                                      }
+                                      loadedLinearContexts={
+                                        loadedLinearContexts ?? []
+                                      }
+                                      loadedSentryContexts={
+                                        loadedSentryContexts ?? []
+                                      }
+                                      attachedSavedContexts={
+                                        attachedSavedContexts ?? []
+                                      }
+                                      onOpenMagicModal={handleOpenMagicModal}
+                                      onSaveContext={handleSaveContext}
+                                      onLoadContext={handleLoadContext}
+                                      onCommit={handleCommit}
+                                      onCommitAndPush={
+                                        handleCommitAndPushWithPicker
+                                      }
+                                      onOpenPr={handleOpenPr}
+                                      onReview={() =>
+                                        setReviewMethodModalOpen(true)
+                                      }
+                                      onMerge={handleMerge}
+                                      onMergePr={handleMergePr}
+                                      onResolvePrConflicts={
+                                        handleResolvePrConflicts
+                                      }
+                                      onBackendModelChange={
+                                        handleToolbarBackendModelChange
+                                      }
+                                      onResolveConflicts={
+                                        handleResolveConflicts
+                                      }
+                                      hasOpenPr={Boolean(
+                                        worktree?.pr_number || worktree?.pr_url
+                                      )}
+                                      onSetDiffRequest={setDiffRequest}
+                                      installedBackends={installedBackends}
+                                      onModelChange={handleToolbarModelChange}
+                                      onProviderChange={
+                                        handleToolbarProviderChange
+                                      }
+                                      customCliProfiles={
+                                        preferences?.custom_cli_profiles ?? []
+                                      }
+                                      customCodexProviders={
+                                        preferences?.custom_codex_providers ??
+                                        []
+                                      }
+                                      onThinkingLevelChange={
+                                        handleToolbarThinkingLevelChange
+                                      }
+                                      onEffortLevelChange={
+                                        handleToolbarEffortLevelChange
+                                      }
+                                      onSetExecutionMode={
+                                        handleToolbarSetExecutionMode
+                                      }
+                                      onAttach={() =>
+                                        triggerChatAttachRef.current?.()
+                                      }
+                                      onCancel={handleCancel}
+                                      willSteer={
+                                        isBackendAutoSteerEnabled(
+                                          selectedBackend,
+                                          preferences
+                                        ) ||
+                                        (steerModifierActive &&
+                                          isSteerCapableBackend(
+                                            selectedBackend
+                                          ))
+                                      }
+                                      steerWithModifier={
+                                        steerModifierActive &&
+                                        !isBackendAutoSteerEnabled(
+                                          selectedBackend,
+                                          preferences
+                                        )
+                                      }
+                                      queuedMessageCount={
+                                        currentQueuedMessages.length
+                                      }
+                                      availableMcpServers={availableMcpServers}
+                                      enabledMcpServers={enabledMcpServers}
+                                      onToggleMcpServer={handleToggleMcpServer}
+                                      onOpenProjectSettings={
+                                        handleOpenProjectSettings
+                                      }
+                                      onRunCommand={handleRunCommand}
+                                      packageScripts={packageScripts}
+                                      favoritePackageScripts={
+                                        favoritePackageScripts
+                                      }
+                                      onRunPackageScript={
+                                        handleRunPackageScript
+                                      }
+                                      onToggleFavoritePackageScript={
+                                        handleToggleFavoritePackageScript
+                                      }
+                                    />
+                                  </div>
+                                )}
                               </div>
-                            )}
+
+                              {/* [STRAJK FORK] Collapse button — bottom-right
+                                corner of the input. Tapping it hides the whole
+                                input into the bottom-right bubble. */}
+                              <button
+                                type="button"
+                                onClick={() => setInputCollapsed(true)}
+                                aria-label="Collapse prompt input"
+                                className="absolute bottom-2 right-2 z-20 flex size-7 items-center justify-center rounded-md text-muted-foreground/60 transition-colors hover:bg-accent/50 hover:text-foreground"
+                              >
+                                <ChevronDown className="size-4" />
+                              </button>
+                            </form>
+
+                            {/* Side panel widgets (Tasks + Agents) for wide screens */}
+                            {!zenMode &&
+                              !terminalPanelOpen &&
+                              (activeTodos.length > 0 ||
+                                activeAgents.length > 0) && (
+                                <div className="hidden xl:flex flex-col gap-2 absolute left-full bottom-0 ml-3 w-64 z-20">
+                                  {activeTodos.length > 0 &&
+                                    (dismissedTodoMessageId === null ||
+                                      (todoSourceMessageId !== null &&
+                                        todoSourceMessageId !==
+                                          dismissedTodoMessageId)) && (
+                                      <TodoWidget
+                                        todos={normalizeTodosForDisplay(
+                                          activeTodos,
+                                          isFromStreaming
+                                        )}
+                                        isStreaming={isSending}
+                                        onClose={() =>
+                                          setDismissedTodoMessageId(
+                                            todoSourceMessageId ??
+                                              '__streaming__'
+                                          )
+                                        }
+                                      />
+                                    )}
+                                  {activeAgents.length > 0 &&
+                                    (dismissedAgentMessageId === null ||
+                                      (agentSourceMessageId !== null &&
+                                        agentSourceMessageId !==
+                                          dismissedAgentMessageId)) && (
+                                      <AgentWidget
+                                        agents={activeAgents}
+                                        isStreaming={agentIsFromStreaming}
+                                        onClose={() =>
+                                          setDismissedAgentMessageId(
+                                            agentSourceMessageId ??
+                                              '__streaming__'
+                                          )
+                                        }
+                                      />
+                                    )}
+                                </div>
+                              )}
+                          </div>
                         </div>
                       </div>
-                    </div>
                     )}
 
                     {/* [STRAJK FORK] Floating expand bubble shown while the

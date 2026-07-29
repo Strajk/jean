@@ -71,7 +71,6 @@ interface ChatInputProps {
   onSubmit: (e: React.FormEvent, options?: { forceSteer?: boolean }) => void
   onCancel: () => void
   onSwitchBackendWithTab?: () => void
-  onCommandExecute?: (command: ClaudeCommand) => void
   onHasValueChange?: (hasValue: boolean) => void
   onRegisterClearHandler?: (clearHandler: (() => void) | null) => void
   onRegisterAttachHandler?: (attachHandler: (() => void) | null) => void
@@ -92,7 +91,6 @@ export const ChatInput = memo(function ChatInput({
   onSubmit,
   onCancel,
   onSwitchBackendWithTab,
-  onCommandExecute,
   onHasValueChange,
   onRegisterClearHandler,
   onRegisterAttachHandler,
@@ -1305,26 +1303,47 @@ export const ChatInput = memo(function ChatInput({
         return
       }
 
-      // Clear input
-      if (inputRef.current) {
-        inputRef.current.value = ''
-        valueRef.current = ''
+      // CUSTOMIZATION (commands-editable-before-submit): upstream Jean executes
+      // a picked command immediately (clear input + onCommandExecute). That auto-
+      // sends before you can add arguments/context. Instead, insert a "/name "
+      // literal — like the built-in /goal — so the command stays editable and is
+      // only sent on manual submit. The submit path already resolves a leading
+      // "/name args" into the real command (see useMessageSending handleSubmit).
+      const literal = `/${command.name} `
+      const triggerIndex = slashTriggerIndex
+      if (triggerIndex !== null && inputRef.current) {
+        const currentValue = valueRef.current
+        const cursorPos = inputRef.current.selectionStart ?? currentValue.length
+        const beforeSlash = currentValue.slice(0, triggerIndex)
+        const afterQuery = currentValue.slice(cursorPos)
+        const newValue = beforeSlash + literal + afterQuery
+        const caretPos = beforeSlash.length + literal.length
+
+        // PERFORMANCE: update DOM directly, no React render (matches skill path)
+        inputRef.current.value = newValue
+        valueRef.current = newValue
+        resizeTextarea()
+
+        if (activeSessionId) {
+          useChatStore.getState().setInputDraft(activeSessionId, newValue)
+        }
+        onHasValueChangeRef.current?.(Boolean(newValue.trim()))
+
+        requestAnimationFrame(() => {
+          inputRef.current?.setSelectionRange(caretPos, caretPos)
+        })
       }
-      if (activeSessionId) {
-        useChatStore.getState().setInputDraft(activeSessionId, '')
-      }
-      resizeTextarea()
 
       // Reset slash popover state
       setSlashPopoverOpen(false)
       setSlashTriggerIndex(null)
       setSlashQuery('')
-      setShowHint(true)
+      setShowHint(false)
 
-      // Notify parent to execute command
-      onCommandExecute?.(command)
+      // Refocus input so the user can keep typing arguments before submitting
+      inputRef.current?.focus()
     },
-    [activeSessionId, inputRef, onCommandExecute, resizeTextarea]
+    [activeSessionId, slashTriggerIndex, inputRef, resizeTextarea]
   )
 
   // Determine if slash is at prompt start (for enabling commands)
