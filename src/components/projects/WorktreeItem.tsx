@@ -1039,7 +1039,7 @@ export function WorktreeItem({
         {/* Expandable session list — grouped by status or flat chronological */}
         {isExpanded &&
           (groupByStatus ? sessionGroups.length > 0 : flatCards.length > 0) && (
-            <div className={cn('border-l border-border/40 py-0.5', 'ml-4')}>
+            <div className={cn('border-l border-border/40 py-0.5', 'ml-3')}>
               {groupByStatus
                 ? sessionGroups.map(group => {
                     const groupConfig = statusConfig[group.indicatorStatus]
@@ -1087,7 +1087,7 @@ export function WorktreeItem({
                               <button
                                 type="button"
                                 className={cn(
-                                  'flex w-full items-center gap-1.5 pl-5 py-1 cursor-pointer text-sm truncate text-left',
+                                  'flex w-full items-center gap-1.5 pl-3 py-1 cursor-pointer text-sm truncate text-left',
                                   isActiveSelected &&
                                     (isFinished
                                       ? 'text-foreground bg-green-500/[0.12] font-medium'
@@ -1189,7 +1189,7 @@ export function WorktreeItem({
                         <button
                           type="button"
                           className={cn(
-                            'flex w-full items-center gap-1.5 pl-5 py-1 cursor-pointer text-sm truncate text-left',
+                            'flex w-full items-center gap-1.5 pl-3 py-1 cursor-pointer text-sm truncate text-left',
                             isActiveSelected &&
                               (isFinished
                                 ? 'text-foreground bg-green-500/[0.12] font-medium'
