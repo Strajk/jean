@@ -167,13 +167,15 @@ describe('eventToShortcutString', () => {
         `Control should match ${shortcut} on non-mac`
       ).toBe(shortcut)
 
-      // macOS: Command is the platform mod key.
-      setPlatform({ isClientMacOS: true, isNativeApp: false })
+      // macOS native: Command is the platform mod key. (On macOS *web*,
+      // isModKeyEvent falls back to Control since the browser intercepts Cmd —
+      // covered by the non-mac Control assertion above.)
+      setPlatform({ isClientMacOS: true, isNativeApp: true })
       expect(
         eventToShortcutString(
           new KeyboardEvent('keydown', { ...key, ...modifiers, metaKey: true })
         ),
-        `Command should match ${shortcut} on mac`
+        `Command should match ${shortcut} on macOS native`
       ).toBe(shortcut)
     }
   })

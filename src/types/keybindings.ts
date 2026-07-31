@@ -787,11 +787,21 @@ export function eventToShortcutString(e: KeyboardEvent): ShortcutString | null {
   }
 
   const parts: string[] = []
-  if (isModKeyEvent(e)) parts.push('mod')
-  // On macOS, Cmd and Ctrl are separate physical keys. When both are held,
-  // emit mod+ctrl so we can distinguish Cmd+; (switch model) from
-  // Ctrl+Cmd+; (switch mode). b6330f13.
-  if (isClientMacOS && e.metaKey && e.ctrlKey) parts.push('ctrl')
+  // [strajk-fork] On macOS, Cmd and Ctrl are separate physical keys. When both
+  // are held, emit mod+ctrl so we can distinguish Cmd+; (switch model) from
+  // Ctrl+Cmd+; (switch mode). For the plain mod key: on macOS use the
+  // platform-precise rule (Cmd when native, Ctrl on web where the browser eats
+  // Cmd) via isModKeyEvent; off macOS accept either modifier so a shortcut
+  // works whichever mod key the user reaches for (the fork's default).
+  const modPressed = isClientMacOS
+    ? isModKeyEvent(e)
+    : e.metaKey || e.ctrlKey
+  if (isClientMacOS && e.metaKey && e.ctrlKey) {
+    parts.push('mod')
+    parts.push('ctrl')
+  } else if (modPressed) {
+    parts.push('mod')
+  }
   if (e.shiftKey) parts.push('shift')
   if (e.altKey) parts.push('alt')
 
