@@ -329,6 +329,17 @@ export function SessionContextMenuItems({
         <Link className="mr-2 h-4 w-4" />
         Copy Deep Link
       </ContextMenuItem>
+      {/* Copy the raw Jean session ID (upstream #601). */}
+      <ContextMenuItem
+        onSelect={() => {
+          void copyToClipboard(session.id)
+            .then(() => toast.success('Session ID copied'))
+            .catch(() => toast.error('Failed to copy session ID'))
+        }}
+      >
+        <Copy className="mr-2 h-4 w-4" />
+        Copy Session ID
+      </ContextMenuItem>
       {resumeCommand && (
         <ContextMenuItem
           disabled={createSession.isPending}

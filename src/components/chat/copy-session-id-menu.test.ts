@@ -2,8 +2,10 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
+// SessionChatModal's inline menu was unified into SessionContextMenuItems
+// (the shared component it now renders), so the item lives there.
 const sourceFiles = [
-  'src/components/chat/SessionChatModal.tsx',
+  'src/components/chat/SessionContextMenuItems.tsx',
   'src/components/chat/SessionListRow.tsx',
 ]
 

@@ -103,6 +103,8 @@ function card(sessionData: Session): SessionCardData {
     pendingPlanMessageId: null,
     label: null,
     recapDigest: null,
+    automaticStatus: 'completed',
+    statusOverride: null,
   }
 }
 
