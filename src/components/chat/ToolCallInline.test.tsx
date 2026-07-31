@@ -390,10 +390,12 @@ describe('ToolCallInline', () => {
 
     clickExpandTrigger()
 
-    // Expanded body must surface the actual command return, not only `$ command`
+    // Expanded body must surface the actual command return (issue #572). The
+    // command itself renders via the fork's syntax-highlighted ShellCommand*
+    // components (no `$ ` prefix, split across highlight spans), so we only
+    // assert the output here — the command text is covered by the collapsed row.
     expect(screen.getByText('Output:')).toBeInTheDocument()
     expect(screen.getByText(/total 8/)).toBeInTheDocument()
-    expect(screen.getByText(/\$ cd \/tmp; ls -la/)).toBeInTheDocument()
   })
 
   it('renders shell_command stdout the same way as Bash', () => {
