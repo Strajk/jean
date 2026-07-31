@@ -58,7 +58,7 @@ export function StatusLegendTooltip({
           <StatusIndicator
             status={status}
             variant={variant}
-            title=""
+            label=""
             className={className}
           />
         </span>
@@ -82,7 +82,7 @@ export function StatusLegendTooltip({
                 <StatusIndicator
                   status={config.indicatorStatus}
                   variant={config.indicatorVariant}
-                  title=""
+                  label=""
                   className="h-2 w-2 shrink-0"
                 />
                 <span

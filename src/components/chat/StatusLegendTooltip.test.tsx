@@ -17,8 +17,8 @@ const ALL_LABELS = [
   'Vibing',
   'Yoloing',
   'Waiting',
-  'Review',
-  'Permission',
+  'Review ready',
+  'Permission required',
   'Completed',
 ]
 
@@ -37,7 +37,7 @@ describe('StatusLegendTooltip', () => {
   it('highlights the current status and not the others', () => {
     render(<StatusLegendTooltip status="waiting" current="permission" />)
 
-    const current = screen.getByText('Permission')
+    const current = screen.getByText('Permission required')
     expect(current).toHaveClass('font-semibold')
     expect(current.closest('li')).toHaveClass('bg-accent')
 
