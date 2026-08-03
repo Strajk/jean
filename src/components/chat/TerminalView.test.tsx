@@ -31,6 +31,12 @@ vi.mock('@/hooks/useTerminalThemeSync', () => ({
 
 vi.mock('@/lib/environment', () => ({
   isNativeApp: () => isNativeApp(),
+  // [strajk-fork] The word-wrap toggle makes TerminalView read preferences, which
+  // pulls @/services/preferences into this test's import graph. Upstream's mock only
+  // stubs isNativeApp, so the module factory must also cover the exports that
+  // preferences.ts needs — otherwise vitest throws "No export is defined on the mock".
+  hasBackend: () => false,
+  hasBackendTransport: () => false,
 }))
 
 vi.mock('@/hooks/use-mobile', () => ({
