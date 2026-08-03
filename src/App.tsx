@@ -128,7 +128,10 @@ import { startDetachedSessionWindowEventSync } from './lib/detached-session-stat
 // checkForUpdates comment below for the full reasoning), so the auto-check is pure
 // noise. Flip to false only if we ever start shipping real signed updater artifacts.
 // Annotated as `boolean` (not inferred `true`) so the guard below doesn't make the
-// rest of checkForUpdates statically unreachable / trip lint.
+// rest of checkForUpdates statically unreachable / trip lint. The annotation is
+// therefore load-bearing, not redundant — upstream's no-inferrable-types rule can't
+// see that, so disable it here rather than widening at the use site.
+// eslint-disable-next-line @typescript-eslint/no-inferrable-types
 const SKIP_STARTUP_UPDATE_CHECK: boolean = true
 
 interface AutoFixStoppedEvent {
