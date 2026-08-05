@@ -440,7 +440,10 @@ describe('MessageItem', () => {
     expect(prose.compareDocumentPosition(toolsToggle)).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING
     )
-    expect(duration.compareDocumentPosition(toolsToggle)).toBe(
+    // [STRAJK FORK] The duration lives in the assistant footer row (with fork
+    // and copy) at the very bottom of the message, so it now follows the tool
+    // calls instead of sitting between the prose and them.
+    expect(toolsToggle.compareDocumentPosition(duration)).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING
     )
     expect(screen.getByText('Plan:')).toBeVisible()
@@ -500,6 +503,37 @@ describe('MessageItem', () => {
     render(<MessageItem {...baseProps} durationMs={23_000} />)
 
     expect(screen.getByText('23s')).toBeVisible()
+  })
+
+  // [STRAJK FORK] Guards the unified assistant footer: duration, fork and copy
+  // used to each render on their own line, which looked broken once fork was
+  // added. They must stay siblings in a single row.
+  it('renders duration, fork and copy on one footer row', () => {
+    render(
+      <MessageItem
+        {...baseProps}
+        durationMs={23_000}
+        message={{
+          ...baseMessage,
+          content: 'This is the assistant response.',
+          tool_calls: [],
+          content_blocks: [],
+        }}
+      />
+    )
+
+    const duration = screen.getByText('23s')
+    const fork = screen.getByRole('button', {
+      name: 'Fork session from this message',
+    })
+    const copy = screen.getByRole('button', {
+      name: 'Copy response to clipboard',
+    })
+    const footer = duration.parentElement
+
+    expect(footer).not.toBeNull()
+    expect(fork.parentElement).toBe(footer)
+    expect(copy.parentElement).toBe(footer)
   })
 
   it('copies an assistant response to the clipboard', async () => {

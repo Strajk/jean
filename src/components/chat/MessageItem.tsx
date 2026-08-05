@@ -77,6 +77,15 @@ import {
   stripFollowUpsFromMessage,
 } from './follow-ups-utils'
 
+/**
+ * [STRAJK FORK] Shared styling for the assistant footer actions (fork, copy).
+ * Lifted verbatim from upstream's copy button so both controls read as one
+ * set instead of two differently-weighted affordances on separate rows.
+ * Hidden until the message is hovered on fine-pointer devices.
+ */
+const ASSISTANT_FOOTER_BUTTON_CLASS =
+  'inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-1 text-[11px] cursor-pointer transition-colors text-muted-foreground/80 hover:bg-muted/50 hover:text-foreground focus-visible:text-foreground disabled:cursor-not-allowed disabled:opacity-50 [@media(pointer:fine)]:text-muted-foreground/0 [@media(pointer:fine)]:group-hover:text-muted-foreground/70'
+
 interface MessageItemProps {
   /** The message to render */
   message: ChatMessage
@@ -430,12 +439,17 @@ export const MessageItem = memo(function MessageItem({
     isDuplicatePlanTextBlock(displayContent, resolvedPlan.content)
   const shouldRenderDisplayContent =
     Boolean(showContent) && !isDuplicateAssistantPlanContent
-  const durationBadge =
-    message.role === 'assistant' && durationMs != null && durationMs > 0 ? (
-      <span className="mt-1 block min-h-4 text-xs leading-4 text-muted-foreground/40 tabular-nums font-mono">
-        {formatDuration(durationMs)}
-      </span>
-    ) : null
+  const durationText =
+    message.role === 'assistant' && durationMs != null && durationMs > 0
+      ? formatDuration(durationMs)
+      : null
+  // [STRAJK FORK] The duration now lives in the single assistant footer row
+  // together with fork + copy (see below) instead of hanging on its own line
+  // under the last text block. Upstream renders `durationBadge` from half a
+  // dozen places inside the content paths; keeping the binding and nulling it
+  // here leaves every one of those call sites byte-identical for rebases while
+  // the footer owns the visible badge.
+  const durationBadge = null
 
   const messageBoxContent = (
     <>
@@ -968,28 +982,56 @@ export const MessageItem = memo(function MessageItem({
         </span>
       )}
 
-      {/* [STRAJK FORK] Fork-at-message button lets users branch a session from
-          any past response without leaving the message they're reading.
-          Disabled while the mutation is in flight to prevent double-clicks
-          creating two identical forks. Copy is handled by the upstream copy
-          affordance on the assistant response block below. */}
-      {message.role === 'assistant' && showContent && (
-        <div className="mt-1 flex items-center gap-2 min-h-4">
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                onClick={handleForkAtMessage}
-                disabled={forkMutation.isPending}
-                className="p-0.5 rounded text-muted-foreground/40 hover:text-muted-foreground hover:bg-muted/50 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                <GitBranch className="size-3" />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent>Fork session from this message</TooltipContent>
-          </Tooltip>
-        </div>
-      )}
+      {/* [STRAJK FORK] Single footer row per assistant response: duration,
+          fork, copy. Upstream renders the duration inline after the last text
+          block and the copy button on its own right-aligned row below the
+          message; adding fork on top of that stacked three near-empty lines
+          under every response, so they're merged into one line here.
+          Fork lets users branch a session from any past response without
+          leaving the message they're reading; it's disabled while the mutation
+          is in flight to prevent double-clicks creating two identical forks. */}
+      {message.role === 'assistant' &&
+        (durationText || showContent || assistantResponse) && (
+          <div className="mt-1 flex min-h-4 items-center gap-1">
+            {durationText && (
+              <span className="px-0.5 text-xs leading-4 text-muted-foreground/40 tabular-nums font-mono">
+                {durationText}
+              </span>
+            )}
+            {showContent && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    aria-label="Fork session from this message"
+                    onClick={handleForkAtMessage}
+                    disabled={forkMutation.isPending}
+                    className={ASSISTANT_FOOTER_BUTTON_CLASS}
+                  >
+                    <GitBranch className="h-3.5 w-3.5 shrink-0" />
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent>Fork session from this message</TooltipContent>
+              </Tooltip>
+            )}
+            {assistantResponse && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    aria-label="Copy response to clipboard"
+                    onClick={handleCopyAssistantResponse}
+                    className={ASSISTANT_FOOTER_BUTTON_CLASS}
+                  >
+                    <Copy className="h-3.5 w-3.5 shrink-0" />
+                    <span>Copy</span>
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent>Copy response</TooltipContent>
+              </Tooltip>
+            )}
+          </div>
+        )}
 
       {/* [STRAJK FORK] Clickable follow-up suggestions (see xx-recap-followups.md) */}
       {message.role === 'assistant' && followUps.length > 0 && (
@@ -1078,25 +1120,9 @@ export const MessageItem = memo(function MessageItem({
           className="group relative text-foreground/90 w-full min-w-0 break-words"
           data-message-id={message.id}
         >
+          {/* [STRAJK FORK] Upstream's right-aligned copy row moved into the
+              unified assistant footer inside `messageBoxContent`. */}
           {messageBoxContent}
-          {!zenMode && assistantResponse && (
-            <div className="mt-1 flex justify-end">
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <button
-                    type="button"
-                    aria-label="Copy response to clipboard"
-                    onClick={handleCopyAssistantResponse}
-                    className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-1 text-[11px] cursor-pointer transition-colors text-muted-foreground/80 hover:bg-muted/50 hover:text-foreground focus-visible:text-foreground [@media(pointer:fine)]:text-muted-foreground/0 [@media(pointer:fine)]:group-hover:text-muted-foreground/70"
-                  >
-                    <Copy className="h-3.5 w-3.5 shrink-0" />
-                    <span>Copy</span>
-                  </button>
-                </TooltipTrigger>
-                <TooltipContent>Copy response</TooltipContent>
-              </Tooltip>
-            </div>
-          )}
         </div>
       )}
     </div>
