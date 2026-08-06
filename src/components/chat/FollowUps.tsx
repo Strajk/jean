@@ -15,6 +15,11 @@ import { ArrowUpRight } from 'lucide-react'
 // threaded prop: the chips live inside the same ChatWindow as the input, so the
 // event can't be lost across a remount, and the sessionId guard keeps a second
 // mounted ChatWindow (modal/detached) from also reacting.
+//
+// Styled as plain lines of clickable text (no borders/pills) to match
+// StewardPanel — the two render in the same slot at the end of the conversation
+// and are conceptually the same thing ("what would you send next"), so looking
+// different was pure noise. See xx-recap-followups.md / xx-steward.md.
 
 export const FOLLOWUP_PREFILL_EVENT = 'chat:prefill-input'
 
@@ -50,20 +55,27 @@ export const FollowUps = memo(function FollowUps({
   if (items.length === 0) return null
 
   return (
-    <div className="mt-3 flex flex-col gap-1.5">
-      <span className="text-xs font-medium text-muted-foreground/60">
-        Follow-ups
-      </span>
-      <div className="flex flex-col items-start gap-1.5">
+    <div className="mt-3 flex flex-col gap-1">
+      {/* Header mirrors StewardPanel's icon + label row. */}
+      <div className="flex items-center gap-1.5">
+        <ArrowUpRight className="size-3 text-muted-foreground/60" />
+        <span className="text-xs font-medium text-muted-foreground/60">
+          Follow-ups
+        </span>
+      </div>
+
+      <div className="flex flex-col items-start">
         {items.map((item, idx) => (
           <button
             key={`${idx}-${item}`}
             type="button"
             onClick={e => handleSelect(item, e)}
             title="Click to send · ⌥ click to edit in prompt first"
-            className="group flex max-w-full items-start gap-1.5 rounded-md border border-border/60 bg-muted/20 px-2.5 py-1.5 text-left text-sm text-foreground/80 transition-colors hover:border-border hover:bg-muted/50 hover:text-foreground cursor-pointer"
+            // Deliberately NOT full-width (Steward's rows are): a plain click
+            // here starts a run, so the hit area hugs the text instead of
+            // spanning the column and inviting stray clicks.
+            className="group flex max-w-full items-baseline gap-2 rounded px-1 py-0.5 text-left text-sm text-foreground/70 transition-colors hover:text-foreground cursor-pointer"
           >
-            <ArrowUpRight className="mt-0.5 size-3.5 shrink-0 text-muted-foreground/50 group-hover:text-muted-foreground" />
             <span className="min-w-0 break-words">{item}</span>
           </button>
         ))}

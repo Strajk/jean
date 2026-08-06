@@ -5,8 +5,8 @@ import type { StewardSuggestions } from '@/types/chat'
 // of the conversation (right after the last message) — same spirit as the
 // follow-up chips, and conceptually the same thing: "what would you send next".
 // Steward is just the smarter/slower variant. Rendered as plain lines of
-// clickable text (NOT badges/chips); the follow-up chips will be restyled to
-// match this later. The generating/loading state is NOT shown here — it's
+// clickable text (NOT badges/chips); the follow-up list matches this styling.
+// The generating/loading state is NOT shown here — it's
 // surfaced by spinning the Compass trigger in the prompt input instead, so the
 // suggestions area never shows a placeholder that shifts the layout.
 //
