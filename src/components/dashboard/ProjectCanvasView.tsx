@@ -148,6 +148,7 @@ import {
   flattenGroups,
   isActionableWaitingStatus,
 } from '@/components/chat/session-card-utils'
+import { sortSessionCardsByCreatedAtWithForks } from '@/components/chat/session-fork-order'
 import { WorktreeSetupCard } from '@/components/chat/WorktreeSetupCard'
 import { OpenInButton } from '@/components/open-in/OpenInButton'
 import { ScriptsButton } from '@/components/open-in/ScriptsButton'
@@ -1299,11 +1300,11 @@ export function ProjectCanvasView({ projectId }: ProjectCanvasViewProps) {
         return 0
       })
 
-      // Re-order by status group, or keep flat chronological order
+      // Re-order by status group, or flat chronological with forks after parent
       const groupByStatus = preferences?.sidebar_group_by_status ?? true
       const grouped = groupByStatus
         ? flattenGroups(groupCardsByStatus(cards))
-        : [...cards].sort((a, b) => a.session.created_at - b.session.created_at)
+        : sortSessionCardsByCreatedAtWithForks(cards)
       const latestActivityAt = getWorktreeLastActivity(
         filteredSessions,
         worktree.created_at

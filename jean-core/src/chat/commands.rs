@@ -1187,6 +1187,9 @@ pub async fn fork_session_at_message(
         session.cursor_chat_id = new_cursor_chat_id.clone();
         session.opencode_session_id = new_opencode_session_id.clone();
         session.message_count = Some(fork_message_count);
+        // Genealogy pointer for sidebar/tab adjacency sort: fork clusters
+        // immediately after its source. See frontend `sortWithForkAdjacency`.
+        session.forked_from_session_id = Some(source_session_id.clone());
 
         let new_id = session.id.clone();
         sessions.sessions.push(session.clone());
@@ -1220,6 +1223,9 @@ pub async fn fork_session_at_message(
         m.codex_thread_id = new_codex_thread_id;
         m.cursor_chat_id = new_cursor_chat_id;
         m.opencode_session_id = new_opencode_session_id;
+        // Genealogy (set on Session above; reaffirm on metadata for persistence
+        // across reloads — update_from_session may not have run yet).
+        m.forked_from_session_id = Some(source_session_id.clone());
         // Inherited settings.
         m.selected_model = source_metadata.selected_model.clone();
         m.selected_thinking_level = source_metadata.selected_thinking_level.clone();

@@ -225,6 +225,11 @@ export interface Session {
   order: number
   /** Unix timestamp when session was created */
   created_at: number
+  /**
+   * When set, this session was forked from another session. List UIs cluster
+   * the fork immediately after its parent (see sortWithForkAdjacency).
+   */
+  forked_from_session_id?: string
   /** Unix timestamp of last activity (latest run end/start, or created_at) */
   updated_at: number
   /** Unix timestamp of the last actual chat message in this session, when available */

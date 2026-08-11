@@ -780,6 +780,12 @@ pub struct Session {
     pub order: u32,
     /// Unix timestamp when session was created
     pub created_at: u64,
+    /// When set, this session was forked from another session in the same
+    /// worktree (or historically another worktree). UI lists cluster the fork
+    /// immediately after its parent via adjacency sort — see frontend
+    /// `sortWithForkAdjacency`. Absent on user-created sessions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub forked_from_session_id: Option<String>,
     /// Unix timestamp of last activity (latest run's ended_at/started_at, or created_at)
     pub updated_at: u64,
     /// Unix timestamp of the last actual chat message in this session, when available
@@ -1048,6 +1054,7 @@ impl Session {
                 .duration_since(std::time::UNIX_EPOCH)
                 .unwrap_or_default()
                 .as_secs(),
+            forked_from_session_id: None,
             updated_at: std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .unwrap_or_default()
@@ -1279,6 +1286,7 @@ impl SessionMetadata {
             name: self.name.clone(),
             order: self.order,
             created_at: self.created_at,
+            forked_from_session_id: self.forked_from_session_id.clone(),
             updated_at,
             last_message_at,
             messages: vec![], // Loaded separately from JSONL files
@@ -1356,6 +1364,7 @@ impl SessionMetadata {
     pub fn update_from_session(&mut self, session: &Session) {
         self.name = session.name.clone();
         self.order = session.order;
+        self.forked_from_session_id = session.forked_from_session_id.clone();
         self.backend = session.backend.clone();
         self.claude_session_id = session.claude_session_id.clone();
         self.codex_thread_id = session.codex_thread_id.clone();
@@ -1709,6 +1718,9 @@ pub struct SessionMetadata {
     pub order: u32,
     /// Unix timestamp when session was created
     pub created_at: u64,
+    /// Session this one was forked from (see `Session::forked_from_session_id`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub forked_from_session_id: Option<String>,
     /// Backend for this session (claude, codex, or opencode)
     #[serde(default)]
     pub backend: Backend,
@@ -1970,6 +1982,7 @@ impl SessionMetadata {
                 .duration_since(std::time::UNIX_EPOCH)
                 .unwrap_or_default()
                 .as_secs(),
+            forked_from_session_id: None,
             backend: Backend::default(),
             claude_session_id: None,
             codex_thread_id: None,

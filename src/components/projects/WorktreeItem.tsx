@@ -51,6 +51,7 @@ import {
   statusConfig,
   type SessionStatus,
 } from '@/components/chat/session-card-utils'
+import { sortSessionCardsByCreatedAtWithForks } from '@/components/chat/session-fork-order'
 import { isUnread } from '@/lib/session-utils'
 import { useCanvasStoreState } from '@/components/chat/hooks/useCanvasStoreState'
 import {
@@ -396,12 +397,11 @@ export function WorktreeItem({
     return groupCardsByStatus(allCards)
   }, [isExpanded, groupByStatus, allCards])
 
-  // Flat chronological list (sorted by created_at, oldest first)
+  // Flat chronological list (oldest first), with forks clustered after parent
+  // so a just-created fork doesn't jump to the bottom. See session-fork-order.
   const flatCards = useMemo(() => {
     if (!isExpanded || groupByStatus) return []
-    return [...allCards].sort(
-      (a, b) => a.session.created_at - b.session.created_at
-    )
+    return sortSessionCardsByCreatedAtWithForks(allCards)
   }, [isExpanded, groupByStatus, allCards])
 
   const handleChevronClick = useCallback(

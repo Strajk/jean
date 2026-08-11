@@ -42,6 +42,7 @@ import { useTerminalStore } from '@/store/terminal-store'
 import { clearSessionScrollState } from '@/components/chat/session-scroll-state'
 import { isNativeTerminalBackend } from '@/lib/native-cli-session'
 import { getResumeArgs } from '@/components/chat/session-card-utils'
+import { insertSessionAfterForkParent } from '@/components/chat/session-fork-order'
 import {
   bareCommandForBackend,
   isBareCliCommand,
@@ -947,11 +948,18 @@ export function useForkSessionAtMessage() {
           [worktreeId]: worktreePath,
         },
       })
-      // Pre-populate session cache and append to sessions list (matches backend order).
+      // Pre-populate session cache and insert after the parent so the list
+      // doesn't flash the fork at the bottom before adjacency sort / invalidate.
       queryClient.setQueryData(chatQueryKeys.session(newSession.id), newSession)
       queryClient.setQueryData<WorktreeSessions>(
         chatQueryKeys.sessions(worktreeId),
-        old => (old ? { ...old, sessions: [...old.sessions, newSession] } : old)
+        old =>
+          old
+            ? {
+                ...old,
+                sessions: insertSessionAfterForkParent(old.sessions, newSession),
+              }
+            : old
       )
       queryClient.invalidateQueries({
         queryKey: chatQueryKeys.sessions(worktreeId),

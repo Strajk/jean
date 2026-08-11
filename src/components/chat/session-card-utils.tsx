@@ -30,6 +30,7 @@ import {
   preferResolvedCliCommand,
 } from '@/services/cli-binary'
 import { findPlanFilePath, resolvePlanContent } from './tool-call-utils'
+import { sortCardsPreservingRelativeOrderWithForks } from './session-fork-order'
 
 /**
  * Lossless session status for canvas/sidebar/tabs/summaries.
@@ -957,7 +958,9 @@ const STATUS_GROUP_ORDER: {
 
 /** Group cards by status. Returns only non-empty groups.
  * - inProgress group: reversed so newest appears first
- * - review group: sorted by created_at (oldest first) */
+ * - review group: sorted by created_at (oldest first)
+ * - all groups: forks cluster after their parent when both share the group
+ *   (see sortWithForkAdjacency / xx-fork-session.md) */
 export function groupCardsByStatus(cards: SessionCardData[]): StatusGroup[] {
   return STATUS_GROUP_ORDER.map(({ key, title, indicatorStatus, statuses }) => {
     let filteredCards = cards.filter(c => statuses.includes(c.status))
@@ -971,6 +974,10 @@ export function groupCardsByStatus(cards: SessionCardData[]): StatusGroup[] {
         (a, b) => a.session.created_at - b.session.created_at
       )
     }
+    // Cluster forks after parent within this status bucket. Base order is
+    // whatever we just established (reverse for inProgress, chronological for
+    // review, input order for the rest) — adjacency preserves that among roots.
+    filteredCards = sortCardsPreservingRelativeOrderWithForks(filteredCards)
     return { key, title, indicatorStatus, cards: filteredCards }
   }).filter(g => g.cards.length > 0)
 }

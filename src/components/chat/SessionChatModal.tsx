@@ -98,6 +98,7 @@ import {
   resolveModalSessionId,
   sortSessionCardsForTabs,
 } from './session-tab-order'
+import { sortSessionCardsByCreatedAtWithForks } from './session-fork-order'
 import { useCanvasStoreState } from './hooks/useCanvasStoreState'
 import {
   ContextMenu,

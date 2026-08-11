@@ -62,6 +62,24 @@ describe('session tab ordering', () => {
       'old-waiting',
     ])
   })
+
+  // [STRAJK FORK] Fork adjacency has to survive upstream's recency sort: a fork
+  // is newer than its parent, so pure `updated_at` would float it to the top
+  // and away from the parent it belongs to.
+  it('keeps a newer fork next to its older parent instead of floating it to the top', () => {
+    const parent = card('parent', 'idle', 0, 100)
+    const other = card('other', 'idle', 1, 200)
+    const fork = card('fork', 'idle', 2, 300)
+    fork.session.forked_from_session_id = 'parent'
+
+    const sorted = sortSessionCardsForTabs([other, fork, parent])
+    expect(sorted.map(item => item.session.id)).toEqual([
+      'other',
+      'parent',
+      'fork',
+    ])
+  })
+
 })
 
 describe('resolveModalSessionId', () => {
