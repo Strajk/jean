@@ -205,13 +205,28 @@ export function HighlightThreadPanel() {
   // the panel is mounted (lost on close — fine for an MVP).
   const PANEL_WIDTH = 460
   const PANEL_HEIGHT = 460
-  // [STRAJK FORK] In the empty initial phase (no thread started yet) the panel
-  // is just the quote + a question input, so we keep it short and let it size
-  // to its content. This leaves the message underneath readable while the user
-  // decides what to ask. It grows to the full reading height once an answer
-  // starts streaming in.
-  const isInitial = !thread
-  const effectiveHeight = isInitial ? 200 : PANEL_HEIGHT
+  // Status is driven by the last (most recent / in-flight) turn.
+  const lastTurn = thread?.turns[thread.turns.length - 1]
+  const isStreaming = lastTurn?.status === 'streaming'
+  // Show the input whenever nothing is streaming: a brand-new thread (first
+  // question) or after the latest answer settled (follow-up question).
+  const showInput = !isStreaming
+  // Discard is offered once a thread exists and isn't mid-stream.
+  const canDiscard = Boolean(thread) && !isStreaming
+
+  // [STRAJK FORK] Stay compact until there is actual answer text to read.
+  // Previously `isInitial = !thread`, which ballooned the panel to full
+  // reading height as soon as the user hit Send (optimistic `startThread`),
+  // even while only "Thinking…" was shown. Compact covers:
+  //   - brand-new panel (no thread yet — quote + input only)
+  //   - submitted but still thinking (prompt + "Thinking…" + Cancel)
+  // Expand once any turn has streamed answer content (including reopening a
+  // finished / multi-turn thread).
+  const hasReadableAnswer = Boolean(
+    thread?.turns.some(t => t.answer.trim().length > 0)
+  )
+  const isCompact = !hasReadableAnswer
+  const effectiveHeight = isCompact ? 220 : PANEL_HEIGHT
   // Auto-computed selection anchor — used until the user drags the panel, after
   // which `pos` holds the explicit dragged position.
   const anchorLeft = Math.min(
@@ -225,15 +240,6 @@ export function HighlightThreadPanel() {
     : Math.max(8, target.y - effectiveHeight - 8)
   const left = pos?.left ?? anchorLeft
   const top = pos?.top ?? anchorTop
-
-  // Status is driven by the last (most recent / in-flight) turn.
-  const lastTurn = thread?.turns[thread.turns.length - 1]
-  const isStreaming = lastTurn?.status === 'streaming'
-  // Show the input whenever nothing is streaming: a brand-new thread (first
-  // question) or after the latest answer settled (follow-up question).
-  const showInput = !isStreaming
-  // Discard is offered once a thread exists and isn't mid-stream.
-  const canDiscard = Boolean(thread) && !isStreaming
 
   // [STRAJK FORK] Render through a portal to <body>. The panel is mounted deep
   // inside the messages area, whose ancestors form their own stacking contexts
@@ -254,11 +260,12 @@ export function HighlightThreadPanel() {
         left,
         top,
         width: PANEL_WIDTH,
-        // Initial phase: size to content (short). Once a thread exists: fixed
-        // tall reading box that the user can resize.
-        height: isInitial ? 'auto' : PANEL_HEIGHT,
+        // Compact phase (compose + thinking): size to content so the message
+        // underneath stays readable. Once answer text arrives: fixed tall
+        // reading box that the user can resize.
+        height: isCompact ? 'auto' : PANEL_HEIGHT,
         minWidth: 320,
-        minHeight: isInitial ? undefined : 240,
+        minHeight: isCompact ? undefined : 240,
         maxWidth: 'calc(100vw - 16px)',
         maxHeight: 'calc(100vh - 16px)',
       }}
@@ -312,13 +319,18 @@ export function HighlightThreadPanel() {
         </div>
       </div>
 
-      {/* Body — only rendered once a thread exists. In the initial phase the
-          panel stays short (quote + input) so the message underneath remains
-          readable; the input's placeholder already explains what to do, so we
-          skip a redundant hint here. Each turn is a Q/A pair; the thread can
-          have several when the user asks follow-ups. */}
+      {/* Body — only rendered once a thread exists. While still thinking (no
+          answer text yet) the panel stays compact so the source message stays
+          readable; it expands to the full reading height once answer content
+          arrives. Each turn is a Q/A pair; follow-ups append more turns. */}
       {thread && (
-        <div className="flex-1 overflow-y-auto p-3 text-sm select-text cursor-text space-y-3">
+        <div
+          className={
+            isCompact
+              ? 'p-3 text-sm select-text cursor-text space-y-3'
+              : 'flex-1 overflow-y-auto p-3 text-sm select-text cursor-text space-y-3'
+          }
+        >
           {thread.turns.map((turn, i) => {
             const isLast = i === thread.turns.length - 1
             const turnStreaming = turn.status === 'streaming'
@@ -343,7 +355,8 @@ export function HighlightThreadPanel() {
                   </div>
                 )}
                 {!turn.answer && turnStreaming && (
-                  <div className="text-xs text-muted-foreground italic">
+                  <div className="flex items-center gap-1.5 text-xs text-muted-foreground italic">
+                    <Loader2 className="size-3 animate-spin" />
                     Thinking…
                   </div>
                 )}
