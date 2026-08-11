@@ -33,3 +33,15 @@ jean-whatsnew:
     - Note any upstream commit that looks like it merged one of our proposed PRs/issues (grep `.strajk/customizations/` for "Issue submitted" / our PR branches), so we can retire that customization on next sync.
     - Suggest concrete follow-ups only when warranted (e.g. "sync now", "customization X needs re-implementing").
     - Include the checked time window and the state-file timestamp you wrote.
+
+    Bookkeeping — required, not optional (do this before updating the last-check timestamp):
+    - Always edit `.strajk/sync-notes.md` in the same run as the brief. The chat brief alone is not enough; `jean-sync-fork` reads this file as conflict radar.
+    - Read the existing file first and match its format (`<date> — <upstream ref/feature> → <our customization> — <risk> — <what to check>`).
+    - Append a dated section for this window under the open/active radar area (e.g. "From the YYYY-MM-DD whatsnew brief"), not buried only in chat.
+    - Required content when anything non-trivial landed or is open:
+      - Conflict risk entries (HIGH / MEDIUM / LOW / NONE) mapping upstream commits/files to named `.strajk/customizations/` specs, with the files and re-apply guidance.
+      - Watch-list updates for open PRs/issues that may land next and touch our surfaces.
+      - Retire/prune notes when upstream absorbed a customization, or mark "no customization retired this window" if none.
+    - If the window is empty (no commits/issues worth noting), still add a one-line dated note that the window was clean, so the next agent knows the brief ran.
+    - In the chat brief, explicitly say that `sync-notes.md` was updated (or that the window was clean and you wrote the empty-window note).
+    - Only after the brief is written *and* `sync-notes.md` is updated, write the new ISO timestamp to `.agents/cron-state/jean-whatsnew-last-check.txt`.
