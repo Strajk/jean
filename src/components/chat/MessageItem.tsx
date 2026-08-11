@@ -1051,6 +1051,7 @@ export const MessageItem = memo(function MessageItem({
         <div
           className="group flex max-w-[85%] min-w-0 flex-col items-end gap-1 sm:max-w-[70%]"
           data-message-id={message.id}
+          data-message-role={message.role}
         >
           <div
             className={cn(
@@ -1119,6 +1120,7 @@ export const MessageItem = memo(function MessageItem({
         <div
           className="group relative text-foreground/90 w-full min-w-0 break-words"
           data-message-id={message.id}
+          data-message-role={message.role}
         >
           {/* [STRAJK FORK] Upstream's right-aligned copy row moved into the
               unified assistant footer inside `messageBoxContent`. */}
