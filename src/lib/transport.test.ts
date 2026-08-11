@@ -247,6 +247,31 @@ describe('transport bootstrap', () => {
     })
   })
 
+  it('routes detached-session window creation to the native Tauri handler', async () => {
+    const tauriInvoke = vi.fn().mockResolvedValue(undefined)
+    const transport = await loadNativeTransportModule(tauriInvoke)
+
+    await transport.invoke('open_detached_session_window', {
+      sessionId: 'session-1',
+      worktreeId: 'worktree-1',
+      worktreePath: '/repo',
+      projectName: 'Jean',
+      sessionName: 'Investigate bug',
+    })
+
+    expect(tauriInvoke).toHaveBeenCalledWith('open_detached_session_window', {
+      sessionId: 'session-1',
+      worktreeId: 'worktree-1',
+      worktreePath: '/repo',
+      projectName: 'Jean',
+      sessionName: 'Investigate bug',
+    })
+    expect(tauriInvoke).not.toHaveBeenCalledWith(
+      'dispatch_core_command',
+      expect.anything()
+    )
+  })
+
   it('opens remote worktrees in local Zed via ssh:// targets', async () => {
     const tauriInvoke = vi.fn().mockResolvedValue(undefined)
     const transport = await loadRemoteNativeTransportModule(

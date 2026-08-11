@@ -151,6 +151,9 @@ function containNativeUnlisten(
 
 const DESKTOP_ONLY_COMMANDS = new Set([
   'set_window_vibrancy',
+  // [STRAJK FORK] Detached session windows must hit the Tauri shell handler,
+  // not jean-core dispatch, because only the desktop shell can create windows.
+  'open_detached_session_window',
   'send_native_notification',
   'read_clipboard_image',
   'write_clipboard_text',
