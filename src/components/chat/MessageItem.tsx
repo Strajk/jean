@@ -1014,7 +1014,10 @@ export const MessageItem = memo(function MessageItem({
                 <TooltipContent>Fork session from this message</TooltipContent>
               </Tooltip>
             )}
-            {assistantResponse && (
+            {/* Zen mode hides response chrome — upstream gated its own copy row
+                on !zenMode, and that gate has to survive the move into this
+                unified footer. */}
+            {!zenMode && assistantResponse && (
               <Tooltip>
                 <TooltipTrigger asChild>
                   <button
