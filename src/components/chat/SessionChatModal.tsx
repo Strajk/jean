@@ -21,8 +21,6 @@ import {
   PanelTopOpen,
   Play,
   Plus,
-  RotateCcw,
-  Trash2,
 } from 'lucide-react'
 import { ModalCloseButton } from '@/components/ui/modal-close-button'
 import { cn } from '@/lib/utils'
