@@ -994,6 +994,13 @@ pub async fn create_session(
         }
     };
 
+    // An explicit name is a deliberate choice by the caller (magic prompts, release
+    // notes, "Update PR #N", AI review sessions, MCP orchestrators), so the AI auto-namer
+    // must not clobber it on the first user message. That provenance is otherwise lost
+    // the moment we unwrap into `session_name`, and the namer's only gate is "has this
+    // session had a user message yet?" — which every session eventually passes.
+    let has_explicit_name = name.is_some();
+
     let session = with_sessions_mut(&app, &worktree_path, &worktree_id, |sessions| {
         // Generate name if not provided
         let session_number = sessions.next_session_number();
@@ -1004,6 +1011,7 @@ pub async fn create_session(
             sessions.sessions.len() as u32,
             backend_enum.clone(),
         );
+        session.session_naming_completed = has_explicit_name;
         session.primary_surface = primary_surface.clone();
         session.terminal_command = terminal_command.clone();
         session.terminal_command_args = terminal_command_args.clone().unwrap_or_default();
