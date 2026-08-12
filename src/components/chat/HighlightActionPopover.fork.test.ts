@@ -27,7 +27,7 @@ describe('toMarkdownQuote', () => {
 
 describe('resolveForkAssistantMessageId', () => {
   function mountMessages(
-    messages: Array<{ id: string; role: 'user' | 'assistant' }>
+    messages: { id: string; role: 'user' | 'assistant' }[]
   ) {
     const container = document.createElement('div')
     for (const m of messages) {
