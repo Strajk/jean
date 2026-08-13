@@ -27,6 +27,7 @@ import {
   TooltipContent,
 } from '@/components/ui/tooltip'
 import { Checkbox } from '@/components/ui/checkbox'
+import { MermaidBlock } from '@/components/ui/MermaidBlock'
 import { cn } from '@/lib/utils'
 import { getModifierSymbol } from '@/lib/platform'
 import { useChatStore } from '@/store/chat-store'
@@ -261,7 +262,8 @@ function openLocalFileLink(href: string | undefined): boolean {
   }
 
   const decodedHref = decodeURIComponent(href)
-  const isAbsolute = decodedHref.startsWith('/') || /^[a-z]:[\\/]/i.test(decodedHref)
+  const isAbsolute =
+    decodedHref.startsWith('/') || /^[a-z]:[\\/]/i.test(decodedHref)
   const rootPath = useChatStore.getState().activeWorktreePath
   if (!isAbsolute && !rootPath) return false
 
@@ -271,6 +273,22 @@ function openLocalFileLink(href: string | undefined): boolean {
     : `${rootPath?.replace(/[\\/]+$/, '')}${separator}${decodedHref.replace(/^[\\/]+/, '')}`
   useUIStore.getState().setViewingFilePath(path)
   return true
+}
+
+// A ```mermaid fence is rendered as a diagram instead of a code block. The
+// language lives on the <code> child that react-markdown nests inside <pre>, so
+// the swap has to happen at the <pre> level — otherwise the diagram would end up
+// wrapped in the code block's monospace/copy-button chrome.
+function findMermaidSource(children: ReactNode): string | null {
+  for (const child of Children.toArray(children)) {
+    if (!isValidElement(child)) continue
+    const props = child.props as { className?: string; children?: ReactNode }
+    if (!props.className?.split(/\s+/).includes('language-mermaid')) continue
+    // Fenced code always carries a trailing newline; drop it so the copied
+    // source matches what the model wrote.
+    return extractText(props.children).replace(/\n$/, '')
+  }
+  return null
 }
 
 function CodeBlock({ children }: { children: ReactNode }) {
@@ -488,7 +506,9 @@ function TableBlock({ children, tableOffset }: TableBlockProps) {
                 type="button"
                 onClick={handleToggleChecklist}
                 className={checklistEnabled ? activeBtnClass : btnClass}
-                aria-label={checklistEnabled ? 'Turn off checklist' : 'Toggle checklist'}
+                aria-label={
+                  checklistEnabled ? 'Turn off checklist' : 'Toggle checklist'
+                }
                 aria-pressed={checklistEnabled}
               >
                 <ListChecks className="size-4" />
@@ -501,7 +521,12 @@ function TableBlock({ children, tableOffset }: TableBlockProps) {
         )}
         <Tooltip>
           <TooltipTrigger asChild>
-            <button type="button" onClick={() => handleCopy('markdown')} aria-label="Copy as Markdown" className={btnClass}>
+            <button
+              type="button"
+              onClick={() => handleCopy('markdown')}
+              aria-label="Copy as Markdown"
+              className={btnClass}
+            >
               {copiedFormat === 'markdown' ? (
                 <Check className="size-4" />
               ) : (
@@ -513,7 +538,12 @@ function TableBlock({ children, tableOffset }: TableBlockProps) {
         </Tooltip>
         <Tooltip>
           <TooltipTrigger asChild>
-            <button type="button" onClick={() => handleCopy('tsv')} aria-label="Copy for spreadsheet" className={btnClass}>
+            <button
+              type="button"
+              onClick={() => handleCopy('tsv')}
+              aria-label="Copy for spreadsheet"
+              className={btnClass}
+            >
               {copiedFormat === 'tsv' ? (
                 <Check className="size-4" />
               ) : (
@@ -608,7 +638,13 @@ const components: Components = {
   },
 
   // Code blocks
-  pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
+  pre: ({ children }) => {
+    const mermaidSource = findMermaidSource(children)
+    if (mermaidSource !== null) {
+      return <MermaidBlock source={mermaidSource} />
+    }
+    return <CodeBlock>{children}</CodeBlock>
+  },
 
   // Images
   img: ({ src, alt }) => (
@@ -710,6 +746,15 @@ const components: Components = {
   td: ({ children }) => <td className="px-4 py-2.5">{children}</td>,
 }
 
+// Mermaid diagrams stay as plain source while streaming. remend auto-closes the
+// unterminated fence for display, so a half-emitted diagram parses as complete
+// on every frame — rendering it would flicker between partial pictures and parse
+// errors, and pay for a full layout per token. The completed message re-renders
+// without `streaming` and the diagram appears then.
+const streamingPre: Components['pre'] = ({ children }) => (
+  <CodeBlock>{children}</CodeBlock>
+)
+
 const streamingComponents: Components = {
   ...components,
   // whitespace-pre-wrap keeps mid-stream spaces visible under rapid reparse
@@ -720,6 +765,7 @@ const streamingComponents: Components = {
       {children}
     </p>
   ),
+  pre: streamingPre,
 }
 
 const toolCallComponents: Components = {
@@ -741,6 +787,7 @@ const toolCallStreamingComponents: Components = {
       {children}
     </p>
   ),
+  pre: streamingPre,
 }
 
 const compactComponents: Components = {

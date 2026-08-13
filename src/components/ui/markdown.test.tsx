@@ -262,9 +262,7 @@ describe('Markdown', () => {
 
     it('opens a file-shaped token at its line on Cmd/Ctrl+click', () => {
       invokeMock.mockClear()
-      render(
-        <Markdown>{'```bash\nls /abs/src/App.tsx:42\n```'}</Markdown>
-      )
+      render(<Markdown>{'```bash\nls /abs/src/App.tsx:42\n```'}</Markdown>)
 
       const link = screen.getByText('/abs/src/App.tsx:42')
       fireEvent.click(link, { metaKey: true })
@@ -277,9 +275,7 @@ describe('Markdown', () => {
 
     it('does not open on a plain click (leaves selection alone)', () => {
       invokeMock.mockClear()
-      render(
-        <Markdown>{'```bash\nls /abs/src/App.tsx:42\n```'}</Markdown>
-      )
+      render(<Markdown>{'```bash\nls /abs/src/App.tsx:42\n```'}</Markdown>)
 
       const link = screen.getByText('/abs/src/App.tsx:42')
       fireEvent.click(link)
@@ -330,6 +326,37 @@ describe('Markdown', () => {
         'open_file_in_default_app',
         expect.objectContaining({ path: '/abs/foo/bar.rs' })
       )
+    })
+  })
+
+  describe('mermaid diagrams', () => {
+    const DIAGRAM = '```mermaid\nflowchart TD\n  A --> B\n```'
+
+    it('routes a mermaid fence to the diagram block', async () => {
+      render(<Markdown>{DIAGRAM}</Markdown>)
+
+      // The diagram block replaces the code-block chrome entirely (its own
+      // toolbar labels the language and offers a source toggle once rendered).
+      expect(
+        await screen.findByLabelText('Copy diagram source')
+      ).toBeInTheDocument()
+      expect(screen.queryByLabelText('Copy code')).toBeNull()
+    })
+
+    it('keeps mermaid as a plain code block while streaming', () => {
+      // Streaming markdown is auto-closed for display, so a half-emitted diagram
+      // parses as complete every frame — rendering it would flicker.
+      render(<Markdown streaming>{DIAGRAM}</Markdown>)
+
+      expect(screen.getByLabelText('Copy code')).toBeInTheDocument()
+      expect(screen.queryByLabelText('Copy diagram source')).toBeNull()
+    })
+
+    it('leaves other languages on the code-block path', () => {
+      render(<Markdown>{'```ts\nconst a = 1\n```'}</Markdown>)
+
+      expect(screen.getByLabelText('Copy code')).toBeInTheDocument()
+      expect(screen.queryByLabelText('Copy diagram source')).toBeNull()
     })
   })
 })
