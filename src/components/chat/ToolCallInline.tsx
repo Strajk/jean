@@ -381,6 +381,7 @@ function formatCodexWebSearchExpanded(
 
 // Single source of truth for tool call row layout. Bump min-h-9/px-2.5 here, all rows update.
 // min-h ensures consistent baseline regardless of inline-content height (pill vs no-pill).
+// `.tool-call-row` is the CSS hook for ungrouped collapsed compaction (see App.css).
 export const TOOL_CALL_ROW_CLASS =
   'tool-call-row flex min-h-9 w-full items-center gap-1.5 px-2.5 py-1.5 text-xs text-muted-foreground hover:bg-muted/50 select-none min-w-0'
 

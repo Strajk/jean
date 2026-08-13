@@ -20,6 +20,7 @@ const preferenceState = vi.hoisted(() => ({
     | {
         expand_tool_calls_by_default?: boolean
         simplify_shell_tool_commands?: boolean
+        group_tool_calls_enabled?: boolean
       }
     | undefined,
 }))
@@ -57,6 +58,40 @@ describe('ToolCallInline', () => {
     inlineFileDiffProps.length = 0
     preferenceState.data = undefined
     resetToolCallExpansionStateForTests()
+  })
+
+  it('marks collapsed rows as flat when tool-call grouping is disabled', () => {
+    preferenceState.data = { group_tool_calls_enabled: false }
+
+    const { container } = render(
+      <ToolCallInline
+        toolCall={{
+          id: 'tool-flat-ungrouped',
+          name: 'Bash',
+          input: { command: 'echo hi' },
+        }}
+      />
+    )
+
+    const root = container.querySelector('.timeline-tool-flat')
+    expect(root).not.toBeNull()
+    expect(root).toHaveAttribute('data-state', 'closed')
+    expect(container.querySelector('.tool-call-row')).not.toBeNull()
+  })
+
+  it('does not flatten collapsed rows when tool-call grouping is on', () => {
+    const { container } = render(
+      <ToolCallInline
+        toolCall={{
+          id: 'tool-flat-grouped',
+          name: 'Bash',
+          input: { command: 'echo hi' },
+        }}
+      />
+    )
+
+    expect(container.querySelector('.timeline-tool-flat')).toBeNull()
+    expect(container.querySelector('.tool-call-row')).not.toBeNull()
   })
 
   it('keeps clickable file details at the compact tool-row font size', () => {
@@ -1040,6 +1075,26 @@ describe('StackedGroup', () => {
 })
 
 describe('TaskCallInline', () => {
+  it('marks collapsed task rows as flat when tool-call grouping is disabled', () => {
+    preferenceState.data = { group_tool_calls_enabled: false }
+
+    const { container } = render(
+      <TaskCallInline
+        taskToolCall={{
+          id: 'task-flat-ungrouped',
+          name: 'Task',
+          input: { description: 'Explore auth' },
+        }}
+        subToolCalls={[]}
+      />
+    )
+
+    const root = container.querySelector('.timeline-tool-flat')
+    expect(root).not.toBeNull()
+    expect(root).toHaveAttribute('data-state', 'closed')
+    expect(container.querySelector('.tool-call-row')).not.toBeNull()
+  })
+
   it('shows the subagent final report when expanded', () => {
     render(
       <TaskCallInline

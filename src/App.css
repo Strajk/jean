@@ -723,6 +723,8 @@ body:not(.native-app) kbd {
  * the row boxes are gone. Tighten the gap only between two adjacent borderless
  * tool rows — text/plan items keep the full gap because the rule only fires
  * when a .timeline-tool-flat row is immediately followed by another one.
+ * 0.125rem (was 0.25rem) keeps hover highlights from colliding while the
+ * tighter line-height already does most of the compaction.
  *
  * Tailwind v4's space-y-4 puts the gap on the PRECEDING element as
  * `margin-block-end` (not margin-top on the follower), so we shrink the leading
@@ -732,20 +734,34 @@ body:not(.native-app) kbd {
  * selector wins outright. See xx-ungroup-tool-calls.
  */
 .timeline-tool-flat:has(+ .timeline-tool-flat) {
-  margin-block-end: 0.25rem;
+  margin-block-end: 0.125rem;
 }
 
 /*
- * Flat (ungrouped) collapsed rows also shrink themselves: the shared row class
- * forces min-h-9 (2.25rem) + py-1.5 for the boxed look, which is too tall once
- * the box is gone. Only the collapsed state is shrunk (data-state=closed) — an
- * expanded row acts as a box header and keeps its normal height. Unlayered to
- * override the layered Tailwind utilities.
+ * Flat (ungrouped) collapsed rows also shrink themselves. The shared row class
+ * forces min-h-9 + py-1.5 for the boxed look, and chat `.font-mono` inherits a
+ * 1.5 line-height — both read too tall once the box is gone. Target `.tool-call-row`
+ * (the actual row) rather than the inner trigger: ToolCallInline puts the row
+ * class on a wrapper div, so shrinking only [data-slot=collapsible-trigger]
+ * never reduced the visible height. Only the collapsed state is shrunk
+ * (data-state=closed) — an expanded row acts as a box header and keeps its
+ * normal height. Unlayered to override the layered Tailwind utilities.
  */
-.timeline-tool-flat[data-state='closed'] [data-slot='collapsible-trigger'] {
-  min-height: 1.5rem;
-  padding-top: 0.125rem;
-  padding-bottom: 0.125rem;
+.timeline-tool-flat[data-state='closed'] {
+  line-height: 1.15;
+}
+
+.timeline-tool-flat[data-state='closed'] .tool-call-row {
+  min-height: 0;
+  padding-block: 0;
+  padding-inline: 0.25rem;
+  line-height: 1.15;
+  gap: 0.25rem;
+}
+
+.timeline-tool-flat[data-state='closed'] .tool-call-row svg {
+  width: 0.75rem;
+  height: 0.75rem;
 }
 
 /* [strajk-fork] Brief "you are here" flash on the message you jump to via the
