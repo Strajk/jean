@@ -248,10 +248,48 @@ export function shouldAllowKeybindingThroughOpenOverlay(
 }
 
 /**
- * Session bookmarks (RTS control-group style): Ctrl+Alt+<n> assigns the active
- * session to slot n, Ctrl+<n> jumps back to it. Helpers live at module scope so
- * the keydown handler can call them without extra closures/deps.
+ * Session bookmarks (RTS control-group style).
+ *
+ * - Option/Alt+<n> assigns the active session to slot n
+ * - Ctrl+<n> jumps back to it
+ *
+ * Assign used to require Ctrl+Option, which never matched the Option-only
+ * muscle memory. Ctrl+Option+<n> still assigns so the old combo is not a
+ * dead key. Helpers live at module scope so the keydown handler can call
+ * them without extra closures/deps.
  */
+export function matchSessionBookmarkShortcut(
+  e: Pick<
+    KeyboardEvent,
+    'code' | 'ctrlKey' | 'altKey' | 'metaKey' | 'shiftKey' | 'repeat'
+  >
+): { action: 'recall' | 'assign'; slot: number } | null {
+  if (e.repeat || e.metaKey || e.shiftKey) return null
+  const match = e.code.match(/^Digit([1-9])$/)
+  const slot = match?.[1] ? parseInt(match[1], 10) : NaN
+  if (!(slot >= 1 && slot <= 9)) return null
+  // Option/Alt (with or without Ctrl) assigns. Plain Ctrl recalls.
+  if (e.altKey) return { action: 'assign', slot }
+  if (e.ctrlKey) return { action: 'recall', slot }
+  return null
+}
+
+export function handleSessionBookmarkShortcut(
+  e: KeyboardEvent,
+  queryClient: QueryClient
+): boolean {
+  const match = matchSessionBookmarkShortcut(e)
+  if (!match) return false
+  e.preventDefault()
+  e.stopPropagation()
+  if (match.action === 'assign') {
+    assignSessionBookmark(match.slot, queryClient)
+  } else {
+    void recallSessionBookmark(match.slot, queryClient)
+  }
+  return true
+}
+
 function findSessionListItem(
   all: AllSessionsResponse | undefined,
   sessionId: string
@@ -1316,6 +1354,11 @@ export function useMainWindowEventListeners() {
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      // Bookmarks must run before eventToShortcutString. On macOS native that
+      // helper returns null for every Control chord (issue #615: Ctrl+T must
+      // reach the terminal), so a later bookmark check never saw Ctrl+<n>.
+      if (handleSessionBookmarkShortcut(e, queryClient)) return
+
       // Convert the keyboard event to our shortcut string format
       const shortcut = eventToShortcutString(e)
       if (!shortcut) return
@@ -1465,32 +1508,9 @@ export function useMainWindowEventListeners() {
         }
       }
 
-      // [STRAJK FORK] Session bookmarks (RTS control-group muscle memory).
-      // Uniform rule: Ctrl+digit is always a bookmark (recall, or assign with
-      // Alt), in every view — including while a session is open in the chat
-      // modal. Cmd+digit keeps all its existing behaviors in the branch below
-      // (worktree / dashboard / session-tab switching), since Ctrl returns here
-      // first — so this must run before that branch. We read raw e.ctrlKey/
-      // e.metaKey (not the shortcut string) because on macOS eventToShortcutString
-      // collapses both Cmd and Ctrl into "mod", making them indistinguishable.
-      if (e.ctrlKey && !e.metaKey && !e.shiftKey) {
-        const bookmarkMatch = e.code.match(/^Digit([1-9])$/)
-        const slot = bookmarkMatch?.[1] ? parseInt(bookmarkMatch[1], 10) : NaN
-        if (slot >= 1 && slot <= 9) {
-          e.preventDefault()
-          e.stopPropagation()
-          if (e.altKey) {
-            assignSessionBookmark(slot, queryClient)
-          } else {
-            void recallSessionBookmark(slot, queryClient)
-          }
-          return
-        }
-      }
-
       // Mod+1–9: switch session tabs (when modal open), dashboard tabs, or worktree by index
-      // Use platform mod (Cmd on macOS native, Ctrl elsewhere); Ctrl+digit is
-      // intercepted above as a bookmark, so this effectively handles Cmd+digit.
+      // Use platform mod (Cmd on macOS native, Ctrl elsewhere). Ctrl+digit is
+      // already handled as a bookmark at the top of this handler.
       if (isModKeyEvent(e) && !e.shiftKey && !e.altKey) {
         // Use e.code (physical key) since e.key can vary with CMD held on macOS
         const digitMatch = e.code.match(/^Digit(\d)$/)

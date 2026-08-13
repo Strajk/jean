@@ -4,9 +4,9 @@ import { devtools } from 'zustand/middleware'
 /**
  * Session bookmarks = RTS-style "control groups" for chat sessions.
  *
- * Assign the active session to a numbered slot with Ctrl+Alt+<1-9>, then jump
- * straight back to it with Ctrl+<1-9> — the same muscle memory as control
- * groups in Age of Empires / Red Alert (Ctrl+num to select a saved unit group).
+ * Assign the active session to a numbered slot with Option/Alt+<1-9>, then
+ * jump straight back to it with Ctrl+<1-9> — RTS control-group muscle memory
+ * (Ctrl+num recalls a saved group; Option+num assigns it).
  *
  * Persisted to localStorage (not the Tauri UIState backend) on purpose: this is
  * a self-contained, per-device convenience that should survive app restarts

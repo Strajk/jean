@@ -180,6 +180,20 @@ describe('eventToShortcutString', () => {
     }
   })
 
+  it('returns null for Ctrl+digit on macOS native so bookmark handling cannot use this helper', () => {
+    setPlatform({ isClientMacOS: true, isNativeApp: true })
+
+    expect(
+      eventToShortcutString(
+        new KeyboardEvent('keydown', {
+          key: '1',
+          code: 'Digit1',
+          ctrlKey: true,
+        })
+      )
+    ).toBeNull()
+  })
+
   it('does not treat Control as mod on macOS native so Ctrl+T reaches the terminal (issue #615)', () => {
     setPlatform({ isClientMacOS: true, isNativeApp: true })
 

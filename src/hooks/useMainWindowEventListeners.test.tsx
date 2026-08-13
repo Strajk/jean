@@ -18,6 +18,8 @@ import {
   shouldAllowKeybindingThroughOpenOverlay,
   shouldLetChatInputHandleAction,
   shouldLetPlanDialogHandleAction,
+  handleSessionBookmarkShortcut,
+  matchSessionBookmarkShortcut,
   switchActiveTerminalTabByIndexForShortcut,
   toggleActiveSessionSavedForShortcut,
   toggleActiveSessionUnreadForShortcut,
@@ -26,6 +28,7 @@ import {
 } from './useMainWindowEventListeners'
 import { chatQueryKeys } from '@/services/chat'
 import { projectsQueryKeys } from '@/services/projects'
+import { useSessionBookmarksStore } from '@/store/session-bookmarks-store'
 import { DEFAULT_KEYBINDINGS } from '@/types/keybindings'
 import type {
   AllSessionsResponse,
@@ -898,5 +901,164 @@ describe('selected sidebar expansion shortcut', () => {
     expect(
       useProjectsStore.getState().expandedWorktreeIds.has('sidebar-worktree')
     ).toBe(false)
+  })
+})
+
+function bookmarkKey(
+  digit: number,
+  modifiers: {
+    ctrlKey?: boolean
+    altKey?: boolean
+    metaKey?: boolean
+    shiftKey?: boolean
+    repeat?: boolean
+  } = {}
+) {
+  return new KeyboardEvent('keydown', {
+    key: String(digit),
+    code: `Digit${digit}`,
+    ...modifiers,
+  })
+}
+
+describe('session bookmark shortcuts', () => {
+  beforeEach(() => {
+    useSessionBookmarksStore.setState({ bookmarks: {} })
+    useChatStore.setState({
+      activeWorktreeId: 'worktree-1',
+      activeSessionIds: { 'worktree-1': 'session-1' },
+    })
+    useUIStore.setState({
+      sessionChatModalOpen: false,
+      sessionChatModalWorktreeId: null,
+    })
+    useProjectsStore.setState({
+      selectedProjectId: 'project-1',
+      selectedWorktreeId: 'worktree-1',
+    })
+  })
+
+  it('maps Ctrl+digit to recall and Option+digit to assign', () => {
+    expect(
+      matchSessionBookmarkShortcut(bookmarkKey(3, { ctrlKey: true }))
+    ).toEqual({ action: 'recall', slot: 3 })
+    expect(
+      matchSessionBookmarkShortcut(bookmarkKey(3, { altKey: true }))
+    ).toEqual({ action: 'assign', slot: 3 })
+    expect(
+      matchSessionBookmarkShortcut(
+        bookmarkKey(3, { ctrlKey: true, altKey: true })
+      )
+    ).toEqual({ action: 'assign', slot: 3 })
+  })
+
+  it('assigns from Option+digit even when macOS rewrites e.key to a special character', () => {
+    expect(
+      matchSessionBookmarkShortcut(
+        new KeyboardEvent('keydown', {
+          key: '¡',
+          code: 'Digit1',
+          altKey: true,
+        })
+      )
+    ).toEqual({ action: 'assign', slot: 1 })
+  })
+
+  it('ignores Cmd, Shift, repeats, and Digit0', () => {
+    expect(
+      matchSessionBookmarkShortcut(bookmarkKey(3, { metaKey: true }))
+    ).toBeNull()
+    expect(
+      matchSessionBookmarkShortcut(
+        bookmarkKey(3, { ctrlKey: true, shiftKey: true })
+      )
+    ).toBeNull()
+    expect(
+      matchSessionBookmarkShortcut(
+        bookmarkKey(3, { altKey: true, repeat: true })
+      )
+    ).toBeNull()
+    expect(
+      matchSessionBookmarkShortcut(bookmarkKey(0, { ctrlKey: true }))
+    ).toBeNull()
+  })
+
+  it('assigns the active session with Option+digit', () => {
+    const queryClient = new QueryClient()
+    const event = bookmarkKey(4, { altKey: true })
+    const preventDefault = vi.spyOn(event, 'preventDefault')
+
+    expect(handleSessionBookmarkShortcut(event, queryClient)).toBe(true)
+    expect(preventDefault).toHaveBeenCalled()
+    expect(useSessionBookmarksStore.getState().getBookmark(4)).toBe('session-1')
+  })
+
+  it('assigns from the session modal when the canvas worktree is cleared', () => {
+    const queryClient = new QueryClient()
+    useChatStore.setState({
+      activeWorktreeId: null,
+      activeSessionIds: { 'modal-worktree': 'session-modal' },
+    })
+    useUIStore.setState({
+      sessionChatModalOpen: true,
+      sessionChatModalWorktreeId: 'modal-worktree',
+    })
+
+    expect(
+      handleSessionBookmarkShortcut(
+        bookmarkKey(2, { altKey: true }),
+        queryClient
+      )
+    ).toBe(true)
+    expect(useSessionBookmarksStore.getState().getBookmark(2)).toBe(
+      'session-modal'
+    )
+  })
+
+  it('recalls a bookmarked session with Ctrl+digit even when Control is not a mod key', () => {
+    const queryClient = new QueryClient()
+    const session = {
+      id: 'session-1',
+      name: 'Bookmarked session',
+      order: 0,
+      created_at: 1,
+      updated_at: 2,
+      messages: [],
+    } as Session
+    queryClient.setQueryData<AllSessionsResponse>(['all-sessions'], {
+      entries: [
+        {
+          project_id: 'project-1',
+          project_name: 'Project',
+          worktree_id: 'worktree-1',
+          worktree_name: 'main',
+          worktree_path: '/tmp/wt',
+          sessions: [session],
+        },
+      ],
+    })
+    useSessionBookmarksStore.getState().assignBookmark(7, 'session-1')
+    useChatStore.setState({
+      activeWorktreeId: null,
+      activeSessionIds: {},
+    })
+
+    const event = bookmarkKey(7, { ctrlKey: true })
+
+    expect(handleSessionBookmarkShortcut(event, queryClient)).toBe(true)
+    expect(useChatStore.getState().activeSessionIds['worktree-1']).toBe(
+      'session-1'
+    )
+  })
+
+  it('does not treat Cmd+digit as a bookmark (session/worktree switching)', () => {
+    const queryClient = new QueryClient()
+    expect(
+      handleSessionBookmarkShortcut(
+        bookmarkKey(1, { metaKey: true }),
+        queryClient
+      )
+    ).toBe(false)
+    expect(useSessionBookmarksStore.getState().bookmarks).toEqual({})
   })
 })

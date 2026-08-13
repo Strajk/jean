@@ -22,6 +22,7 @@ import {
 import { toast } from 'sonner'
 import { copyToClipboard } from '@/lib/clipboard'
 import { isNativeApp } from '@/lib/environment'
+import { isClientMacOS } from '@/lib/platform'
 import { openDetachedSessionWindow } from '@/lib/detached-session-window'
 import { isActionable, isSaved, isUnread } from '@/lib/session-utils'
 import { setSessionUnreadState } from '@/services/session-read-state'
@@ -268,7 +269,7 @@ export function SessionContextMenuItems({
               </span>
               Slot {slot}
               <span className="ml-auto text-xs text-muted-foreground">
-                Ctrl+{slot}
+                {isClientMacOS ? `⌥${slot}` : `Alt+${slot}`}
               </span>
             </ContextMenuItem>
           ))}
