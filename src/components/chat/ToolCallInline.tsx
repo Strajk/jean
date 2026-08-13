@@ -1328,10 +1328,11 @@ function getToolDisplay(
       const filename = filePath ? getFilename(filePath) : filePath
       const limit = input.limit as number | undefined
       const offset = input.offset as number | undefined
-      const lineInfo = limit ? `${limit} lines` : ''
       return {
         icon: <FileText className="h-4 w-4 shrink-0" />,
-        label: lineInfo ? `Read ${lineInfo}` : 'Read',
+        // Keep the collapsed label as the tool verb. Limit/offset stay in
+        // the expanded body — "Read 20 lines" made adjacent rows uneven.
+        label: 'Read',
         detail: filename,
         filePath,
         expandedContent: filePath

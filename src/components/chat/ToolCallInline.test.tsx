@@ -371,7 +371,8 @@ describe('ToolCallInline', () => {
       />
     )
 
-    expect(screen.getByText('Read 20 lines')).toBeInTheDocument()
+    expect(screen.getByText('Read')).toBeInTheDocument()
+    expect(screen.queryByText(/20 lines/)).not.toBeInTheDocument()
     expect(screen.getByText('package.json')).toBeInTheDocument()
     expect(screen.queryByText(/unhandled tool/i)).not.toBeInTheDocument()
 

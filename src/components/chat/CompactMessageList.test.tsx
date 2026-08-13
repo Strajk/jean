@@ -143,8 +143,8 @@ describe('CompactMessageList', () => {
     expect(screen.getByRole('button', { name: /3 Read/ })).toBeVisible()
     fireEvent.click(screen.getByRole('button', { name: /3 Read/ }))
 
-    expect(screen.getAllByText('Read')).toHaveLength(2)
-    expect(screen.getByText('Read 20 lines')).toBeVisible()
+    expect(screen.getAllByText('Read')).toHaveLength(3)
+    expect(screen.queryByText(/lines/)).not.toBeInTheDocument()
     expect(screen.getByText('package.json')).toBeVisible()
   })
 
