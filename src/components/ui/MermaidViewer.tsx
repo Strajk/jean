@@ -1,8 +1,19 @@
 import { useCallback, useMemo, useState } from 'react'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
 import * as VisuallyHidden from '@radix-ui/react-visually-hidden'
-import { Check, Copy, Maximize, Minus, Plus, RotateCcw, X } from 'lucide-react'
+import {
+  Check,
+  Copy,
+  Download,
+  Maximize,
+  Minus,
+  Plus,
+  RotateCcw,
+  X,
+} from 'lucide-react'
+import { toast } from 'sonner'
 import { copyToClipboard } from '@/lib/clipboard'
+import { saveDiagramPng } from '@/lib/mermaid-export'
 import { cn } from '@/lib/utils'
 import { parseSvgSize } from '@/lib/mermaid-render'
 import { ZOOM_PRESETS, useDiagramPanZoom } from '@/hooks/useDiagramPanZoom'
@@ -28,11 +39,13 @@ export function MermaidViewer({
   source: string
 }) {
   const [copied, setCopied] = useState(false)
+  const [exporting, setExporting] = useState(false)
   const contentSize = useMemo(() => parseSvgSize(svg), [svg])
   const {
     viewportRef,
     view,
     dragging,
+    spaceHeld,
     transformStyle,
     fitToViewport,
     reset,
@@ -55,6 +68,19 @@ export function MermaidViewer({
     setTimeout(() => setCopied(false), 2000)
   }, [source])
 
+  const handleExportPng = useCallback(async () => {
+    if (exporting) return
+    setExporting(true)
+    try {
+      const result = await saveDiagramPng(svg)
+      if (result === 'saved') toast.success('Exported PNG')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Failed to export PNG')
+    } finally {
+      setExporting(false)
+    }
+  }, [svg, exporting])
+
   const percent = Math.round(view.scale * 100)
 
   return (
@@ -68,7 +94,8 @@ export function MermaidViewer({
           <VisuallyHidden.Root>
             <DialogPrimitive.Title>Mermaid diagram</DialogPrimitive.Title>
             <DialogPrimitive.Description>
-              Scroll to zoom, drag to pan, double-click to fit.
+              Trackpad scrolls to pan, pinch or mouse-wheel zooms toward the
+              cursor, drag or space-drag pans, double-click zooms in.
             </DialogPrimitive.Description>
           </VisuallyHidden.Root>
 
@@ -114,9 +141,19 @@ export function MermaidViewer({
               <ViewerButton label="Actual size" onClick={reset}>
                 <RotateCcw className="size-4" />
               </ViewerButton>
+              <span className="ml-2 hidden text-[11px] text-muted-foreground/70 sm:inline">
+                Scroll to pan · pinch to zoom
+              </span>
             </div>
 
             <div className="flex items-center gap-0.5">
+              <ViewerButton
+                label="Export PNG"
+                onClick={() => void handleExportPng()}
+                disabled={exporting}
+              >
+                <Download className="size-4" />
+              </ViewerButton>
               <ViewerButton label="Copy diagram source" onClick={handleCopy}>
                 {copied ? (
                   <Check className="size-4" />
@@ -136,8 +173,14 @@ export function MermaidViewer({
             ref={viewportRef}
             className={cn(
               'min-h-0 flex-1 touch-none overflow-hidden',
-              dragging ? 'cursor-grabbing' : 'cursor-grab'
+              dragging || spaceHeld ? 'cursor-grabbing' : 'cursor-grab'
             )}
+            style={{
+              // Fixed canvas grid — a "this is a board" cue, not a scaled layer.
+              backgroundImage:
+                'radial-gradient(circle, var(--border) 1px, transparent 1px)',
+              backgroundSize: '20px 20px',
+            }}
             {...handlers}
           >
             <div className="flex h-full w-full items-center justify-center">
@@ -160,10 +203,12 @@ function ViewerButton({
   label,
   onClick,
   children,
+  disabled,
   ...props
 }: {
   label: string
   onClick?: () => void
+  disabled?: boolean
   children: React.ReactNode
 }) {
   return (
@@ -172,7 +217,8 @@ function ViewerButton({
       aria-label={label}
       title={label}
       onClick={onClick}
-      className="cursor-pointer rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+      disabled={disabled}
+      className="cursor-pointer rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:cursor-progress disabled:opacity-50"
       {...props}
     >
       {children}

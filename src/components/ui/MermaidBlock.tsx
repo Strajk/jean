@@ -7,9 +7,10 @@ import {
   useRef,
   useState,
 } from 'react'
-import { Check, Code, Copy, Maximize2, Workflow } from 'lucide-react'
+import { Check, Code, Copy, Download, Maximize2, Workflow } from 'lucide-react'
 import { toast } from 'sonner'
 import { copyToClipboard } from '@/lib/clipboard'
+import { saveDiagramPng } from '@/lib/mermaid-export'
 import { cn } from '@/lib/utils'
 import { useTheme } from '@/hooks/use-theme'
 import {
@@ -99,6 +100,7 @@ export const MermaidBlock = memo(function MermaidBlock({
   const [showSource, setShowSource] = useState(false)
   const [viewerOpen, setViewerOpen] = useState(false)
   const [copied, setCopied] = useState(false)
+  const [exporting, setExporting] = useState(false)
 
   useEffect(() => {
     const cached =
@@ -149,6 +151,19 @@ export const MermaidBlock = memo(function MermaidBlock({
     setTimeout(() => setCopied(false), 2000)
   }, [source])
 
+  const handleExportPng = useCallback(async () => {
+    if (state.status !== 'rendered' || exporting) return
+    setExporting(true)
+    try {
+      const result = await saveDiagramPng(state.result.svg)
+      if (result === 'saved') toast.success('Exported PNG')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Failed to export PNG')
+    } finally {
+      setExporting(false)
+    }
+  }, [state, exporting])
+
   const isRendered = state.status === 'rendered'
   const sourceVisible = showSource || state.status === 'failed'
 
@@ -178,6 +193,13 @@ export const MermaidBlock = memo(function MermaidBlock({
                 onClick={() => setViewerOpen(true)}
               >
                 <Maximize2 className="size-4" />
+              </IconButton>
+              <IconButton
+                label="Export PNG"
+                onClick={() => void handleExportPng()}
+                disabled={exporting}
+              >
+                <Download className="size-4" />
               </IconButton>
             </>
           )}
@@ -242,11 +264,13 @@ function IconButton({
   label,
   pressed,
   onClick,
+  disabled,
   children,
 }: {
   label: string
   pressed?: boolean
   onClick: () => void
+  disabled?: boolean
   children: React.ReactNode
 }) {
   return (
@@ -257,8 +281,9 @@ function IconButton({
           aria-label={label}
           aria-pressed={pressed}
           onClick={onClick}
+          disabled={disabled}
           className={cn(
-            'cursor-pointer rounded-md p-1.5 text-muted-foreground opacity-50 transition-opacity hover:bg-background/80 hover:text-foreground hover:opacity-100',
+            'cursor-pointer rounded-md p-1.5 text-muted-foreground opacity-50 transition-opacity hover:bg-background/80 hover:text-foreground hover:opacity-100 disabled:cursor-progress disabled:opacity-30',
             pressed && 'opacity-100'
           )}
         >
