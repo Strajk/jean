@@ -275,8 +275,10 @@ export function FileContentModal({ filePath, onClose }: FileContentModalProps) {
     setIsEditing(!isEditing)
   }, [isEditing, hasChanges, content])
 
-  // Only the explicit X / DialogClose should dismiss — not outside click,
-  // ESC, or a parent sheet closing underneath on mobile.
+  // Outside click stays blocked (easy to miss the overlay on a near-fullscreen
+  // editor, and a parent mobile sheet must not dismiss this viewer). Escape
+  // should still close — `preventClose` would swallow Radix's ESC handler, so
+  // we listen ourselves. Capture phase so Pierre's focused editor cannot eat it.
   const handleOpenChange = useCallback(
     (open: boolean) => {
       if (!open) {
@@ -289,6 +291,25 @@ export function FileContentModal({ filePath, onClose }: FileContentModalProps) {
     },
     [hasChanges, onClose]
   )
+
+  useEffect(() => {
+    if (!filePath) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      if (
+        document.querySelector(
+          '[data-slot="popover-content"], [data-slot="select-content"]'
+        )
+      ) {
+        return
+      }
+      event.preventDefault()
+      event.stopPropagation()
+      onClose()
+    }
+    document.addEventListener('keydown', onKeyDown, true)
+    return () => document.removeEventListener('keydown', onKeyDown, true)
+  }, [filePath, onClose])
 
   return (
     <Dialog open={!!filePath} onOpenChange={handleOpenChange}>
