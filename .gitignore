@@ -45,3 +45,6 @@ src-server/Cargo.lock
 # Compiled vite config artifacts (stale .js shadows vite.config.ts in Vite resolution)
 vite.config.js
 vite.config.d.ts
+
+# Local agent scratch. Jean's default prompt writes plans here; do not commit it.
+.ai/todo.md
