@@ -39,7 +39,9 @@ describe('detached session window integration', () => {
     expect(detachedWindowSource).toContain('useDetachedScratchpadShortcuts()')
     expect(detachedWindowSource).toContain('toggle_session_scratchpad')
     expect(detachedWindowSource).toContain('toggle_project_scratchpad')
+    expect(detachedWindowSource).toContain('toggle_session_references')
     expect(detachedWindowSource).toContain('<Scratchpad />')
+    expect(detachedWindowSource).toContain('<SessionReferencesPanel />')
   })
 
   it('exposes detach actions in session-level surfaces only', () => {

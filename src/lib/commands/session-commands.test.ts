@@ -1,0 +1,24 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import { useUIStore } from '@/store/ui-store'
+import { sessionCommands } from './session-commands'
+
+describe('Session references command', () => {
+  beforeEach(() => {
+    useUIStore.setState({ referencesPanelOpen: false })
+  })
+
+  it('is available in the command palette and toggles the panel', () => {
+    const command = sessionCommands.find(
+      cmd => cmd.id === 'session.references.toggle'
+    )
+
+    expect(command).toBeDefined()
+    expect(command?.isAvailable).toBeUndefined()
+    expect(command?.shortcut).toBe('mod+shift+l')
+
+    command?.execute({} as never)
+    expect(useUIStore.getState().referencesPanelOpen).toBe(true)
+    command?.execute({} as never)
+    expect(useUIStore.getState().referencesPanelOpen).toBe(false)
+  })
+})

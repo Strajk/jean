@@ -80,6 +80,9 @@ export type KeybindingAction =
   // [strajk-fork] Full-text search across session transcripts. See
   // xx-transcript-search.md.
   | 'search_session_transcripts'
+  // [strajk-fork] Derived list of http(s) links in the current session.
+  // See xx-session-references.md.
+  | 'toggle_session_references'
 
 // Shortcut string format: "mod+key" where mod is cmd/ctrl
 // Examples: "mod+l", "mod+shift+p", "mod+1"
@@ -181,6 +184,7 @@ export const DEFAULT_KEYBINDINGS: KeybindingsMap = {
   // [strajk-fork] Cmd+Opt+F. mod+alt+f (not mod+f — that's the in-chat find, and
   // mod+shift+f is unread-sessions). mod+alt+* is browser-safe in web access.
   search_session_transcripts: 'mod+alt+f',
+  toggle_session_references: 'mod+shift+l',
 }
 
 // UI definitions for the settings pane
@@ -692,6 +696,14 @@ export const KEYBINDING_DEFINITIONS: KeybindingDefinition[] = [
     default_shortcut: 'mod+alt+f',
     category: 'navigation',
   },
+  {
+    action: 'toggle_session_references',
+    label: 'Toggle session references',
+    description:
+      'Open/close a list of http(s) links mentioned in the current session',
+    default_shortcut: 'mod+shift+l',
+    category: 'chat',
+  },
 ]
 
 // Helper to convert shortcut string to display format
@@ -793,9 +805,7 @@ export function eventToShortcutString(e: KeyboardEvent): ShortcutString | null {
   // platform-precise rule (Cmd when native, Ctrl on web where the browser eats
   // Cmd) via isModKeyEvent; off macOS accept either modifier so a shortcut
   // works whichever mod key the user reaches for (the fork's default).
-  const modPressed = isClientMacOS
-    ? isModKeyEvent(e)
-    : e.metaKey || e.ctrlKey
+  const modPressed = isClientMacOS ? isModKeyEvent(e) : e.metaKey || e.ctrlKey
   if (isClientMacOS && e.metaKey && e.ctrlKey) {
     parts.push('mod')
     parts.push('ctrl')

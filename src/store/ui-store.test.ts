@@ -138,6 +138,22 @@ describe('UIStore', () => {
     expect(useUIStore.getState().commandPaletteOpen).toBe(false)
   })
 
+  it('toggles the session references panel without no-op churn', () => {
+    useUIStore.setState({ referencesPanelOpen: false })
+    const { toggleReferencesPanel, setReferencesPanelOpen } =
+      useUIStore.getState()
+
+    toggleReferencesPanel()
+    expect(useUIStore.getState().referencesPanelOpen).toBe(true)
+
+    const before = useUIStore.getState()
+    setReferencesPanelOpen(true)
+    expect(useUIStore.getState()).toBe(before)
+
+    toggleReferencesPanel()
+    expect(useUIStore.getState().referencesPanelOpen).toBe(false)
+  })
+
   it('queues and consumes explicit auto-open session requests', () => {
     const store = useUIStore.getState()
 

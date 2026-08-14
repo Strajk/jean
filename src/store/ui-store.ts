@@ -348,6 +348,10 @@ interface UIState {
   scratchpadOpen: 'session' | 'project' | null
   setScratchpadOpen: (scope: 'session' | 'project' | null) => void
   toggleScratchpad: (scope: 'session' | 'project') => void
+  // [STRAJK FORK] Session references — derived http(s) link list.
+  referencesPanelOpen: boolean
+  setReferencesPanelOpen: (open: boolean) => void
+  toggleReferencesPanel: () => void
 }
 
 /** Snapshot of chrome visibility restored when leaving zen mode. */
@@ -1427,6 +1431,24 @@ export const useUIStore = create<UIState>()(
           }),
           undefined,
           'toggleScratchpad'
+        ),
+
+      // [STRAJK FORK] Session references
+      referencesPanelOpen: false,
+      setReferencesPanelOpen: (open: boolean) =>
+        set(
+          state =>
+            state.referencesPanelOpen === open
+              ? state
+              : { referencesPanelOpen: open },
+          undefined,
+          'setReferencesPanelOpen'
+        ),
+      toggleReferencesPanel: () =>
+        set(
+          state => ({ referencesPanelOpen: !state.referencesPanelOpen }),
+          undefined,
+          'toggleReferencesPanel'
         ),
     }),
     {

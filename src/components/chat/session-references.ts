@@ -1,0 +1,179 @@
+// [STRAJK FORK] Derived index of http(s) URLs in the current session transcript.
+// See .strajk/customizations/xx-session-references.md.
+//
+// Find + scan: not a second scratchpad. We only look at visible user/assistant
+// text (never thinking or tool dumps), dedupe by canonical URL, and group by
+// host. The panel merges the live chat window with a full on-disk transcript
+// fetch so older (not-yet-scrolled) runs still appear.
+
+import type { ChatMessage } from '@/types/chat'
+import { findTextLinks } from './linkified-text'
+
+const TRACKING_PARAM =
+  /^(utm_|fbclid$|gclid$|mc_cid$|mc_eid$|igshid$|_ga$|ref$)/i
+
+export const REFERENCES_JUMP_EVENT = 'references:jump-to-message'
+
+export interface SessionReference {
+  /** First-seen href — open this, don't invent a rewritten URL. */
+  href: string
+  canonical: string
+  label: string
+  host: string
+  count: number
+  /** First message that mentioned this URL (jump target). */
+  messageId: string
+  role: ChatMessage['role']
+}
+
+export interface SessionReferenceGroup {
+  host: string
+  items: SessionReference[]
+}
+
+export interface ReferencesJumpDetail {
+  messageId: string
+}
+
+/** Visible transcript text only — skip thinking / tool blocks. */
+export function visibleMessageText(message: ChatMessage): string {
+  if (message.role === 'user') return message.content
+  const content = message.content.trim()
+  if (content) return message.content
+  return (message.content_blocks ?? [])
+    .flatMap(block => (block.type === 'text' ? [block.text] : []))
+    .join('\n')
+}
+
+export function canonicalizeUrl(href: string): string | null {
+  try {
+    const url = new URL(href)
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return null
+    url.hostname = url.hostname.toLowerCase()
+    for (const key of [...url.searchParams.keys()]) {
+      if (TRACKING_PARAM.test(key)) url.searchParams.delete(key)
+    }
+    if (url.pathname.length > 1 && url.pathname.endsWith('/')) {
+      url.pathname = url.pathname.slice(0, -1)
+    }
+    return url.toString()
+  } catch {
+    return null
+  }
+}
+
+export function referenceLabel(href: string, markdownLabel: string): string {
+  const trimmed = markdownLabel.trim()
+  if (trimmed && trimmed !== href && !/^https?:\/\//i.test(trimmed)) {
+    return trimmed
+  }
+  try {
+    const url = new URL(href)
+    const path = decodeURIComponent(url.pathname)
+    if (path && path !== '/') {
+      return path.length > 80 ? `${path.slice(0, 77)}…` : path
+    }
+    return url.hostname
+  } catch {
+    return href
+  }
+}
+
+/**
+ * Disk transcript is the full history; the live chat cache is only the
+ * currently loaded run window (plus in-flight streaming). Live wins on id
+ * collision so a still-streaming assistant message stays current.
+ */
+export function mergeTranscriptMessages(
+  disk: ChatMessage[],
+  live: ChatMessage[]
+): ChatMessage[] {
+  if (disk.length === 0) return live
+  if (live.length === 0) return disk
+
+  const liveById = new Map(live.map(message => [message.id, message]))
+  const diskIds = new Set(disk.map(message => message.id))
+  const merged = disk.map(message => liveById.get(message.id) ?? message)
+  const extras = live.filter(message => !diskIds.has(message.id))
+  return extras.length === 0 ? merged : [...merged, ...extras]
+}
+
+export function collectSessionReferences(
+  messages: ChatMessage[]
+): SessionReferenceGroup[] {
+  const byCanonical = new Map<string, SessionReference>()
+  const hostOrder: string[] = []
+
+  for (const message of messages) {
+    const text = visibleMessageText(message)
+    if (!text) continue
+    for (const link of findTextLinks(text)) {
+      const canonical = canonicalizeUrl(link.href)
+      if (!canonical) continue
+      const existing = byCanonical.get(canonical)
+      if (existing) {
+        existing.count += 1
+        continue
+      }
+      let host = 'other'
+      try {
+        host = new URL(link.href).hostname.toLowerCase()
+      } catch {
+        // keep fallback
+      }
+      if (!hostOrder.includes(host)) hostOrder.push(host)
+      byCanonical.set(canonical, {
+        href: link.href,
+        canonical,
+        label: referenceLabel(link.href, link.label),
+        host,
+        count: 1,
+        messageId: message.id,
+        role: message.role,
+      })
+    }
+  }
+
+  return hostOrder.map(host => ({
+    host,
+    items: [...byCanonical.values()].filter(item => item.host === host),
+  }))
+}
+
+export function flattenReferenceHrefs(
+  groups: SessionReferenceGroup[]
+): string[] {
+  return groups.flatMap(group => group.items.map(item => item.href))
+}
+
+export function dispatchJumpToMessage(messageId: string): void {
+  window.dispatchEvent(
+    new CustomEvent<ReferencesJumpDetail>(REFERENCES_JUMP_EVENT, {
+      detail: { messageId },
+    })
+  )
+}
+
+/** Flash the message bubble after a jump; retry while the list window expands. */
+export function flashMessageInViewport(
+  viewport: HTMLElement | null,
+  messageId: string
+): void {
+  if (!viewport) return
+  let tries = 0
+  const attempt = () => {
+    const container = viewport.querySelector<HTMLElement>(
+      `[data-message-id="${CSS.escape(messageId)}"]`
+    )
+    const el = (container?.lastElementChild as HTMLElement | null) ?? container
+    if (el) {
+      el.classList.remove('jean-nav-flash')
+      void el.offsetWidth
+      el.classList.add('jean-nav-flash')
+      window.setTimeout(() => el.classList.remove('jean-nav-flash'), 1300)
+      return
+    }
+    if (tries++ < 5) window.setTimeout(attempt, 60)
+  }
+  requestAnimationFrame(attempt)
+}

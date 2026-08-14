@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ChatWindow } from '@/components/chat/ChatWindow'
 import { Scratchpad } from '@/components/scratchpad/Scratchpad'
+import { SessionReferencesPanel } from '@/components/chat/SessionReferencesPanel'
 import { useChatStore } from '@/store/chat-store'
 import { useUIStore } from '@/store/ui-store'
 import { useSessionStatePersistence } from '@/hooks/useSessionStatePersistence'
@@ -33,13 +34,14 @@ function useDetachedScratchpadShortcuts() {
       if (!shortcut) return
 
       const keybindings = keybindingsRef.current
+      const wantsReferences = shortcut === keybindings.toggle_session_references
       let scope: 'session' | 'project' | null = null
       if (shortcut === keybindings.toggle_session_scratchpad) {
         scope = 'session'
       } else if (shortcut === keybindings.toggle_project_scratchpad) {
         scope = 'project'
       }
-      if (!scope) return
+      if (!wantsReferences && !scope) return
 
       const activeElement = document.activeElement
       if (
@@ -51,7 +53,11 @@ function useDetachedScratchpadShortcuts() {
 
       event.preventDefault()
       event.stopPropagation()
-      useUIStore.getState().toggleScratchpad(scope)
+      if (wantsReferences) {
+        useUIStore.getState().toggleReferencesPanel()
+        return
+      }
+      if (scope) useUIStore.getState().toggleScratchpad(scope)
     }
 
     document.addEventListener('keydown', handleKeyDown, { capture: true })
@@ -67,10 +73,17 @@ export function DetachedSessionWindow({ params }: DetachedSessionWindowProps) {
 
   const scratchpadScope = useUIStore(state => state.scratchpadOpen)
   const [shouldRenderScratchpad, setShouldRenderScratchpad] = useState(false)
+  const referencesPanelOpen = useUIStore(state => state.referencesPanelOpen)
+  const [shouldRenderReferencesPanel, setShouldRenderReferencesPanel] =
+    useState(false)
 
   useEffect(() => {
     if (scratchpadScope) setShouldRenderScratchpad(true)
   }, [scratchpadScope])
+
+  useEffect(() => {
+    if (referencesPanelOpen) setShouldRenderReferencesPanel(true)
+  }, [referencesPanelOpen])
 
   useEffect(() => {
     document.title = [
@@ -108,6 +121,7 @@ export function DetachedSessionWindow({ params }: DetachedSessionWindowProps) {
         sessionId={params.sessionId}
       />
       {shouldRenderScratchpad && <Scratchpad />}
+      {shouldRenderReferencesPanel && <SessionReferencesPanel />}
     </div>
   )
 }

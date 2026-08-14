@@ -20,6 +20,11 @@ import { useTextHighlights } from './hooks/useTextHighlights'
 import { HighlightThreadPanel } from './HighlightThreadPanel'
 // [STRAJK FORK] Ephemeral (disposable) prompt side panel — see xx-ephemeral-sessions.md.
 import { EphemeralPanel } from './EphemeralPanel'
+// [STRAJK FORK] Session references jump-to-message.
+import {
+  flashMessageInViewport,
+  REFERENCES_JUMP_EVENT,
+} from './session-references'
 import { useHighlightThreadEvents } from './hooks/useHighlightThreadEvents'
 import { Button } from '@/components/ui/button'
 import {
@@ -2355,6 +2360,64 @@ export function ChatWindow({
         handler as EventListener
       )
   }, [activeSessionId, handleSubmit, setInputDraft, inputRef])
+
+  // [STRAJK FORK] Session references panel is mounted at the app root and
+  // asks ChatWindow to scroll the virtualized list to a message. Older runs
+  // are not in the live window until we page them in, so a miss kicks
+  // load-older and we retry when the cache grows.
+  const sessionMessagesRef = useRef(session?.messages)
+  sessionMessagesRef.current = session?.messages
+  const pendingReferenceJumpIdRef = useRef<string | null>(null)
+  useEffect(() => {
+    pendingReferenceJumpIdRef.current = null
+  }, [deferredSessionId])
+  const hasOlderOnDiskRef = useRef(hasOlderOnDisk)
+  hasOlderOnDiskRef.current = hasOlderOnDisk
+  const loadOlderRunsRef = useRef(handleLoadOlderRuns)
+  loadOlderRunsRef.current = handleLoadOlderRuns
+
+  const tryJumpToReferenceMessage = useCallback(
+    (messageId: string): boolean => {
+      const messages = sessionMessagesRef.current ?? []
+      const index = messages.findIndex(item => item.id === messageId)
+      if (index < 0) return false
+      virtualizedListRef.current?.scrollToIndex(index, { align: 'center' })
+      flashMessageInViewport(scrollViewportRef.current, messageId)
+      return true
+    },
+    [scrollViewportRef]
+  )
+
+  useEffect(() => {
+    const handler = (event: Event) => {
+      const messageId = (event as CustomEvent<{ messageId?: string }>).detail
+        ?.messageId
+      if (!messageId) return
+      pendingReferenceJumpIdRef.current = messageId
+      if (tryJumpToReferenceMessage(messageId)) {
+        pendingReferenceJumpIdRef.current = null
+        return
+      }
+      if (hasOlderOnDiskRef.current) loadOlderRunsRef.current()
+    }
+    window.addEventListener(REFERENCES_JUMP_EVENT, handler)
+    return () => window.removeEventListener(REFERENCES_JUMP_EVENT, handler)
+  }, [tryJumpToReferenceMessage])
+
+  useEffect(() => {
+    const pendingId = pendingReferenceJumpIdRef.current
+    if (!pendingId) return
+    if (tryJumpToReferenceMessage(pendingId)) {
+      pendingReferenceJumpIdRef.current = null
+      return
+    }
+    if (hasOlderOnDisk) handleLoadOlderRuns()
+  }, [
+    session?.messages,
+    hasOlderOnDisk,
+    handleLoadOlderRuns,
+    tryJumpToReferenceMessage,
+  ])
 
   // Note: Queue processing moved to useQueueProcessor hook in App.tsx
   // This ensures queued messages execute even when the worktree is unfocused

@@ -11,6 +11,10 @@ vi.mock('@/components/scratchpad/Scratchpad', () => ({
   Scratchpad: () => <div data-testid="scratchpad" />,
 }))
 
+vi.mock('@/components/chat/SessionReferencesPanel', () => ({
+  SessionReferencesPanel: () => <div data-testid="references-panel" />,
+}))
+
 vi.mock('@/hooks/useSessionStatePersistence', () => ({
   useSessionStatePersistence: vi.fn(),
 }))
@@ -21,6 +25,7 @@ vi.mock('@/services/preferences', () => ({
       keybindings: {
         toggle_session_scratchpad: 'mod+j',
         toggle_project_scratchpad: 'mod+shift+j',
+        toggle_session_references: 'mod+shift+l',
       },
     },
   }),
@@ -36,7 +41,10 @@ const params = {
 
 describe('DetachedSessionWindow scratchpad shortcuts', () => {
   beforeEach(() => {
-    useUIStore.setState({ scratchpadOpen: null })
+    useUIStore.setState({
+      scratchpadOpen: null,
+      referencesPanelOpen: false,
+    })
   })
 
   it('opens the session scratchpad from the detached window shortcut host', () => {
@@ -64,5 +72,19 @@ describe('DetachedSessionWindow scratchpad shortcuts', () => {
 
     expect(useUIStore.getState().scratchpadOpen).toBe('project')
     expect(screen.getByTestId('scratchpad')).toBeInTheDocument()
+  })
+
+  it('opens the session references panel from the detached window shortcut', () => {
+    render(<DetachedSessionWindow params={params} />)
+
+    fireEvent.keyDown(document, {
+      key: 'l',
+      code: 'KeyL',
+      ctrlKey: true,
+      shiftKey: true,
+    })
+
+    expect(useUIStore.getState().referencesPanelOpen).toBe(true)
+    expect(screen.getByTestId('references-panel')).toBeInTheDocument()
   })
 })

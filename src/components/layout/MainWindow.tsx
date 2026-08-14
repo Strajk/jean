@@ -195,6 +195,13 @@ const Scratchpad = lazy(() =>
     default: mod.Scratchpad,
   }))
 )
+// [STRAJK FORK] Session references — Cmd+Shift+L derived link list.
+// See xx-session-references.md.
+const SessionReferencesPanel = lazy(() =>
+  import('@/components/chat/SessionReferencesPanel').then(mod => ({
+    default: mod.SessionReferencesPanel,
+  }))
+)
 import { Toaster } from '@/components/ui/sonner'
 import { MobileLeftSidebar } from './MobileLeftSidebar'
 import { BrowserSidePane } from '@/components/browser/BrowserSidePane'
@@ -555,6 +562,8 @@ export function MainWindow() {
   // state survive a quick close/reopen.
   const scratchpadScope = useUIStore(state => state.scratchpadOpen)
   const shouldRenderScratchpad = useRetainedMount(scratchpadScope !== null)
+  const referencesPanelOpen = useUIStore(state => state.referencesPanelOpen)
+  const shouldRenderReferencesPanel = useRetainedMount(referencesPanelOpen)
 
   // On Windows, use smaller border radius and remove it when maximized
   // On other platforms, use rounded-xl only in native app mode
@@ -868,6 +877,11 @@ export function MainWindow() {
       {shouldRenderScratchpad && (
         <Suspense fallback={null}>
           <Scratchpad />
+        </Suspense>
+      )}
+      {shouldRenderReferencesPanel && (
+        <Suspense fallback={null}>
+          <SessionReferencesPanel />
         </Suspense>
       )}
       <BranchConflictDialog />

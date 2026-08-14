@@ -1277,6 +1277,12 @@ function executeKeybindingAction(
       useUIStore.getState().toggleScratchpad('session')
       break
     }
+    // [strajk-fork] See xx-session-references.md.
+    case 'toggle_session_references': {
+      logger.debug('Keybinding: toggle_session_references')
+      useUIStore.getState().toggleReferencesPanel()
+      break
+    }
     case 'toggle_project_scratchpad': {
       logger.debug('Keybinding: toggle_project_scratchpad')
       useUIStore.getState().toggleScratchpad('project')

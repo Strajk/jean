@@ -10,33 +10,34 @@ Keybindings are user-configurable in Preferences. Common defaults are listed
 below; the complete list lives in `src/types/keybindings.ts` and the Keybindings
 preferences pane.
 
-| Action                             | Default Shortcut  | Description                             |
-| ---------------------------------- | ----------------- | --------------------------------------- |
-| `focus_chat_input`                 | `Cmd+L`           | Move focus to chat textarea             |
-| `toggle_left_sidebar`              | `Cmd+B`           | Show/hide projects sidebar              |
-| `open_preferences`                 | `Cmd+,`           | Open preferences dialog                 |
-| `open_commit_modal`                | `Cmd+Shift+C`     | Open git commit dialog                  |
-| `open_pull_request`                | `Cmd+Shift+P`     | Open pull request dialog                |
-| `open_git_diff`                    | `Cmd+G`           | Open git diff view                      |
-| `execute_run`                      | `Cmd+R`           | Start/stop workspace run script         |
-| `open_in_modal`                    | `Cmd+O`           | Open worktree in editor/terminal/finder |
-| `open_magic_modal`                 | `Cmd+M`           | Open magic git commands menu            |
-| `new_session`                      | `Cmd+T`           | Create new chat session                 |
-| `next_session`                     | `Cmd+Alt+Right`   | Switch to next session tab              |
-| `previous_session`                 | `Cmd+Alt+Left`    | Switch to previous session tab          |
-| `close_session_or_worktree`        | `Cmd+W`           | Close session or remove worktree        |
-| `new_worktree`                     | `Cmd+N`           | Create new worktree                     |
-| `next_worktree`                    | `Cmd+Alt+Down`    | Switch to next worktree                 |
-| `previous_worktree`                | `Cmd+Alt+Up`      | Switch to previous worktree             |
-| `cycle_execution_mode`             | `Shift+Tab`       | Cycle through Plan/Build/Yolo modes     |
-| `approve_plan`                     | `Cmd+Enter`       | Approve plan or answer question         |
-| `restore_last_archived`            | `Cmd+Shift+Alt+T` | Restore most recently archived item     |
-| `toggle_selected_sidebar_expanded` | `Cmd+Alt+W`       | Expand/collapse selected sidebar item   |
-| `toggle_all_worktrees_expanded`    | `Cmd+Shift+W`     | Expand/collapse all worktree lists      |
-| `open_unread_sessions`             | `Cmd+Shift+F`     | Open finished/unread sessions           |
-| `toggle_active_session_unread`     | `Cmd+Shift+U`     | Mark current session read/unread        |
-| `reveal_active_session_in_sidebar` | `Cmd+Alt+R`       | Reveal active session in sidebar        |
-| `open_steward`                     | `Cmd+Shift+S`     | Suggest next steps for current session  |
+| Action                             | Default Shortcut  | Description                               |
+| ---------------------------------- | ----------------- | ----------------------------------------- |
+| `focus_chat_input`                 | `Cmd+L`           | Move focus to chat textarea               |
+| `toggle_left_sidebar`              | `Cmd+B`           | Show/hide projects sidebar                |
+| `open_preferences`                 | `Cmd+,`           | Open preferences dialog                   |
+| `open_commit_modal`                | `Cmd+Shift+C`     | Open git commit dialog                    |
+| `open_pull_request`                | `Cmd+Shift+P`     | Open pull request dialog                  |
+| `open_git_diff`                    | `Cmd+G`           | Open git diff view                        |
+| `execute_run`                      | `Cmd+R`           | Start/stop workspace run script           |
+| `open_in_modal`                    | `Cmd+O`           | Open worktree in editor/terminal/finder   |
+| `open_magic_modal`                 | `Cmd+M`           | Open magic git commands menu              |
+| `new_session`                      | `Cmd+T`           | Create new chat session                   |
+| `next_session`                     | `Cmd+Alt+Right`   | Switch to next session tab                |
+| `previous_session`                 | `Cmd+Alt+Left`    | Switch to previous session tab            |
+| `close_session_or_worktree`        | `Cmd+W`           | Close session or remove worktree          |
+| `new_worktree`                     | `Cmd+N`           | Create new worktree                       |
+| `next_worktree`                    | `Cmd+Alt+Down`    | Switch to next worktree                   |
+| `previous_worktree`                | `Cmd+Alt+Up`      | Switch to previous worktree               |
+| `cycle_execution_mode`             | `Shift+Tab`       | Cycle through Plan/Build/Yolo modes       |
+| `approve_plan`                     | `Cmd+Enter`       | Approve plan or answer question           |
+| `restore_last_archived`            | `Cmd+Shift+Alt+T` | Restore most recently archived item       |
+| `toggle_selected_sidebar_expanded` | `Cmd+Alt+W`       | Expand/collapse selected sidebar item     |
+| `toggle_all_worktrees_expanded`    | `Cmd+Shift+W`     | Expand/collapse all worktree lists        |
+| `open_unread_sessions`             | `Cmd+Shift+F`     | Open finished/unread sessions             |
+| `toggle_active_session_unread`     | `Cmd+Shift+U`     | Mark current session read/unread          |
+| `reveal_active_session_in_sidebar` | `Cmd+Alt+R`       | Reveal active session in sidebar          |
+| `open_steward`                     | `Cmd+Shift+S`     | Suggest next steps for current session    |
+| `toggle_session_references`        | `Cmd+Shift+L`     | List http(s) links in the current session |
 
 **Note:** `Cmd` on Mac, `Ctrl` on Windows/Linux.
 

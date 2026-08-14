@@ -256,6 +256,10 @@ export const chatQueryKeys = {
     [...chatQueryKeys.all, 'sessions', worktreeId] as const,
   session: (sessionId: string) =>
     [...chatQueryKeys.all, 'session', sessionId] as const,
+  // Full on-disk transcript (no run-window limit). Used by the references
+  // panel so links in older runs show up without scrolling the chat.
+  sessionTranscript: (sessionId: string) =>
+    [...chatQueryKeys.all, 'session-transcript', sessionId] as const,
   nativeCliSessions: (
     worktreePath: string,
     backend: string,
@@ -739,6 +743,56 @@ export function useSession(
 }
 
 /**
+ * Full session transcript from disk (every run, not the last-N window).
+ * Kept on a separate query key so opening References does not inflate the
+ * chat's lazy-loaded message list.
+ */
+export function useSessionTranscript(
+  sessionId: string | null,
+  worktreeId: string | null,
+  worktreePath: string | null,
+  enabled: boolean
+) {
+  return useQuery({
+    queryKey: chatQueryKeys.sessionTranscript(sessionId ?? ''),
+    queryFn: async (): Promise<Session | null> => {
+      if (
+        !hasBackendTransport() ||
+        !sessionId ||
+        !worktreeId ||
+        !worktreePath
+      ) {
+        return null
+      }
+      logger.debug('[useSessionTranscript] fetching full session', {
+        sessionId,
+      })
+      const session = await invoke<Session>('get_session', {
+        worktreeId,
+        worktreePath,
+        sessionId,
+        limit: null,
+      })
+      logger.info('[useSessionTranscript] loaded', {
+        sessionId,
+        messageCount: session.messages.length,
+        totalRuns: session.total_runs,
+      })
+      return session
+    },
+    enabled:
+      enabled &&
+      hasBackendTransport() &&
+      Boolean(sessionId && worktreeId && worktreePath),
+    // Live chat messages are merged on top, so we don't need to re-read the
+    // whole JSONL just because the window refocused or 15s passed.
+    staleTime: 1000 * 60 * 5,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  })
+}
+
+/**
  * Hook to load an older window of messages for an already-cached session.
  * Prepends the fetched messages into the existing `useSession` cache and
  * advances `loaded_run_start_index` so subsequent calls walk backward.
@@ -957,7 +1011,10 @@ export function useForkSessionAtMessage() {
           old
             ? {
                 ...old,
-                sessions: insertSessionAfterForkParent(old.sessions, newSession),
+                sessions: insertSessionAfterForkParent(
+                  old.sessions,
+                  newSession
+                ),
               }
             : old
       )

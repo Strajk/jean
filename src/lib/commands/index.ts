@@ -8,6 +8,7 @@ import { githubCommands } from './github-commands'
 import { maintenanceCommands } from './maintenance-commands'
 import { nightshiftCommands } from './nightshift-commands'
 import { windowCommands } from './window-commands'
+import { sessionCommands } from './session-commands'
 import { registerCommands } from './registry'
 
 /**
@@ -22,6 +23,7 @@ export function initializeCommandSystem(): void {
   registerCommands(maintenanceCommands)
   registerCommands(nightshiftCommands)
   registerCommands(windowCommands)
+  registerCommands(sessionCommands)
 }
 
 export {
@@ -32,4 +34,5 @@ export {
   maintenanceCommands,
   nightshiftCommands,
   windowCommands,
+  sessionCommands,
 }
