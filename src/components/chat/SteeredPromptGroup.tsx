@@ -18,6 +18,7 @@ import {
   extractSkillPaths,
   stripAllMarkers,
 } from './message-content-utils'
+import { LinkifiedText } from './linkified-text'
 
 /**
  * Right-aligned card grouping one or more user prompts that were steered
@@ -142,7 +143,7 @@ export const SteeredPromptGroup = memo(function SteeredPromptGroup({
 
               {displayText && (
                 <div className="min-w-0 whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
-                  {displayText}
+                  <LinkifiedText text={displayText} />
                 </div>
               )}
             </div>

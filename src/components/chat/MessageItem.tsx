@@ -7,6 +7,7 @@ import { useForkSessionAtMessage } from '@/services/chat'
 import { normalizePath } from '@/lib/path-utils'
 import { copyToClipboard } from '@/lib/clipboard'
 import { Markdown } from '@/components/ui/markdown'
+import { LinkifiedText } from './linkified-text'
 import { MessageThreadContextMenu } from './message-thread-context-menu'
 import type {
   Backend,
@@ -922,7 +923,7 @@ export const MessageItem = memo(function MessageItem({
                 </>
               ) : message.role === 'user' ? (
                 <div className="min-w-0 whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
-                  {displayContent}
+                  <LinkifiedText text={displayContent} />
                 </div>
               ) : (
                 <>

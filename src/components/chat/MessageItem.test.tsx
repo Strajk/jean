@@ -107,6 +107,32 @@ describe('MessageItem', () => {
     expect(screen.queryByText('Prompt sent')).not.toBeInTheDocument()
   })
 
+  it('makes http(s) URLs in user prompts clickable without markdown-formatting the rest', () => {
+    render(
+      <MessageItem
+        {...baseProps}
+        message={{
+          id: 'user-1',
+          session_id: 'session-1',
+          role: 'user',
+          content:
+            'Look at https://github.com/org/repo/issues/12 and *keep stars*',
+          timestamp: 1,
+          tool_calls: [],
+        }}
+      />
+    )
+
+    const link = screen.getByRole('link', {
+      name: 'https://github.com/org/repo/issues/12',
+    })
+    expect(link).toHaveAttribute(
+      'href',
+      'https://github.com/org/repo/issues/12'
+    )
+    expect(screen.getByText(/and \*keep stars\*/)).toBeVisible()
+  })
+
   it('hides prompt metadata and message actions in zen mode', () => {
     useUIStore.setState({ zenMode: true })
     render(

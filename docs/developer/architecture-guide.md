@@ -301,6 +301,8 @@ Shared infrastructure in `src/components/chat/`:
 - `hooks/useCanvasShortcutEvents.ts` - Event handlers for plan/recap/approve shortcuts
 - `hooks/useCanvasStoreState.ts` - Store state subscriptions for card data
 
+**User vs assistant text:** assistant replies go through `Markdown` (GFM, tables, file refs). User prompts stay plain text so `*stars*` and `# headings` are not reinterpreted, but `LinkifiedText` still turns raw `http(s)` URLs and `[label](url)` into anchors. Clicks use the global `useExternalLinkInterceptor` (same as markdown links).
+
 ### File Organization
 
 ```
