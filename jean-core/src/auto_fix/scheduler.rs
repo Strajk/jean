@@ -11,6 +11,7 @@ use super::types::{AutoFixIssueCandidate, AutoFixStoppedEvent};
 use crate::chat::types::{EffortLevel, ThinkingLevel};
 use crate::http_server::EmitExt;
 use crate::projects::github_issues::{GitHubComment, IssueContext};
+use crate::projects::sentry_issues::{SentryIssue, SentryIssueContext};
 use crate::projects::types::{Project, ProjectAutoFixSettings, Worktree, WorktreeOrigin};
 
 const AUTO_FIX_TICK_SECONDS: u64 = 10;
@@ -266,49 +267,115 @@ async fn run_auto_fix_scan(app: &AppHandle) {
             .cloned()
             .collect();
 
-        let issues = match crate::projects::github_issues::list_github_issues(
-            app.clone(),
-            project.path.clone(),
-            Some("open".to_string()),
-        )
-        .await
-        {
-            Ok(result) => result
-                .issues
-                .into_iter()
-                .map(|issue| AutoFixIssueCandidate {
-                    number: issue.number,
-                    labels: issue.labels.into_iter().map(|label| label.name).collect(),
-                })
-                .collect::<Vec<_>>(),
-            Err(err) => {
-                log::warn!(
-                    "Mr. Robot: failed to list issues for {}: {err}",
-                    project.name
-                );
-                continue;
+        let github_issues = if settings.source.includes_github() {
+            match crate::projects::github_issues::list_github_issues(
+                app.clone(),
+                project.path.clone(),
+                Some("open".to_string()),
+            )
+            .await
+            {
+                Ok(result) => Some(
+                    result
+                        .issues
+                        .into_iter()
+                        .map(|issue| AutoFixIssueCandidate {
+                            number: issue.number,
+                            labels: issue.labels.into_iter().map(|label| label.name).collect(),
+                        })
+                        .collect::<Vec<_>>(),
+                ),
+                Err(err) => {
+                    log::warn!(
+                        "Mr. Robot: failed to list GitHub issues for {}: {err}",
+                        project.name
+                    );
+                    if !settings.source.includes_sentry() {
+                        continue;
+                    }
+                    None
+                }
             }
+        } else {
+            None
         };
-        let open_issue_numbers: HashSet<u32> = issues.iter().map(|issue| issue.number).collect();
-        let closed_worktree_ids =
-            closed_auto_fix_issue_worktree_ids(&project_worktrees, &open_issue_numbers);
-        let ineligible_worktree_ids = ineligible_auto_fix_issue_worktree_ids(
-            &project_worktrees,
-            &issues,
-            &settings.included_labels,
-            &settings.excluded_labels,
-        );
-        let archived_worktree_ids: Vec<String> = closed_worktree_ids
-            .into_iter()
-            .chain(ineligible_worktree_ids)
-            .collect();
+
+        let sentry_issues = if settings.source.includes_sentry() {
+            let query = settings.sentry_query.trim();
+            let query = if query.is_empty() {
+                None
+            } else {
+                Some(query.to_string())
+            };
+            match crate::projects::sentry_issues::list_sentry_issues(
+                app.clone(),
+                project.id.clone(),
+                query,
+            )
+            .await
+            {
+                Ok(issues) => Some(issues),
+                Err(err) => {
+                    log::warn!(
+                        "Mr. Robot: failed to list Sentry issues for {}: {err}",
+                        project.name
+                    );
+                    if !settings.source.includes_github() {
+                        continue;
+                    }
+                    None
+                }
+            }
+        } else {
+            None
+        };
+
+        if github_issues.is_none() && sentry_issues.is_none() {
+            continue;
+        }
+
+        let mut archived_worktree_ids: Vec<String> = Vec::new();
+        if let Some(ref issues) = github_issues {
+            let open_issue_numbers: HashSet<u32> =
+                issues.iter().map(|issue| issue.number).collect();
+            archived_worktree_ids.extend(closed_auto_fix_issue_worktree_ids(
+                &project_worktrees,
+                &open_issue_numbers,
+            ));
+            archived_worktree_ids.extend(ineligible_auto_fix_issue_worktree_ids(
+                &project_worktrees,
+                issues,
+                &settings.included_labels,
+                &settings.excluded_labels,
+            ));
+        }
+        if let Some(ref issues) = sentry_issues {
+            let eligible_ids: HashSet<String> = issues
+                .iter()
+                .filter(|issue| {
+                    sentry_issue_is_eligible(
+                        issue,
+                        &settings.sentry_included_levels,
+                        settings.sentry_min_events,
+                        settings.sentry_min_users,
+                    )
+                })
+                .map(|issue| issue.id.clone())
+                .collect();
+            archived_worktree_ids.extend(ineligible_auto_fix_sentry_worktree_ids(
+                &project_worktrees,
+                &eligible_ids,
+            ));
+        }
+        archived_worktree_ids.sort();
+        archived_worktree_ids.dedup();
         let archived_worktree_id_set: HashSet<String> =
             archived_worktree_ids.iter().cloned().collect();
 
         for worktree_id in &archived_worktree_ids {
             match crate::projects::archive_worktree(app.clone(), worktree_id.clone()).await {
                 Ok(()) => log::info!(
-                    "Mr. Robot: archived auto-fix worktree {worktree_id} because its GitHub issue is closed or no longer matches label filters"
+                    "Mr. Robot: archived auto-fix worktree {worktree_id} because its issue is closed, resolved, or no longer matches filters"
                 ),
                 Err(err) => log::warn!(
                     "Mr. Robot: failed to archive auto-fix worktree {worktree_id}: {err}"
@@ -329,43 +396,98 @@ async fn run_auto_fix_scan(app: &AppHandle) {
             continue;
         }
 
-        let capacity = max_parallel - active_auto_fix;
-        let limit = (settings.issue_limit.max(1) as usize).min(capacity);
-        let handled: HashSet<u32> = project_worktrees
-            .iter()
-            .filter(|worktree| !archived_worktree_id_set.contains(&worktree.id))
-            .filter_map(|worktree| worktree.issue_number)
-            .collect();
+        let mut remaining =
+            (settings.issue_limit.max(1) as usize).min(max_parallel - active_auto_fix);
 
-        for issue_number in select_issue_numbers_to_start(
-            &issues,
-            &handled,
-            &settings.included_labels,
-            &settings.excluded_labels,
-            limit,
-        ) {
-            let app_clone = app.clone();
-            let project_clone = project.clone();
-            let settings_clone = settings.clone();
-            tauri::async_runtime::spawn(async move {
-                if let Err(err) =
-                    start_issue_auto_fix(&app_clone, &project_clone, &settings_clone, issue_number)
-                        .await
-                {
-                    log::warn!(
-                        "Mr. Robot: issue #{issue_number} failed for {}: {err}",
-                        project_clone.name
-                    );
-                    if is_backend_quota_or_auth_error(&err) {
-                        emit_auto_fix_stopped(
+        if remaining > 0 {
+            if let Some(ref issues) = github_issues {
+                let handled: HashSet<u32> = project_worktrees
+                    .iter()
+                    .filter(|worktree| !archived_worktree_id_set.contains(&worktree.id))
+                    .filter_map(|worktree| worktree.issue_number)
+                    .collect();
+                let selected = select_issue_numbers_to_start(
+                    issues,
+                    &handled,
+                    &settings.included_labels,
+                    &settings.excluded_labels,
+                    remaining,
+                );
+                remaining = remaining.saturating_sub(selected.len());
+                for issue_number in selected {
+                    let app_clone = app.clone();
+                    let project_clone = project.clone();
+                    let settings_clone = settings.clone();
+                    tauri::async_runtime::spawn(async move {
+                        if let Err(err) = start_issue_auto_fix(
                             &app_clone,
                             &project_clone,
-                            &settings_clone.planning_backend,
-                            &err,
-                        );
-                    }
+                            &settings_clone,
+                            issue_number,
+                        )
+                        .await
+                        {
+                            log::warn!(
+                                "Mr. Robot: GitHub issue #{issue_number} failed for {}: {err}",
+                                project_clone.name
+                            );
+                            if is_backend_quota_or_auth_error(&err) {
+                                emit_auto_fix_stopped(
+                                    &app_clone,
+                                    &project_clone,
+                                    &settings_clone.planning_backend,
+                                    &err,
+                                );
+                            }
+                        }
+                    });
                 }
-            });
+            }
+        }
+
+        if remaining > 0 {
+            if let Some(ref issues) = sentry_issues {
+                let handled: HashSet<String> = project_worktrees
+                    .iter()
+                    .filter(|worktree| !archived_worktree_id_set.contains(&worktree.id))
+                    .filter_map(|worktree| worktree.sentry_issue_id.clone())
+                    .collect();
+                for issue_id in select_sentry_issue_ids_to_start(
+                    issues,
+                    &handled,
+                    &settings.sentry_included_levels,
+                    settings.sentry_min_events,
+                    settings.sentry_min_users,
+                    remaining,
+                ) {
+                    let app_clone = app.clone();
+                    let project_clone = project.clone();
+                    let settings_clone = settings.clone();
+                    tauri::async_runtime::spawn(async move {
+                        if let Err(err) = start_sentry_auto_fix(
+                            &app_clone,
+                            &project_clone,
+                            &settings_clone,
+                            issue_id.clone(),
+                        )
+                        .await
+                        {
+                            log::warn!(
+                                "Mr. Robot: Sentry issue {issue_id} failed for {}: {err}",
+                                project_clone.name
+                            );
+                            if is_backend_quota_or_auth_error(&err) {
+                                emit_auto_fix_stopped(
+                                    &app_clone,
+                                    &project_clone,
+                                    &settings_clone.planning_backend,
+                                    &err,
+                                );
+                            }
+                        }
+                    });
+                }
+            }
         }
     }
 }
@@ -423,6 +545,66 @@ fn closed_auto_fix_issue_worktree_ids(
         .collect()
 }
 
+pub fn select_sentry_issue_ids_to_start(
+    issues: &[SentryIssue],
+    handled_issue_ids: &HashSet<String>,
+    included_levels: &[String],
+    min_events: u32,
+    min_users: u32,
+    limit: usize,
+) -> Vec<String> {
+    issues
+        .iter()
+        .filter(|issue| !handled_issue_ids.contains(&issue.id))
+        .filter(|issue| sentry_issue_is_eligible(issue, included_levels, min_events, min_users))
+        .take(limit)
+        .map(|issue| issue.id.clone())
+        .collect()
+}
+
+fn sentry_event_count(issue: &SentryIssue) -> u64 {
+    issue.count.trim().parse().unwrap_or(0)
+}
+
+fn sentry_issue_is_eligible(
+    issue: &SentryIssue,
+    included_levels: &[String],
+    min_events: u32,
+    min_users: u32,
+) -> bool {
+    let included_levels = normalized_label_set(included_levels);
+    if !included_levels.is_empty()
+        && !included_levels.contains(&normalized_label_name(&issue.level))
+    {
+        return false;
+    }
+    if min_events > 0 && sentry_event_count(issue) < u64::from(min_events) {
+        return false;
+    }
+    if min_users > 0 && issue.user_count < u64::from(min_users) {
+        return false;
+    }
+    true
+}
+
+fn ineligible_auto_fix_sentry_worktree_ids(
+    worktrees: &[Worktree],
+    eligible_issue_ids: &HashSet<String>,
+) -> Vec<String> {
+    worktrees
+        .iter()
+        .filter(|worktree| {
+            worktree.archived_at.is_none()
+                && matches!(worktree.origin, Some(WorktreeOrigin::AutoFix))
+                && worktree
+                    .sentry_issue_id
+                    .as_ref()
+                    .is_some_and(|issue_id| !eligible_issue_ids.contains(issue_id))
+        })
+        .map(|worktree| worktree.id.clone())
+        .collect()
+}
+
 fn ineligible_auto_fix_issue_worktree_ids(
     worktrees: &[Worktree],
     issues: &[AutoFixIssueCandidate],
@@ -454,11 +636,25 @@ fn build_auto_fix_investigation_prompt(
     prefs: &crate::AppPreferences,
     worktree: &Worktree,
 ) -> String {
+    build_auto_fix_investigation_prompt_with_context(prefs, worktree, None)
+}
+
+fn build_auto_fix_investigation_prompt_with_context(
+    prefs: &crate::AppPreferences,
+    worktree: &Worktree,
+    sentry_context: Option<&str>,
+) -> String {
     let worktree_value = serde_json::to_value(worktree).unwrap_or_else(|_| serde_json::json!({}));
-    crate::jean_mcp_core::build_investigation_prompt(
+    let kind = if worktree.sentry_issue_id.is_some() || worktree.sentry_short_id.is_some() {
+        crate::jean_mcp_core::InvestigationKind::Sentry
+    } else {
+        crate::jean_mcp_core::InvestigationKind::Issue
+    };
+    crate::jean_mcp_core::build_investigation_prompt_with_context(
         prefs,
         &worktree_value,
-        crate::jean_mcp_core::InvestigationKind::Issue,
+        kind,
+        sentry_context,
     )
 }
 
@@ -482,9 +678,46 @@ async fn start_issue_auto_fix(
         comments,
     };
 
-    let ready_worktree = create_auto_fix_worktree(app, project.id.clone(), issue_context).await?;
+    let ready_worktree =
+        create_auto_fix_worktree(app, project.id.clone(), Some(issue_context), None).await?;
+    launch_auto_fix_investigation(app, project, settings, ready_worktree, None).await
+}
+
+async fn start_sentry_auto_fix(
+    app: &AppHandle,
+    project: &Project,
+    settings: &ProjectAutoFixSettings,
+    issue_id: String,
+) -> Result<(), String> {
+    let sentry_context =
+        crate::projects::sentry_issues::get_sentry_issue(app.clone(), project.id.clone(), issue_id)
+            .await?;
+    let ready_worktree =
+        create_auto_fix_worktree(app, project.id.clone(), None, Some(sentry_context.clone()))
+            .await?;
+    launch_auto_fix_investigation(
+        app,
+        project,
+        settings,
+        ready_worktree,
+        Some(sentry_context.content),
+    )
+    .await
+}
+
+async fn launch_auto_fix_investigation(
+    app: &AppHandle,
+    project: &Project,
+    settings: &ProjectAutoFixSettings,
+    ready_worktree: Worktree,
+    sentry_context: Option<String>,
+) -> Result<(), String> {
     let prefs = crate::load_preferences(app.clone()).await?;
-    let prompt = build_auto_fix_investigation_prompt(&prefs, &ready_worktree);
+    let prompt = build_auto_fix_investigation_prompt_with_context(
+        &prefs,
+        &ready_worktree,
+        sentry_context.as_deref(),
+    );
     let model = settings
         .planning_model
         .clone()
@@ -544,7 +777,8 @@ async fn start_issue_auto_fix(
 async fn create_auto_fix_worktree(
     app: &AppHandle,
     project_id: String,
-    issue_context: IssueContext,
+    issue_context: Option<IssueContext>,
+    sentry_context: Option<SentryIssueContext>,
 ) -> Result<Worktree, String> {
     let (outcome_tx, mut outcome_rx) = tokio::sync::mpsc::unbounded_channel();
     let created_tx = outcome_tx.clone();
@@ -573,12 +807,12 @@ async fn create_auto_fix_worktree(
         app.clone(),
         project_id,
         None,
-        Some(issue_context),
+        issue_context,
         None,
         None,
         None,
         None,
-        None,
+        sentry_context,
         None,
         Some(false),
         Some("auto_fix".to_string()),
@@ -959,6 +1193,11 @@ mod tests {
             max_parallel_worktrees: 1,
             included_labels: Vec::new(),
             excluded_labels: Vec::new(),
+            source: crate::projects::types::AutoFixSource::Github,
+            sentry_query: String::new(),
+            sentry_included_levels: Vec::new(),
+            sentry_min_events: 0,
+            sentry_min_users: 0,
             planning_backend: "claude".to_string(),
             planning_model: None,
             planning_provider: None,
@@ -1036,6 +1275,9 @@ mod tests {
             security_alert_url: None,
             advisory_ghsa_id: None,
             advisory_url: None,
+            sentry_issue_id: None,
+            sentry_short_id: None,
+            sentry_permalink: None,
             cached_pr_status: None,
             cached_check_status: None,
             cached_behind_count: None,
@@ -1417,6 +1659,96 @@ mod tests {
         assert_eq!(prompt, "Custom investigate issue prompt for #42");
     }
 
+    fn test_sentry_issue(
+        id: &str,
+        short_id: &str,
+        level: &str,
+        count: &str,
+        user_count: u64,
+    ) -> SentryIssue {
+        SentryIssue {
+            id: id.to_string(),
+            short_id: short_id.to_string(),
+            title: format!("{short_id} crash"),
+            culprit: "app.ts".to_string(),
+            permalink: format!("https://sentry.io/issues/{id}"),
+            level: level.to_string(),
+            status: "unresolved".to_string(),
+            count: count.to_string(),
+            user_count,
+            first_seen: "2026-01-01T00:00:00Z".to_string(),
+            last_seen: "2026-01-02T00:00:00Z".to_string(),
+            project: crate::projects::sentry_issues::SentryProject {
+                id: "1".to_string(),
+                name: "jean".to_string(),
+                slug: "jean".to_string(),
+            },
+        }
+    }
+
+    #[test]
+    fn select_sentry_issue_ids_skips_handled_and_applies_filters() {
+        let issues = vec![
+            test_sentry_issue("1", "JEAN-1", "error", "12", 4),
+            test_sentry_issue("2", "JEAN-2", "warning", "40", 8),
+            test_sentry_issue("3", "JEAN-3", "fatal", "3", 1),
+            test_sentry_issue("4", "JEAN-4", "error", "8", 5),
+        ];
+        let handled = HashSet::from(["1".to_string()]);
+
+        let selected = select_sentry_issue_ids_to_start(
+            &issues,
+            &handled,
+            &["error".to_string(), "fatal".to_string()],
+            3,
+            2,
+            10,
+        );
+
+        assert_eq!(selected, vec!["4".to_string()]);
+    }
+
+    #[test]
+    fn archives_auto_fix_sentry_worktrees_that_are_no_longer_eligible() {
+        let mut sentry_worktree =
+            test_worktree("auto-sentry", None, Some(WorktreeOrigin::AutoFix), None);
+        sentry_worktree.sentry_issue_id = Some("1".to_string());
+        sentry_worktree.sentry_short_id = Some("JEAN-1".to_string());
+        let mut other_sentry =
+            test_worktree("auto-sentry-ok", None, Some(WorktreeOrigin::AutoFix), None);
+        other_sentry.sentry_issue_id = Some("2".to_string());
+        other_sentry.sentry_short_id = Some("JEAN-2".to_string());
+        let github_worktree =
+            test_worktree("auto-github", Some(42), Some(WorktreeOrigin::AutoFix), None);
+        let eligible_ids = HashSet::from(["2".to_string()]);
+
+        let archived = ineligible_auto_fix_sentry_worktree_ids(
+            &[sentry_worktree, other_sentry, github_worktree],
+            &eligible_ids,
+        );
+
+        assert_eq!(archived, vec!["auto-sentry".to_string()]);
+    }
+
+    #[test]
+    fn auto_fix_investigation_prompt_reuses_investigate_sentry_prompt() {
+        let mut prefs = crate::AppPreferences::default();
+        prefs.magic_prompts.investigate_sentry_issue = Some(
+            "Custom investigate {sentryWord} prompt for {sentryRefs}\n{sentryContext}".to_string(),
+        );
+        let mut worktree = test_worktree("auto-sentry", None, Some(WorktreeOrigin::AutoFix), None);
+        worktree.sentry_issue_id = Some("123".to_string());
+        worktree.sentry_short_id = Some("JEAN-42".to_string());
+
+        let prompt =
+            build_auto_fix_investigation_prompt_with_context(&prefs, &worktree, Some("stack dump"));
+
+        assert_eq!(
+            prompt,
+            "Custom investigate issue prompt for JEAN-42\nstack dump"
+        );
+    }
+
     #[test]
     fn clears_pending_auto_yolo_entries_for_stopped_project() {
         let entry_for_stopped_project = PendingAutoYolo {
@@ -1462,6 +1794,11 @@ mod tests {
             max_parallel_worktrees: 1,
             included_labels: Vec::new(),
             excluded_labels: Vec::new(),
+            source: crate::projects::types::AutoFixSource::Github,
+            sentry_query: String::new(),
+            sentry_included_levels: Vec::new(),
+            sentry_min_events: 0,
+            sentry_min_users: 0,
             planning_backend: "claude".to_string(),
             planning_model: None,
             planning_provider: None,
@@ -1486,6 +1823,11 @@ mod tests {
             max_parallel_worktrees: 1,
             included_labels: Vec::new(),
             excluded_labels: Vec::new(),
+            source: crate::projects::types::AutoFixSource::Github,
+            sentry_query: String::new(),
+            sentry_included_levels: Vec::new(),
+            sentry_min_events: 0,
+            sentry_min_users: 0,
             planning_backend: "claude".to_string(),
             planning_model: None,
             planning_provider: None,

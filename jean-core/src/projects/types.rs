@@ -21,6 +21,26 @@ pub enum WorktreeOrigin {
     AutoFix,
 }
 
+/// Which issue tracker Mr. Robot should sweep.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum AutoFixSource {
+    #[default]
+    Github,
+    Sentry,
+    Both,
+}
+
+impl AutoFixSource {
+    pub fn includes_github(&self) -> bool {
+        !matches!(self, Self::Sentry)
+    }
+
+    pub fn includes_sentry(&self) -> bool {
+        matches!(self, Self::Sentry | Self::Both)
+    }
+}
+
 /// Per-project automated issue fixing settings.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct ProjectAutoFixSettings {
@@ -32,6 +52,22 @@ pub struct ProjectAutoFixSettings {
     pub included_labels: Vec<String>,
     #[serde(default)]
     pub excluded_labels: Vec<String>,
+    /// Issue tracker to sweep. Missing values deserialize as GitHub-only so
+    /// existing projects keep their previous behavior.
+    #[serde(default)]
+    pub source: AutoFixSource,
+    /// Extra Sentry search query appended after `is:unresolved`.
+    #[serde(default)]
+    pub sentry_query: String,
+    /// When set, only these Sentry levels are started (empty = all).
+    #[serde(default)]
+    pub sentry_included_levels: Vec<String>,
+    /// Minimum Sentry event count. `0` means no threshold.
+    #[serde(default)]
+    pub sentry_min_events: u32,
+    /// Minimum affected Sentry users. `0` means no threshold.
+    #[serde(default)]
+    pub sentry_min_users: u32,
     pub planning_backend: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub planning_model: Option<String>,
@@ -245,6 +281,15 @@ pub struct Worktree {
     /// Repository security advisory URL on GitHub
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub advisory_url: Option<String>,
+    /// Sentry issue id (opaque numeric string, if created from a Sentry issue)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sentry_issue_id: Option<String>,
+    /// Sentry short id (e.g. "JEAN-42")
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sentry_short_id: Option<String>,
+    /// Sentry issue permalink
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sentry_permalink: Option<String>,
     /// Cached PR display status (draft, open, review, merged, closed)
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cached_pr_status: Option<String>,
@@ -347,6 +392,9 @@ impl Worktree {
             security_alert_url: None,
             advisory_ghsa_id: None,
             advisory_url: None,
+            sentry_issue_id: None,
+            sentry_short_id: None,
+            sentry_permalink: None,
             cached_pr_status: None,
             cached_check_status: None,
             cached_behind_count: None,
@@ -589,6 +637,10 @@ pub struct WorktreeCreatingEvent {
     pub security_alert_number: Option<u64>,
     /// Advisory GHSA ID (if created from an advisory)
     pub advisory_ghsa_id: Option<String>,
+    /// Sentry issue id (if created from a Sentry issue)
+    pub sentry_issue_id: Option<String>,
+    /// Sentry short id (if created from a Sentry issue)
+    pub sentry_short_id: Option<String>,
     /// Worktree origin/category.
     pub origin: Option<WorktreeOrigin>,
     /// Whether Jean UI should auto-select/open this worktree when events arrive
@@ -881,6 +933,11 @@ mod label_tests {
             max_parallel_worktrees: 2,
             included_labels: vec!["bug".to_string()],
             excluded_labels: vec!["wontfix".to_string()],
+            source: AutoFixSource::Github,
+            sentry_query: String::new(),
+            sentry_included_levels: Vec::new(),
+            sentry_min_events: 0,
+            sentry_min_users: 0,
             planning_backend: "claude".to_string(),
             planning_model: Some("opus".to_string()),
             planning_provider: Some("OpenRouter".to_string()),
@@ -924,6 +981,52 @@ mod label_tests {
         assert!(!parsed.auto_yolo_enabled);
         assert!(parsed.included_labels.is_empty());
         assert!(parsed.excluded_labels.is_empty());
+        assert_eq!(parsed.source, AutoFixSource::Github);
+        assert!(parsed.sentry_query.is_empty());
+        assert!(parsed.sentry_included_levels.is_empty());
+        assert_eq!(parsed.sentry_min_events, 0);
+        assert_eq!(parsed.sentry_min_users, 0);
+    }
+
+    #[test]
+    fn project_auto_fix_settings_round_trip_sentry_source() {
+        let settings = ProjectAutoFixSettings {
+            enabled: true,
+            interval_minutes: 15,
+            issue_limit: 2,
+            max_parallel_worktrees: 1,
+            included_labels: Vec::new(),
+            excluded_labels: Vec::new(),
+            source: AutoFixSource::Both,
+            sentry_query: "level:error".to_string(),
+            sentry_included_levels: vec!["error".to_string(), "fatal".to_string()],
+            sentry_min_events: 10,
+            sentry_min_users: 3,
+            planning_backend: "claude".to_string(),
+            planning_model: None,
+            planning_provider: None,
+            auto_yolo_enabled: false,
+            yolo_backend: "claude".to_string(),
+            yolo_model: None,
+            yolo_provider: None,
+            active_hours_enabled: false,
+            active_hours_start: 20,
+            active_hours_end: 8,
+        };
+
+        let json = serde_json::to_string(&settings).unwrap();
+        assert!(json.contains("\"source\":\"both\""));
+        assert!(json.contains("\"sentry_query\":\"level:error\""));
+        let parsed: ProjectAutoFixSettings = serde_json::from_str(&json).unwrap();
+
+        assert_eq!(parsed.source, AutoFixSource::Both);
+        assert_eq!(parsed.sentry_query, "level:error");
+        assert_eq!(
+            parsed.sentry_included_levels,
+            vec!["error".to_string(), "fatal".to_string()]
+        );
+        assert_eq!(parsed.sentry_min_events, 10);
+        assert_eq!(parsed.sentry_min_users, 3);
     }
 
     #[test]

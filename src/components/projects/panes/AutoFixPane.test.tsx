@@ -194,6 +194,7 @@ describe('auto-fix backend defaults', () => {
     const settings = buildAutoFixSettings(null, ['codex', 'opencode'])
     expect(settings.planning_backend).toBe('codex')
     expect(settings.yolo_backend).toBe('codex')
+    expect(settings.source).toBe('github')
   })
 })
 
@@ -326,6 +327,44 @@ describe('AutoFixPane', () => {
       projectId: 'project-id',
       autoFixSettings: expect.objectContaining({
         excluded_labels: ['wontfix', 'blocked', 'do not fix'],
+      }),
+    })
+  })
+
+  it('saves Sentry source and filters', async () => {
+    const user = userEvent.setup()
+    renderPane()
+
+    expect(screen.queryByLabelText('Sentry query')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('combobox', { name: 'Issue source' }))
+    await user.click(
+      await screen.findByRole('option', { name: 'Sentry issues' })
+    )
+
+    expect(
+      screen.getByText(/Poll unresolved Sentry issues/)
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Included GitHub labels' })
+    ).not.toBeInTheDocument()
+
+    await user.type(
+      screen.getByPlaceholderText('level:error is:unhandled'),
+      'level:error'
+    )
+    await user.click(screen.getByRole('checkbox', { name: 'error' }))
+    fireEvent.change(getElementAt(screen.getAllByRole('spinbutton'), 3), {
+      target: { value: '5' },
+    })
+    await user.click(screen.getByRole('button', { name: 'Save settings' }))
+
+    expect(mutateMock).toHaveBeenCalledWith({
+      projectId: 'project-id',
+      autoFixSettings: expect.objectContaining({
+        source: 'sentry',
+        sentry_query: 'level:error',
+        sentry_included_levels: ['error'],
       }),
     })
   })

@@ -99,7 +99,7 @@ const steps = [
       {
         label: 'Issue sweeps',
         detail:
-          'Poll open GitHub issues and create one Jean worktree per issue.',
+          'Poll open GitHub or Sentry issues and create one Jean worktree per issue.',
       },
       {
         label: 'Focused plans',

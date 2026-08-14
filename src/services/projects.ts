@@ -153,10 +153,13 @@ export function useWorktrees(projectId: string | null) {
         return await fetchAndSeedProjectBootstrap(projectId, queryClient)
       } catch (error) {
         // Older servers / partial deploy: fall back to worktrees-only.
-        logger.warn('bootstrap_project failed, falling back to list_worktrees', {
-          error,
-          projectId,
-        })
+        logger.warn(
+          'bootstrap_project failed, falling back to list_worktrees',
+          {
+            error,
+            projectId,
+          }
+        )
         try {
           logger.debug('Loading worktrees for project', { projectId })
           const worktrees = await invoke<Worktree[]>('list_worktrees', {
@@ -1099,6 +1102,8 @@ export function useWorktreeEvents() {
           issueNumber,
           securityAlertNumber,
           advisoryGhsaId,
+          sentryIssueId,
+          sentryShortId,
           origin,
         } = event.payload
         logger.info('Worktree creating (background started)', { id, name })
@@ -1119,6 +1124,8 @@ export function useWorktreeEvents() {
               issue_number: issueNumber,
               security_alert_number: securityAlertNumber,
               advisory_ghsa_id: advisoryGhsaId,
+              sentry_issue_id: sentryIssueId,
+              sentry_short_id: sentryShortId,
               origin,
               created_at: Math.floor(Date.now() / 1000),
               status: 'pending' as const,

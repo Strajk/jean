@@ -55,6 +55,25 @@ describe('canvas worktree filters', () => {
     expect(getCanvasFilterTabCount(worktrees, 'auto_fix')).toBe(1)
   })
 
+  it('treats persisted Sentry worktrees as issues and hides auto-fix ones from Issues', () => {
+    const manualSentry = worktree({
+      id: 'sentry-manual',
+      sentry_short_id: 'JEAN-42',
+      sentry_issue_id: '123',
+    })
+    const autoSentry = worktree({
+      id: 'sentry-auto',
+      sentry_short_id: 'JEAN-43',
+      sentry_issue_id: '124',
+      origin: 'auto_fix',
+    })
+
+    expect(matchesCanvasFilterTab(manualSentry, 'issues')).toBe(true)
+    expect(matchesCanvasFilterTab(manualSentry, 'manual')).toBe(false)
+    expect(matchesCanvasFilterTab(autoSentry, 'issues')).toBe(false)
+    expect(matchesCanvasFilterTab(autoSentry, 'auto_fix')).toBe(true)
+  })
+
   it('shows ready worktrees even when they have no sessions', () => {
     const base = worktree({
       id: 'base',

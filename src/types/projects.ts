@@ -10,6 +10,8 @@ export type WorktreeSortMode = 'created' | 'last_activity' | 'manual'
 
 export type WorktreeOrigin = 'manual' | 'auto_fix'
 
+export type AutoFixSource = 'github' | 'sentry' | 'both'
+
 export interface ProjectAutoFixSettings {
   enabled: boolean
   interval_minutes: number
@@ -17,6 +19,16 @@ export interface ProjectAutoFixSettings {
   max_parallel_worktrees: number
   included_labels?: string[]
   excluded_labels?: string[]
+  /** Issue tracker to sweep. Missing values mean GitHub-only. */
+  source?: AutoFixSource
+  /** Extra Sentry search query appended after `is:unresolved`. */
+  sentry_query?: string
+  /** When set, only these Sentry levels are started (empty = all). */
+  sentry_included_levels?: string[]
+  /** Minimum Sentry event count. `0` means no threshold. */
+  sentry_min_events?: number
+  /** Minimum affected Sentry users. `0` means no threshold. */
+  sentry_min_users?: number
   planning_backend: string
   planning_model?: string | null
   /** Claude custom CLI profile name for planning (null/undefined = Anthropic). */
@@ -162,6 +174,12 @@ export interface Worktree {
   advisory_ghsa_id?: string
   /** Repository security advisory URL on GitHub */
   advisory_url?: string
+  /** Sentry issue id (opaque numeric string, if created from a Sentry issue) */
+  sentry_issue_id?: string
+  /** Sentry short id (e.g. "JEAN-42") */
+  sentry_short_id?: string
+  /** Sentry issue permalink */
+  sentry_permalink?: string
   /** Cached PR display status (draft, open, review, merged, closed) */
   cached_pr_status?: string
   /** Cached CI check status (success, failure, pending, error) */
@@ -221,6 +239,8 @@ export interface WorktreeCreatingEvent {
   issueNumber?: number
   securityAlertNumber?: number
   advisoryGhsaId?: string
+  sentryIssueId?: string
+  sentryShortId?: string
   origin?: WorktreeOrigin
   autoOpenInJean: boolean
 }

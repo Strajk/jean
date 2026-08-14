@@ -27,7 +27,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { useProjects, useUpdateProjectSettings } from '@/services/projects'
-import type { ProjectAutoFixSettings } from '@/types/projects'
+import type { AutoFixSource, ProjectAutoFixSettings } from '@/types/projects'
 import {
   codexDefaultModelOptions,
   getClaudeModelOptionsForProvider,
@@ -53,6 +53,30 @@ export const MR_ROBOT_SETTINGS_BADGE = 'Beta'
 const BACKEND_DEFAULT_MODEL_VALUE = '__backend_default__'
 const ANTHROPIC_PROVIDER_VALUE = '__anthropic__'
 
+const SENTRY_LEVEL_OPTIONS = ['fatal', 'error', 'warning', 'info'] as const
+
+export function autoFixSourceIncludesGithub(
+  source?: AutoFixSource | null
+): boolean {
+  return source !== 'sentry'
+}
+
+export function autoFixSourceIncludesSentry(
+  source?: AutoFixSource | null
+): boolean {
+  return source === 'sentry' || source === 'both'
+}
+
+function autoFixSweepDescription(source?: AutoFixSource | null): string {
+  if (source === 'sentry') {
+    return 'Poll unresolved Sentry issues, create one Jean worktree per issue, and draft a focused plan. Optionally let Mr. Robot yolo the plan too.'
+  }
+  if (source === 'both') {
+    return 'Poll open GitHub issues and unresolved Sentry issues, create one Jean worktree per issue, and draft a focused plan. Optionally let Mr. Robot yolo the plan too.'
+  }
+  return 'Poll open GitHub issues, create one Jean worktree per issue, and draft a focused plan. Optionally let Mr. Robot yolo the plan too.'
+}
+
 /** Structural defaults. Backend values are resolved via installed CLIs. */
 const DEFAULT_AUTO_FIX_SETTINGS: ProjectAutoFixSettings = {
   enabled: false,
@@ -61,6 +85,11 @@ const DEFAULT_AUTO_FIX_SETTINGS: ProjectAutoFixSettings = {
   max_parallel_worktrees: 1,
   included_labels: [],
   excluded_labels: [],
+  source: 'github',
+  sentry_query: '',
+  sentry_included_levels: [],
+  sentry_min_events: 0,
+  sentry_min_users: 0,
   planning_backend: 'claude',
   planning_model: null,
   planning_provider: null,
@@ -172,6 +201,13 @@ function normalizeAutoFixSettings(
     ),
     included_labels: parseLabelList((settings.included_labels ?? []).join(',')),
     excluded_labels: parseLabelList((settings.excluded_labels ?? []).join(',')),
+    source: settings.source ?? 'github',
+    sentry_query: settings.sentry_query?.trim() ?? '',
+    sentry_included_levels: parseLabelList(
+      (settings.sentry_included_levels ?? []).join(',')
+    ),
+    sentry_min_events: Math.max(0, settings.sentry_min_events ?? 0),
+    sentry_min_users: Math.max(0, settings.sentry_min_users ?? 0),
   }
 }
 
@@ -376,10 +412,7 @@ function AutoFixProviderSelect({
       }
       disabled={disabled}
     >
-      <SelectTrigger
-        aria-label={`Choose ${label} provider`}
-        className="w-full"
-      >
+      <SelectTrigger aria-label={`Choose ${label} provider`} className="w-full">
         <SelectValue placeholder="Anthropic" />
       </SelectTrigger>
       <SelectContent>
@@ -440,8 +473,7 @@ function AutoFixBackendModelPicker({
   const handleBackendModelChange = useCallback(
     (nextBackend: CliBackend, nextModel: string) => {
       // Switching backends drops Claude-only custom providers.
-      const nextProvider =
-        nextBackend === 'claude' ? selectedProvider : null
+      const nextProvider = nextBackend === 'claude' ? selectedProvider : null
       onChange(
         nextBackend,
         nextModel === BACKEND_DEFAULT_MODEL_VALUE ? null : nextModel,
@@ -541,6 +573,24 @@ export function AutoFixPane({ projectId }: { projectId: string }) {
     }))
   }
 
+  const setZeroableNumber = (
+    key: 'sentry_min_events' | 'sentry_min_users',
+    value: string
+  ) => {
+    const parsed = Number.parseInt(value, 10)
+    setSettings(current => ({
+      ...current,
+      [key]: Number.isFinite(parsed) ? Math.max(0, parsed) : 0,
+    }))
+  }
+
+  const includesGithub = autoFixSourceIncludesGithub(settings.source)
+  const includesSentry = autoFixSourceIncludesSentry(settings.source)
+  const sentryConfigured = Boolean(
+    project?.sentry_organization_slug?.trim() &&
+    project?.sentry_project_slug?.trim()
+  )
+
   const saveSettings = (nextSettings = settings) => {
     if (!hasAutoFixSettingsChanges(initialSettings, nextSettings)) return
 
@@ -603,8 +653,7 @@ export function AutoFixPane({ projectId }: { projectId: string }) {
               Mr. Robot issue sweeps
             </Label>
             <p className="mt-1 text-xs text-muted-foreground">
-              Poll open GitHub issues, create one Jean worktree per issue, and
-              draft a focused plan. Optionally let Mr. Robot yolo the plan too.
+              {autoFixSweepDescription(settings.source)}
             </p>
           </div>
           <Switch
@@ -655,38 +704,170 @@ export function AutoFixPane({ projectId }: { projectId: string }) {
           <Separator className="my-4" />
 
           <Field
-            label="Included GitHub labels"
-            description="When set, Mr. Robot starts from issues with any of these labels. Leave blank to include all open issues before exclusions."
+            label="Issue source"
+            description="GitHub stays the default so existing Mr. Robot projects keep their current behavior. When both are selected, GitHub starts first and leftover capacity goes to Sentry."
           >
-            <GitHubLabelMultiSelect
-              label="Included GitHub labels"
-              labels={githubLabels}
-              selected={settings.included_labels ?? []}
-              isLoading={githubLabelsLoading}
-              disabled={updateSettings.isPending}
-              onChange={included_labels =>
-                setSettings(current => ({ ...current, included_labels }))
+            <Select
+              value={settings.source ?? 'github'}
+              onValueChange={value =>
+                setSettings(current => ({
+                  ...current,
+                  source: value as AutoFixSource,
+                }))
               }
-            />
+            >
+              <SelectTrigger aria-label="Issue source">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="github">GitHub issues</SelectItem>
+                <SelectItem value="sentry">Sentry issues</SelectItem>
+                <SelectItem value="both">GitHub and Sentry</SelectItem>
+              </SelectContent>
+            </Select>
           </Field>
 
-          <div className="pt-4">
-            <Field
-              label="Excluded GitHub labels"
-              description="Issues with any of these labels are removed from the final Mr. Robot list."
-            >
-              <GitHubLabelMultiSelect
-                label="Excluded GitHub labels"
-                labels={githubLabels}
-                selected={settings.excluded_labels ?? []}
-                isLoading={githubLabelsLoading}
-                disabled={updateSettings.isPending}
-                onChange={excluded_labels =>
-                  setSettings(current => ({ ...current, excluded_labels }))
-                }
-              />
-            </Field>
-          </div>
+          {includesGithub && (
+            <>
+              <Separator className="my-4" />
+
+              <Field
+                label="Included GitHub labels"
+                description="When set, Mr. Robot starts from issues with any of these labels. Leave blank to include all open issues before exclusions."
+              >
+                <GitHubLabelMultiSelect
+                  label="Included GitHub labels"
+                  labels={githubLabels}
+                  selected={settings.included_labels ?? []}
+                  isLoading={githubLabelsLoading}
+                  disabled={updateSettings.isPending}
+                  onChange={included_labels =>
+                    setSettings(current => ({ ...current, included_labels }))
+                  }
+                />
+              </Field>
+
+              <div className="pt-4">
+                <Field
+                  label="Excluded GitHub labels"
+                  description="Issues with any of these labels are removed from the final Mr. Robot list."
+                >
+                  <GitHubLabelMultiSelect
+                    label="Excluded GitHub labels"
+                    labels={githubLabels}
+                    selected={settings.excluded_labels ?? []}
+                    isLoading={githubLabelsLoading}
+                    disabled={updateSettings.isPending}
+                    onChange={excluded_labels =>
+                      setSettings(current => ({ ...current, excluded_labels }))
+                    }
+                  />
+                </Field>
+              </div>
+            </>
+          )}
+
+          {includesSentry && (
+            <>
+              <Separator className="my-4" />
+
+              {!sentryConfigured && (
+                <p className="mb-4 text-xs text-amber-600 dark:text-amber-400">
+                  Configure a Sentry organization and project in Integrations
+                  before Mr. Robot can list issues.
+                </p>
+              )}
+
+              <Field
+                label="Sentry query"
+                description="Appended after is:unresolved. Examples: level:error, is:unhandled, environment:production."
+              >
+                <Input
+                  value={settings.sentry_query ?? ''}
+                  placeholder="level:error is:unhandled"
+                  onChange={event =>
+                    setSettings(current => ({
+                      ...current,
+                      sentry_query: event.target.value,
+                    }))
+                  }
+                />
+              </Field>
+
+              <div className="pt-4">
+                <Field
+                  label="Included Sentry levels"
+                  description="Leave blank to include every unresolved level returned by the query."
+                >
+                  <div className="flex flex-wrap gap-3">
+                    {SENTRY_LEVEL_OPTIONS.map(level => {
+                      const selected = (
+                        settings.sentry_included_levels ?? []
+                      ).includes(level)
+                      return (
+                        <label
+                          key={level}
+                          className="flex items-center gap-2 text-sm capitalize"
+                        >
+                          <Checkbox
+                            checked={selected}
+                            disabled={updateSettings.isPending}
+                            onCheckedChange={checked =>
+                              setSettings(current => {
+                                const currentLevels =
+                                  current.sentry_included_levels ?? []
+                                const nextLevels = checked
+                                  ? currentLevels.includes(level)
+                                    ? currentLevels
+                                    : [...currentLevels, level]
+                                  : currentLevels.filter(
+                                      value => value !== level
+                                    )
+                                return {
+                                  ...current,
+                                  sentry_included_levels: nextLevels,
+                                }
+                              })
+                            }
+                          />
+                          {level}
+                        </label>
+                      )
+                    })}
+                  </div>
+                </Field>
+              </div>
+
+              <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                <Field
+                  label="Min events"
+                  description="Skip quieter issues. 0 means no threshold."
+                >
+                  <Input
+                    type="number"
+                    min={0}
+                    value={settings.sentry_min_events ?? 0}
+                    onChange={event =>
+                      setZeroableNumber('sentry_min_events', event.target.value)
+                    }
+                  />
+                </Field>
+                <Field
+                  label="Min users"
+                  description="Skip issues that affect fewer users. 0 means no threshold."
+                >
+                  <Input
+                    type="number"
+                    min={0}
+                    value={settings.sentry_min_users ?? 0}
+                    onChange={event =>
+                      setZeroableNumber('sentry_min_users', event.target.value)
+                    }
+                  />
+                </Field>
+              </div>
+            </>
+          )}
 
           <Separator className="my-4" />
 
@@ -809,9 +990,7 @@ export function AutoFixPane({ projectId }: { projectId: string }) {
                     planning_backend,
                     planning_model,
                     planning_provider:
-                      planning_backend === 'claude'
-                        ? planning_provider
-                        : null,
+                      planning_backend === 'claude' ? planning_provider : null,
                   }))
                 }
               />

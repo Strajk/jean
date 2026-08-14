@@ -55,9 +55,17 @@ export function isAutoFixWorktree(worktree: Worktree): boolean {
   return worktree.origin === 'auto_fix'
 }
 
+export function isSentryIssueWorktree(worktree: Worktree): boolean {
+  return (
+    !!worktree.sentry_issue_id?.trim() || !!worktree.sentry_short_id?.trim()
+  )
+}
+
 export function isIssueWorktree(worktree: Worktree): boolean {
   return (
-    worktree.issue_number != null || !!worktree.linear_issue_identifier?.trim()
+    worktree.issue_number != null ||
+    !!worktree.linear_issue_identifier?.trim() ||
+    isSentryIssueWorktree(worktree)
   )
 }
 
@@ -137,7 +145,13 @@ export function matchesCanvasWorktreeSearch(
     (worktree.linear_issue_identifier ?? '').toLowerCase().includes(query) ||
     (worktree.security_alert_number != null &&
       worktree.security_alert_number.toString().includes(query)) ||
-    (worktree.advisory_ghsa_id ?? '').toLowerCase().includes(query)
+    (worktree.advisory_ghsa_id ?? '').toLowerCase().includes(query) ||
+    // [STRAJK FORK] Mr. Robot can open Sentry-sourced worktrees, so the Sentry
+    // ids have to be searchable too. Lives here rather than inline in
+    // ProjectCanvasView because upstream extracted worktree matching into this
+    // helper (d24bdba6).
+    (worktree.sentry_short_id ?? '').toLowerCase().includes(query) ||
+    (worktree.sentry_issue_id ?? '').toLowerCase().includes(query)
   )
 }
 

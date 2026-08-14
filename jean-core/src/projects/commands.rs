@@ -1767,6 +1767,8 @@ pub async fn create_worktree(
         issue_number: issue_context.as_ref().map(|ctx| ctx.number as u64),
         security_alert_number: security_context.as_ref().map(|ctx| ctx.number as u64),
         advisory_ghsa_id: advisory_context.as_ref().map(|ctx| ctx.ghsa_id.clone()),
+        sentry_issue_id: sentry_context.as_ref().map(|ctx| ctx.id.clone()),
+        sentry_short_id: sentry_context.as_ref().map(|ctx| ctx.short_id.clone()),
         origin: worktree_origin.clone(),
         auto_open_in_jean,
     };
@@ -1800,6 +1802,9 @@ pub async fn create_worktree(
         advisory_url: advisory_context
             .as_ref()
             .and_then(|ctx| ctx.html_url.clone()),
+        sentry_issue_id: sentry_context.as_ref().map(|ctx| ctx.id.clone()),
+        sentry_short_id: sentry_context.as_ref().map(|ctx| ctx.short_id.clone()),
+        sentry_permalink: sentry_context.as_ref().map(|ctx| ctx.permalink.clone()),
         cached_pr_status: None,
         cached_check_status: None,
         cached_behind_count: None,
@@ -2464,6 +2469,13 @@ pub async fn create_worktree(
                     advisory_url: advisory_context_clone
                         .as_ref()
                         .and_then(|ctx| ctx.html_url.clone()),
+                    sentry_issue_id: sentry_context_clone.as_ref().map(|ctx| ctx.id.clone()),
+                    sentry_short_id: sentry_context_clone
+                        .as_ref()
+                        .map(|ctx| ctx.short_id.clone()),
+                    sentry_permalink: sentry_context_clone
+                        .as_ref()
+                        .map(|ctx| ctx.permalink.clone()),
                     cached_pr_status: None,
                     cached_check_status: None,
                     cached_behind_count: None,
@@ -2698,6 +2710,9 @@ pub async fn fork_session_to_worktree(
         security_alert_url: source_worktree.security_alert_url.clone(),
         advisory_ghsa_id: source_worktree.advisory_ghsa_id.clone(),
         advisory_url: source_worktree.advisory_url.clone(),
+        sentry_issue_id: source_worktree.sentry_issue_id.clone(),
+        sentry_short_id: source_worktree.sentry_short_id.clone(),
+        sentry_permalink: source_worktree.sentry_permalink.clone(),
         cached_pr_status: None,
         cached_check_status: None,
         cached_behind_count: None,
@@ -2846,6 +2861,8 @@ pub async fn create_worktree_from_existing_branch(
         issue_number: issue_context.as_ref().map(|ctx| ctx.number as u64),
         security_alert_number: security_context.as_ref().map(|ctx| ctx.number as u64),
         advisory_ghsa_id: advisory_context.as_ref().map(|ctx| ctx.ghsa_id.clone()),
+        sentry_issue_id: None,
+        sentry_short_id: None,
         origin: None,
         auto_open_in_jean,
     };
@@ -2879,6 +2896,9 @@ pub async fn create_worktree_from_existing_branch(
         advisory_url: advisory_context
             .as_ref()
             .and_then(|ctx| ctx.html_url.clone()),
+        sentry_issue_id: None,
+        sentry_short_id: None,
+        sentry_permalink: None,
         cached_pr_status: None,
         cached_check_status: None,
         cached_behind_count: None,
@@ -3291,6 +3311,9 @@ pub async fn create_worktree_from_existing_branch(
                     advisory_url: advisory_context_clone
                         .as_ref()
                         .and_then(|ctx| ctx.html_url.clone()),
+                    sentry_issue_id: None,
+                    sentry_short_id: None,
+                    sentry_permalink: None,
                     cached_pr_status: None,
                     cached_check_status: None,
                     cached_behind_count: None,
@@ -3513,6 +3536,8 @@ pub async fn checkout_pr(
         issue_number: None,
         security_alert_number: None,
         advisory_ghsa_id: None,
+        sentry_issue_id: None,
+        sentry_short_id: None,
         origin: None,
         auto_open_in_jean: true,
     };
@@ -3543,6 +3568,9 @@ pub async fn checkout_pr(
         security_alert_url: None,
         advisory_ghsa_id: None,
         advisory_url: None,
+        sentry_issue_id: None,
+        sentry_short_id: None,
+        sentry_permalink: None,
         cached_pr_status: None,
         cached_check_status: None,
         cached_behind_count: None,
@@ -3876,6 +3904,9 @@ pub async fn checkout_pr(
                     security_alert_url: None,
                     advisory_ghsa_id: None,
                     advisory_url: None,
+                    sentry_issue_id: None,
+                    sentry_short_id: None,
+                    sentry_permalink: None,
                     cached_pr_status: None,
                     cached_check_status: None,
                     cached_behind_count: None,
@@ -4222,6 +4253,9 @@ pub async fn create_base_session(app: AppHandle, project_id: String) -> Result<W
         security_alert_url: None,
         advisory_ghsa_id: None,
         advisory_url: None,
+        sentry_issue_id: None,
+        sentry_short_id: None,
+        sentry_permalink: None,
         cached_pr_status: None,
         cached_check_status: None,
         cached_behind_count: None,
@@ -4631,6 +4665,9 @@ pub async fn import_worktree(
         security_alert_url: None,
         advisory_ghsa_id: None,
         advisory_url: None,
+        sentry_issue_id: None,
+        sentry_short_id: None,
+        sentry_permalink: None,
         cached_pr_status: None,
         cached_check_status: None,
         cached_behind_count: None,

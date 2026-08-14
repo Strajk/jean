@@ -1670,6 +1670,7 @@ pub(crate) enum InvestigationKind {
     Pr,
     Linear,
     Advisory,
+    Sentry,
 }
 
 #[derive(Debug)]
@@ -2086,6 +2087,10 @@ fn resolve_investigation_selection(
             .investigate_linear_issue_model
             .clone(),
         InvestigationKind::Advisory => prefs.magic_prompt_models.investigate_advisory_model.clone(),
+        InvestigationKind::Sentry => prefs
+            .magic_prompt_models
+            .investigate_sentry_issue_model
+            .clone(),
     };
     let magic_backend = match kind {
         InvestigationKind::Issue => prefs
@@ -2103,6 +2108,10 @@ fn resolve_investigation_selection(
         InvestigationKind::Advisory => prefs
             .magic_prompt_backends
             .investigate_advisory_backend
+            .as_deref(),
+        InvestigationKind::Sentry => prefs
+            .magic_prompt_backends
+            .investigate_sentry_issue_backend
             .as_deref(),
     };
     let provider = match kind {
@@ -2126,6 +2135,11 @@ fn resolve_investigation_selection(
             .investigate_advisory_provider
             .clone()
             .or_else(|| prefs.default_provider.clone()),
+        InvestigationKind::Sentry => prefs
+            .magic_prompt_providers
+            .investigate_sentry_issue_provider
+            .clone()
+            .or_else(|| prefs.default_provider.clone()),
     };
     let effort = match kind {
         InvestigationKind::Issue => prefs.magic_prompt_efforts.investigate_issue_effort.clone(),
@@ -2138,6 +2152,10 @@ fn resolve_investigation_selection(
             .magic_prompt_efforts
             .investigate_advisory_effort
             .clone(),
+        InvestigationKind::Sentry => prefs
+            .magic_prompt_efforts
+            .investigate_sentry_issue_effort
+            .clone(),
     }
     .or_else(|| Some(prefs.default_codex_reasoning_effort.clone()));
     let execution_mode = match kind {
@@ -2148,6 +2166,10 @@ fn resolve_investigation_selection(
             .investigate_linear_issue_mode
             .clone(),
         InvestigationKind::Advisory => prefs.magic_prompt_modes.investigate_advisory_mode.clone(),
+        InvestigationKind::Sentry => prefs
+            .magic_prompt_modes
+            .investigate_sentry_issue_mode
+            .clone(),
     };
 
     let worktree_id = worktree.get("id").and_then(|v| v.as_str());
@@ -2176,6 +2198,15 @@ pub(crate) fn build_investigation_prompt(
     prefs: &crate::AppPreferences,
     worktree: &Value,
     kind: InvestigationKind,
+) -> String {
+    build_investigation_prompt_with_context(prefs, worktree, kind, None)
+}
+
+pub(crate) fn build_investigation_prompt_with_context(
+    prefs: &crate::AppPreferences,
+    worktree: &Value,
+    kind: InvestigationKind,
+    extra_context: Option<&str>,
 ) -> String {
     match kind {
         InvestigationKind::Issue => {
@@ -2252,6 +2283,29 @@ pub(crate) fn build_investigation_prompt(
             template
                 .replace("{advisoryWord}", "advisory")
                 .replace("{advisoryRefs}", &ghsa_id)
+        }
+        InvestigationKind::Sentry => {
+            let refs = worktree
+                .get("sentry_short_id")
+                .or_else(|| worktree.get("sentryShortId"))
+                .or_else(|| worktree.get("sentry_issue_id"))
+                .or_else(|| worktree.get("sentryIssueId"))
+                .and_then(|v| v.as_str())
+                .filter(|s| !s.is_empty())
+                .map(|s| s.to_string())
+                .unwrap_or_else(|| "the loaded Sentry issue".to_string());
+            let template = prefs
+                .magic_prompts
+                .investigate_sentry_issue
+                .clone()
+                .filter(|p| !p.trim().is_empty())
+                .unwrap_or_else(crate::default_investigate_sentry_issue_prompt);
+            // Mr. Robot embeds the snapshot it just fetched. MCP / UI paths can
+            // leave this empty and rely on the git-context markdown file.
+            template
+                .replace("{sentryWord}", "issue")
+                .replace("{sentryRefs}", &refs)
+                .replace("{sentryContext}", extra_context.unwrap_or(""))
         }
     }
 }
@@ -2639,6 +2693,33 @@ mod tests {
         assert!(
             prompt.contains("advisory"),
             "advisory investigation prompt should use advisory wording"
+        );
+    }
+
+    #[test]
+    fn build_investigation_prompt_for_sentry_uses_short_id_and_context() {
+        let prefs = crate::AppPreferences::default();
+        let worktree = json!({
+            "sentry_short_id": "JEAN-42",
+            "sentry_issue_id": "123456",
+        });
+        let prompt = build_investigation_prompt_with_context(
+            &prefs,
+            &worktree,
+            InvestigationKind::Sentry,
+            Some("TypeError: boom"),
+        );
+        assert!(
+            prompt.contains("JEAN-42"),
+            "sentry investigation prompt should include the short id"
+        );
+        assert!(
+            prompt.contains("TypeError: boom"),
+            "sentry investigation prompt should embed the provided context"
+        );
+        assert!(
+            prompt.contains("Sentry"),
+            "sentry investigation prompt should use Sentry wording"
         );
     }
 

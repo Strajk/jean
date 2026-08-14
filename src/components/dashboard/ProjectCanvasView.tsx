@@ -35,6 +35,7 @@ import {
   Clock3,
   Activity,
   AlertCircle,
+  AlertTriangle,
   CircleDot,
   GitBranch,
   GitBranchPlus,
@@ -762,6 +763,15 @@ function WorktreeSectionHeader({
                       <ShieldAlert className="h-2.5 w-2.5 text-orange-500" />
                       <span className="max-w-20 truncate">
                         {worktree.advisory_ghsa_id}
+                      </span>
+                    </>
+                  )}
+                  {(worktree.sentry_short_id || worktree.sentry_issue_id) && (
+                    <>
+                      <span className="text-border">·</span>
+                      <AlertTriangle className="h-2.5 w-2.5 text-rose-500" />
+                      <span className="max-w-24 truncate">
+                        {worktree.sentry_short_id || worktree.sentry_issue_id}
                       </span>
                     </>
                   )}
