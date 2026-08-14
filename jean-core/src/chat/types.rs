@@ -66,6 +66,20 @@ pub struct StewardSuggestions {
     pub message_count: Option<usize>,
 }
 
+/// Why a text highlight exists. Regular annotations stay yellow; ask-thread
+/// anchors paint blue so the two actions stay visually distinct.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum TextHighlightKind {
+    #[default]
+    Highlight,
+    Ask,
+}
+
+fn is_default_highlight_kind(kind: &TextHighlightKind) -> bool {
+    matches!(kind, TextHighlightKind::Highlight)
+}
+
 /// A persistent text highlight within a chat message
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TextHighlight {
@@ -73,6 +87,9 @@ pub struct TextHighlight {
     pub message_id: String,
     pub text: String,
     pub start_offset: u64,
+    /// Missing on older sessions — treated as a regular yellow highlight.
+    #[serde(default, skip_serializing_if = "is_default_highlight_kind")]
+    pub kind: TextHighlightKind,
 }
 
 /// Deserializes label from either a plain string (old format) or a LabelData object (new format).
@@ -2149,6 +2166,40 @@ mod tests {
             serde_json::from_str::<ThinkingLevel>("\"adaptive\"").unwrap(),
             ThinkingLevel::Adaptive
         );
+    }
+
+    #[test]
+    fn text_highlight_kind_defaults_and_roundtrips() {
+        let legacy: TextHighlight = serde_json::from_value(serde_json::json!({
+            "id": "h1",
+            "message_id": "m1",
+            "text": "foo",
+            "start_offset": 0
+        }))
+        .unwrap();
+        assert_eq!(legacy.kind, TextHighlightKind::Highlight);
+
+        let ask = TextHighlight {
+            id: "h2".into(),
+            message_id: "m1".into(),
+            text: "bar".into(),
+            start_offset: 3,
+            kind: TextHighlightKind::Ask,
+        };
+        let value = serde_json::to_value(&ask).unwrap();
+        assert_eq!(value["kind"], "ask");
+        let parsed: TextHighlight = serde_json::from_value(value).unwrap();
+        assert_eq!(parsed.kind, TextHighlightKind::Ask);
+
+        let yellow = TextHighlight {
+            id: "h3".into(),
+            message_id: "m1".into(),
+            text: "baz".into(),
+            start_offset: 0,
+            kind: TextHighlightKind::Highlight,
+        };
+        let yellow_value = serde_json::to_value(&yellow).unwrap();
+        assert!(yellow_value.get("kind").is_none());
     }
 
     #[test]

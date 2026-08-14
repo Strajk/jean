@@ -14,6 +14,7 @@ import { generateId } from '@/lib/uuid'
 import { copyToClipboard } from '@/lib/clipboard'
 import { logger } from '@/lib/logger'
 import type { TextHighlight } from '@/types/chat'
+import { forEachPaintedHighlightRange } from '@/components/chat/text-highlights'
 import {
   Tooltip,
   TooltipContent,
@@ -161,18 +162,13 @@ export function HighlightActionPopover({
       const selection = window.getSelection()
       if (selection && !selection.isCollapsed) return
 
-      if (!CSS.highlights) return
-
-      const highlight = CSS.highlights.get('user-highlight')
-      if (!highlight) return
-
       const highlights =
         useChatStore.getState().sessionHighlights[sessionId] ?? []
       if (highlights.length === 0) return
 
-      // Check each highlight range to see if the mouse is over it
-      for (const abstractRange of highlight) {
-        if (!(abstractRange instanceof Range)) continue
+      // Check each painted range (yellow annotations + blue ask anchors)
+      let matched = false
+      forEachPaintedHighlightRange(abstractRange => {
         const rects = abstractRange.getClientRects()
         for (const rect of rects) {
           if (
@@ -181,12 +177,10 @@ export function HighlightActionPopover({
             e.clientY >= rect.top &&
             e.clientY <= rect.bottom
           ) {
-            // Find which highlight this range belongs to
             const rangeText = abstractRange.toString()
             const matchingHighlight = highlights.find(h => h.text === rangeText)
             if (!matchingHighlight) continue
 
-            // Cancel any pending dismiss -- mouse is back on a highlight
             if (dismissTimerRef.current) {
               clearTimeout(dismissTimerRef.current)
               dismissTimerRef.current = null
@@ -198,10 +192,12 @@ export function HighlightActionPopover({
               type: 'remove',
               highlightId: matchingHighlight.id,
             })
-            return
+            matched = true
+            return true
           }
         }
-      }
+      })
+      if (matched) return
 
       // Mouse not over any highlight -- dismiss with grace period
       if (!dismissTimerRef.current) {
@@ -338,6 +334,8 @@ export function HighlightActionPopover({
       message_id: popover.messageId,
       text: popover.text,
       start_offset: popover.startOffset ?? 0,
+      // Blue paint — distinct from a regular yellow annotation.
+      kind: 'ask',
     }
     useChatStore.getState().addHighlight(sessionId, highlight)
 
@@ -655,11 +653,9 @@ function findHighlightAtPoint(
   clientX: number,
   clientY: number
 ): TextHighlight | null {
-  if (!CSS.highlights || highlights.length === 0) return null
-  const highlight = CSS.highlights.get('user-highlight')
-  if (!highlight) return null
-  for (const abstractRange of highlight) {
-    if (!(abstractRange instanceof Range)) continue
+  if (highlights.length === 0) return null
+  let match: TextHighlight | null = null
+  forEachPaintedHighlightRange(abstractRange => {
     for (const rect of abstractRange.getClientRects()) {
       if (
         clientX >= rect.left &&
@@ -668,12 +664,15 @@ function findHighlightAtPoint(
         clientY <= rect.bottom
       ) {
         const rangeText = abstractRange.toString()
-        const match = highlights.find(h => h.text === rangeText)
-        if (match) return match
+        const found = highlights.find(h => h.text === rangeText)
+        if (found) {
+          match = found
+          return true
+        }
       }
     }
-  }
-  return null
+  })
+  return match
 }
 
 /** Walk up the DOM to find the nearest element with data-message-id */

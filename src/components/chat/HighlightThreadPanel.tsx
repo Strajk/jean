@@ -65,7 +65,7 @@ export function HighlightThreadPanel() {
   // the panel is still at its auto-computed selection anchor, and so resizes
   // are respected. Movement is clamped to the viewport on every frame.
   const handleHeaderMouseDown = useCallback((e: React.MouseEvent) => {
-    // Don't hijack clicks on header buttons (close / discard).
+    // Don't hijack clicks on header buttons (cancel / close / discard).
     if ((e.target as HTMLElement).closest('button')) return
     const rect = panelRef.current?.getBoundingClientRect()
     if (!rect) return
@@ -214,19 +214,18 @@ export function HighlightThreadPanel() {
   // Discard is offered once a thread exists and isn't mid-stream.
   const canDiscard = Boolean(thread) && !isStreaming
 
-  // [STRAJK FORK] Stay compact until there is actual answer text to read.
-  // Previously `isInitial = !thread`, which ballooned the panel to full
-  // reading height as soon as the user hit Send (optimistic `startThread`),
-  // even while only "Thinking…" was shown. Compact covers:
-  //   - brand-new panel (no thread yet — quote + input only)
-  //   - submitted but still thinking (prompt + "Thinking…" + Cancel)
+  // Stay compact until there is actual answer text to read. Previously
+  // `isInitial = !thread`, which ballooned the panel to full reading height
+  // as soon as the user hit Send (optimistic `startThread`). Compact covers:
+  //   - brand-new panel (no thread yet — header quote + input only)
+  //   - submitted but still thinking (header spinner + prompt, no footer)
   // Expand once any turn has streamed answer content (including reopening a
   // finished / multi-turn thread).
   const hasReadableAnswer = Boolean(
     thread?.turns.some(t => t.answer.trim().length > 0)
   )
   const isCompact = !hasReadableAnswer
-  const effectiveHeight = isCompact ? 220 : PANEL_HEIGHT
+  const effectiveHeight = isCompact ? 140 : PANEL_HEIGHT
   // Auto-computed selection anchor — used until the user drags the panel, after
   // which `pos` holds the explicit dragged position.
   const anchorLeft = Math.min(
@@ -272,22 +271,34 @@ export function HighlightThreadPanel() {
       role="dialog"
       aria-label="Ask about highlighted text"
     >
-      {/* Header — also the drag handle (cursor-move + onMouseDown). `select-none`
-          stops text selection while dragging; buttons opt back into pointer
-          semantics and are excluded from the drag in handleHeaderMouseDown. */}
+      {/* Header — also the drag handle. The selection itself is the title
+          (one line, ellipsis) so we don't spend a second row on a quote
+          block or a static "Ask about selection" label. The yellow identity
+          dot is dropped: the quote + the yellow highlight in the message
+          already say what this panel is. Buttons (cancel / discard / close)
+          are excluded from the drag in handleHeaderMouseDown. */}
       <div
         onMouseDown={handleHeaderMouseDown}
-        className="flex items-center justify-between px-3 py-2 border-b border-border cursor-move select-none"
+        className="flex items-center justify-between gap-2 px-2 py-1.5 border-b border-border cursor-move select-none"
       >
-        <div className="flex items-center gap-2 text-xs text-muted-foreground">
-          <GripVertical className="size-3 text-muted-foreground/50" />
-          <span className="size-1.5 rounded-full bg-yellow-500" />
-          <span>Ask about selection</span>
+        <div className="flex min-w-0 flex-1 items-center gap-1.5 text-xs text-muted-foreground">
+          <GripVertical className="size-3 shrink-0 text-muted-foreground/50" />
+          <span className="min-w-0 truncate italic" title={target.quotedText}>
+            “{target.quotedText}”
+          </span>
           {isStreaming && (
-            <Loader2 className="size-3 animate-spin text-muted-foreground" />
+            <button
+              type="button"
+              onClick={handleCancel}
+              className="shrink-0 rounded p-0.5 text-muted-foreground hover:text-destructive cursor-pointer"
+              aria-label="Cancel"
+              title="Cancel"
+            >
+              <Loader2 className="size-3 animate-spin" />
+            </button>
           )}
         </div>
-        <div className="flex items-center gap-1">
+        <div className="flex shrink-0 items-center gap-0.5">
           {canDiscard && (
             <button
               type="button"
@@ -310,15 +321,6 @@ export function HighlightThreadPanel() {
         </div>
       </div>
 
-      {/* Quoted text — small, dim, single source of context.
-          `select-text cursor-text` opts out of the global `user-select: none`
-          that `body.native-app` applies. */}
-      <div className="px-3 py-2 border-b border-border bg-muted/40">
-        <div className="text-[11px] text-muted-foreground italic line-clamp-3 whitespace-pre-wrap break-words select-text cursor-text">
-          “{target.quotedText}”
-        </div>
-      </div>
-
       {/* Body — only rendered once a thread exists. While still thinking (no
           answer text yet) the panel stays compact so the source message stays
           readable; it expands to the full reading height once answer content
@@ -327,8 +329,8 @@ export function HighlightThreadPanel() {
         <div
           className={
             isCompact
-              ? 'p-3 text-sm select-text cursor-text space-y-3'
-              : 'flex-1 overflow-y-auto p-3 text-sm select-text cursor-text space-y-3'
+              ? 'px-2 py-1.5 text-sm select-text cursor-text space-y-2'
+              : 'flex-1 overflow-y-auto px-2 py-1.5 text-sm select-text cursor-text space-y-2'
           }
         >
           {thread.turns.map((turn, i) => {
@@ -338,9 +340,9 @@ export function HighlightThreadPanel() {
               <div
                 key={i}
                 // Subtle divider between turns so multi-turn threads stay legible.
-                className={i > 0 ? 'pt-3 border-t border-border/60' : undefined}
+                className={i > 0 ? 'pt-2 border-t border-border/60' : undefined}
               >
-                <div className="text-xs font-medium text-foreground mb-2">
+                <div className="text-xs font-medium text-foreground mb-1">
                   {turn.prompt}
                 </div>
                 {turn.answer && (
@@ -352,12 +354,6 @@ export function HighlightThreadPanel() {
                     {isLast && turnStreaming && (
                       <span className="inline-block w-1 h-4 ml-0.5 align-text-bottom bg-foreground/50 animate-pulse" />
                     )}
-                  </div>
-                )}
-                {!turn.answer && turnStreaming && (
-                  <div className="flex items-center gap-1.5 text-xs text-muted-foreground italic">
-                    <Loader2 className="size-3 animate-spin" />
-                    Thinking…
                   </div>
                 )}
                 {turn.status === 'error' && (
@@ -376,51 +372,36 @@ export function HighlightThreadPanel() {
         </div>
       )}
 
-      {/* Footer: input or actions */}
-      <div className="border-t border-border p-2">
-        {showInput && (
-          <div className="flex items-end gap-2">
-            <textarea
-              ref={inputRef}
-              value={draft}
-              onChange={e => setDraft(e.target.value)}
-              onKeyDown={e => {
-                if (e.key === 'Enter' && !e.shiftKey) {
-                  e.preventDefault()
-                  handleSubmit()
-                }
-              }}
-              placeholder={
-                thread
-                  ? 'Ask a follow-up… (Enter to send)'
-                  : 'Ask… (Enter to send, Shift+Enter for newline)'
+      {/* Footer: one-line flush input. No bordered textarea "wrapper" —
+          the row itself is the field. Hidden while streaming; cancel lives
+          on the header spinner instead. */}
+      {showInput && (
+        <div className="flex items-center gap-1 border-t border-border px-2">
+          <textarea
+            ref={inputRef}
+            value={draft}
+            onChange={e => setDraft(e.target.value)}
+            onKeyDown={e => {
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault()
+                handleSubmit()
               }
-              rows={2}
-              className="flex-1 resize-none rounded border border-input bg-background px-2 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-ring"
-            />
-            <button
-              type="button"
-              onClick={handleSubmit}
-              disabled={!draft.trim()}
-              className="p-1.5 rounded bg-primary text-primary-foreground enabled:hover:bg-primary/90 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-              aria-label="Send"
-            >
-              <Send className="size-3.5" />
-            </button>
-          </div>
-        )}
-        {isStreaming && (
-          <div className="flex justify-end">
-            <button
-              type="button"
-              onClick={handleCancel}
-              className="text-xs text-muted-foreground hover:text-destructive px-2 py-1 cursor-pointer"
-            >
-              Cancel
-            </button>
-          </div>
-        )}
-      </div>
+            }}
+            placeholder={thread ? 'Ask a follow-up…' : 'Ask…'}
+            rows={1}
+            className="flex-1 resize-none bg-transparent py-1.5 text-sm leading-5 focus:outline-none"
+          />
+          <button
+            type="button"
+            onClick={handleSubmit}
+            disabled={!draft.trim()}
+            className="shrink-0 p-1 rounded text-muted-foreground enabled:hover:text-foreground enabled:hover:bg-muted disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+            aria-label="Send"
+          >
+            <Send className="size-3.5" />
+          </button>
+        </div>
+      )}
     </div>,
     document.body
   )

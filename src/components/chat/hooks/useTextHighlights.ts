@@ -1,8 +1,13 @@
 import { useCallback, useEffect, useRef } from 'react'
 import { useChatStore } from '@/store/chat-store'
+import { useHighlightThreadsStore } from '@/store/highlight-threads-store'
 import type { TextHighlight } from '@/types/chat'
-
-const HIGHLIGHT_NAME = 'user-highlight'
+import {
+  ASK_HIGHLIGHT_NAME,
+  USER_HIGHLIGHT_NAME,
+  USER_HIGHLIGHT_REGISTRIES,
+  highlightRegistryName,
+} from '@/components/chat/text-highlights'
 
 /**
  * Manages rendering of user-created text highlights using the CSS Custom Highlight API.
@@ -23,14 +28,21 @@ export function useTextHighlights(
 
     const highlights =
       useChatStore.getState().sessionHighlights[sessionId] ?? []
+    const threadByHighlight =
+      useHighlightThreadsStore.getState().threadByHighlight
 
-    if (highlights.length === 0) {
-      CSS.highlights.delete(HIGHLIGHT_NAME)
-      return
+    // Always clear both registries first so a kind-switch or empty list
+    // doesn't leave a stale yellow/blue mark behind.
+    for (const name of USER_HIGHLIGHT_REGISTRIES) {
+      CSS.highlights.delete(name)
     }
+    if (highlights.length === 0) return
 
     const container = containerRef.current
-    const ranges: Range[] = []
+    const rangesByRegistry: Record<string, Range[]> = {
+      [USER_HIGHLIGHT_NAME]: [],
+      [ASK_HIGHLIGHT_NAME]: [],
+    }
 
     // Group highlights by message_id for efficient DOM traversal
     const byMessage = new Map<string, TextHighlight[]>()
@@ -49,16 +61,17 @@ export function useTextHighlights(
 
       for (const highlight of messageHighlights) {
         const range = findTextRange(messageEl, highlight.text)
-        if (range) {
-          ranges.push(range)
-        }
+        if (!range) continue
+        const registry = highlightRegistryName(highlight, threadByHighlight)
+        rangesByRegistry[registry]?.push(range)
       }
     }
 
-    if (ranges.length > 0) {
-      CSS.highlights.set(HIGHLIGHT_NAME, new Highlight(...ranges))
-    } else {
-      CSS.highlights.delete(HIGHLIGHT_NAME)
+    for (const name of USER_HIGHLIGHT_REGISTRIES) {
+      const ranges = rangesByRegistry[name] ?? []
+      if (ranges.length > 0) {
+        CSS.highlights.set(name, new Highlight(...ranges))
+      }
     }
   }, [sessionId, containerRef])
 
@@ -77,6 +90,16 @@ export function useTextHighlights(
 
     return unsubscribe
   }, [sessionId, applyHighlights])
+
+  // Older ask highlights have no persisted `kind`. Re-paint when the thread
+  // index hydrates (or a thread is discarded) so those marks flip to blue.
+  useEffect(() => {
+    const unsubscribe = useHighlightThreadsStore.subscribe((state, prev) => {
+      if (state.threadByHighlight === prev.threadByHighlight) return
+      requestAnimationFrame(() => applyHighlights())
+    })
+    return unsubscribe
+  }, [applyHighlights])
 
   // Re-apply on mount and when session changes.
   //
@@ -132,7 +155,9 @@ export function useTextHighlights(
       clearTimeout(timer)
       if (rafHandle) cancelAnimationFrame(rafHandle)
       observer?.disconnect()
-      CSS.highlights?.delete(HIGHLIGHT_NAME)
+      for (const name of USER_HIGHLIGHT_REGISTRIES) {
+        CSS.highlights?.delete(name)
+      }
     }
   }, [sessionId, applyHighlights, containerRef])
 

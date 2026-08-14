@@ -660,6 +660,14 @@ body:not(.native-app) kbd {
   background-color: rgba(250, 204, 21, 0.25);
 }
 
+/* Ask-about-this thread anchors — sky blue, distinct from yellow marks. */
+::highlight(user-highlight-ask) {
+  background-color: rgba(56, 189, 248, 0.28);
+}
+.dark ::highlight(user-highlight-ask) {
+  background-color: rgba(56, 189, 248, 0.36);
+}
+
 /* Global custom scrollbar — applies to every scrollable element so Windows
    WebView2 doesn't render its native gray scrollbar. */
 *::-webkit-scrollbar {

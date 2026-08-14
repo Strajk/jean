@@ -202,6 +202,9 @@ export interface DeniedMessageContext {
   thinking_level: string
 }
 
+/** Why a text highlight exists. Regular marks stay yellow; ask-thread anchors are blue. */
+export type TextHighlightKind = 'highlight' | 'ask'
+
 /**
  * A persistent text highlight within a chat message.
  * Uses text content + offset for best-effort re-matching after re-renders.
@@ -211,6 +214,8 @@ export interface TextHighlight {
   message_id: string
   text: string
   start_offset: number
+  /** Missing on older sessions — treated as a regular yellow highlight. */
+  kind?: TextHighlightKind
 }
 
 /**
