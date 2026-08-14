@@ -36,7 +36,10 @@ import { Markdown } from '@/components/ui/markdown'
 import { cn } from '@/lib/utils'
 import { stripAnsi } from '@/lib/strip-ansi'
 import { getFilename } from '@/lib/path-utils'
-import { getDisplayCommand } from '@/lib/shell-command-display'
+import {
+  getCollapsedShellDisplay,
+  getDisplayCommand,
+} from '@/lib/shell-command-display'
 import {
   Collapsible,
   CollapsibleContent,
@@ -46,6 +49,7 @@ import { InlineFileDiff } from './InlineFileDiff'
 import {
   ShellCommandExpanded,
   ShellCommandInline,
+  ShellCwdChip,
 } from './ShellCommandExpanded'
 import {
   getStackedGroupExpansionId,
@@ -448,10 +452,8 @@ export function ToolCallInline({
     preferences?.simplify_shell_tool_commands ?? true
   // Ungrouped mode drops the box on collapsed rows to reduce visual weight.
   const flatWhenCollapsed = !(preferences?.group_tool_calls_enabled ?? true)
-  const { icon, label, detail, filePath, expandedContent } = getToolDisplay(
-    toolCall,
-    simplifyShellToolCommands
-  )
+  const { icon, label, detail, filePath, expandedContent, cwdLabel, cwdPath } =
+    getToolDisplay(toolCall, simplifyShellToolCommands)
 
   const handleFileClick = (e: React.MouseEvent) => {
     e.preventDefault()
@@ -480,6 +482,9 @@ export function ToolCallInline({
             <span className="font-medium shrink-0 flex-none whitespace-nowrap">
               {label}
             </span>
+            {cwdLabel && (
+              <ShellCwdChip label={cwdLabel} path={cwdPath ?? cwdLabel} />
+            )}
             {detail ? (
               <code className={TOOL_CALL_DETAIL_PILL_CLASS}>{detail}</code>
             ) : null}
@@ -848,10 +853,8 @@ function SubToolItem({ toolCall, onFileClick }: SubToolItemProps) {
   )
   const simplifyShellToolCommands =
     preferences?.simplify_shell_tool_commands ?? true
-  const { icon, label, detail, filePath, expandedContent } = getToolDisplay(
-    toolCall,
-    simplifyShellToolCommands
-  )
+  const { icon, label, detail, filePath, expandedContent, cwdLabel, cwdPath } =
+    getToolDisplay(toolCall, simplifyShellToolCommands)
 
   const handleFileClick = (e: React.MouseEvent) => {
     e.preventDefault()
@@ -873,6 +876,13 @@ function SubToolItem({ toolCall, onFileClick }: SubToolItemProps) {
           <div className={TOOL_CALL_SUB_ROW_CLASS}>
             <span className="[&>svg]:h-3 [&>svg]:w-3">{icon}</span>
             <span className="font-medium">{label}</span>
+            {cwdLabel && (
+              <ShellCwdChip
+                label={cwdLabel}
+                path={cwdPath ?? cwdLabel}
+                compact
+              />
+            )}
             {detail ? (
               <code className={TOOL_CALL_SUB_DETAIL_PILL_CLASS}>{detail}</code>
             ) : null}
@@ -930,6 +940,10 @@ interface ToolDisplay {
   icon: React.ReactNode
   label: string
   detail?: React.ReactNode
+  /** Basename chip for a leading `cd` lifted out of a collapsed Bash command. */
+  cwdLabel?: string
+  /** Full path shown on the cwd chip's title/hover. */
+  cwdPath?: string
   /** Full file path for file-related tools (Read, Edit, Write) */
   filePath?: string
   expandedContent: React.ReactNode
@@ -1387,6 +1401,10 @@ function getToolDisplay(
         command,
         simplifyShellToolCommands
       )
+      const collapsed = getCollapsedShellDisplay(
+        command,
+        simplifyShellToolCommands
+      )
       // Surface stdout/stderr in the main expanded body so bash results are
       // visible without relying on a separate "Output:" panel (issue #572).
       const output = toolCall.output?.trim()
@@ -1394,12 +1412,14 @@ function getToolDisplay(
       return {
         icon: <Terminal className="h-4 w-4 shrink-0" />,
         label: 'Bash',
-        // Codex app-server reports the actual shell invocation (`/bin/zsh -lc ...`).
-        // Display the user script by default while preserving raw input in history.
+        // Leading `cd /abs/path &&` becomes a muted cwd chip so the collapsed
+        // pill can start on the real command. Expand still shows the full script.
+        cwdLabel: collapsed.cwdLabel,
+        cwdPath: collapsed.cwdPath,
         // Highlighted single-line command in the collapsed pill; CSS truncate
         // handles overflow. Falls back to raw text while highlighting loads.
-        detail: displayCommand ? (
-          <ShellCommandInline command={displayCommand} />
+        detail: collapsed.command ? (
+          <ShellCommandInline command={collapsed.command} />
         ) : undefined,
         // Pretty-print with shfmt on expand (splits ;-chains, breaks pipelines);
         // when the tool produced stdout/stderr, surface it below the command in
@@ -1508,7 +1528,9 @@ function getToolDisplay(
         label: 'Report Findings',
         detail: `${count} finding${count === 1 ? '' : 's'}`,
         expandedContent:
-          count > 0 ? JSON.stringify(findings, null, 2) : 'No findings reported',
+          count > 0
+            ? JSON.stringify(findings, null, 2)
+            : 'No findings reported',
       }
     }
 

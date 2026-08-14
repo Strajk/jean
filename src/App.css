@@ -772,6 +772,12 @@ body:not(.native-app) kbd {
   height: 0.75rem;
 }
 
+.timeline-tool-flat[data-state='closed'] [data-cwd-chip] {
+  max-width: 7rem;
+  padding-inline: 0.25rem;
+  font-size: 0.625rem;
+}
+
 /* [strajk-fork] Brief "you are here" flash on the message you jump to via the
    navigation trail / prev-next shortcuts. A highlighter-yellow ring + soft glow
    hugging the bubble (box-shadow follows the element's own border-radius), not

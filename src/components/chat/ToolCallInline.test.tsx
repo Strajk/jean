@@ -238,6 +238,53 @@ describe('ToolCallInline', () => {
     expect(screen.queryByText(/\/bin\/zsh -lc/)).not.toBeInTheDocument()
   })
 
+  it('lifts a leading cd into a muted cwd chip on the collapsed Bash row', () => {
+    render(
+      <ToolCallInline
+        toolCall={{
+          id: 'tool-cwd-chip',
+          name: 'Bash',
+          input: {
+            command:
+              'cd /Users/strajk/dev/glkw/kiwiclaw--kiwiclaw && go build ./... 2>&1 | head -20',
+          },
+        }}
+      />
+    )
+
+    const chip = document.querySelector('[data-cwd-chip]')
+    expect(chip).not.toBeNull()
+    expect(chip).toHaveTextContent('kiwiclaw--kiwiclaw')
+    expect(chip).toHaveAttribute(
+      'title',
+      '/Users/strajk/dev/glkw/kiwiclaw--kiwiclaw'
+    )
+    expect(screen.getByText(/go build \.\/\.\.\./)).toBeInTheDocument()
+    expect(
+      screen.queryByText(/cd \/Users\/strajk\/dev\/glkw\/kiwiclaw--kiwiclaw/)
+    ).not.toBeInTheDocument()
+
+    clickExpandTrigger()
+    expect(
+      screen.getByText(/cd \/Users\/strajk\/dev\/glkw\/kiwiclaw--kiwiclaw/)
+    ).toBeInTheDocument()
+  })
+
+  it('does not show a cwd chip when the Bash command has no leading cd', () => {
+    render(
+      <ToolCallInline
+        toolCall={{
+          id: 'tool-no-cwd-chip',
+          name: 'Bash',
+          input: { command: 'git status --short' },
+        }}
+      />
+    )
+
+    expect(document.querySelector('[data-cwd-chip]')).toBeNull()
+    expect(screen.getByText('git status --short')).toBeInTheDocument()
+  })
+
   it('can show raw shell-wrapped Bash commands when simplification is disabled', () => {
     preferenceState.data = { simplify_shell_tool_commands: false }
 
@@ -420,16 +467,18 @@ describe('ToolCallInline', () => {
       />
     )
 
-    // Collapsed row still shows the command
+    // Collapsed row lifts `cd /tmp` into a chip and shows the real command.
     expect(screen.getByText('Bash')).toBeInTheDocument()
-    expect(screen.getByText('cd /tmp; ls -la')).toBeInTheDocument()
+    expect(document.querySelector('[data-cwd-chip]')).toHaveTextContent('tmp')
+    expect(screen.getByText('ls -la')).toBeInTheDocument()
+    expect(screen.queryByText('cd /tmp; ls -la')).not.toBeInTheDocument()
 
     clickExpandTrigger()
 
     // Expanded body must surface the actual command return (issue #572). The
     // command itself renders via the fork's syntax-highlighted ShellCommand*
     // components (no `$ ` prefix, split across highlight spans), so we only
-    // assert the output here — the command text is covered by the collapsed row.
+    // assert the output here — the collapsed row covers the command pill.
     expect(screen.getByText('Output:')).toBeInTheDocument()
     expect(screen.getByText(/total 8/)).toBeInTheDocument()
   })

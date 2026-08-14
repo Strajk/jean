@@ -40,7 +40,8 @@ import { AskUserQuestion } from './AskUserQuestion'
 import { SteeredPromptGroup } from './SteeredPromptGroup'
 import { buildTimeline, coalesceContentBlocks } from './tool-call-utils'
 import { formatDuration, getAssistantDurationMs } from './time-utils'
-import { getDisplayCommand } from '@/lib/shell-command-display'
+import { getCollapsedShellDisplay } from '@/lib/shell-command-display'
+import { ShellCwdChip } from './ShellCommandExpanded'
 import { usePreferences } from '@/services/preferences'
 import {
   TOOL_CALL_ROW_CLASS,
@@ -297,14 +298,23 @@ function truncatePath(text: string, max: number): string {
 function summarizeToolCall(
   tc: ToolCall,
   simplifyShellToolCommands: boolean
-): { label: string; detail?: string } {
+): {
+  label: string
+  detail?: string
+  cwdLabel?: string
+  cwdPath?: string
+} {
   const input = (tc.input ?? {}) as Record<string, unknown>
   const filePath =
     typeof input.file_path === 'string' ? input.file_path : undefined
   const path = typeof input.path === 'string' ? input.path : undefined
   const rawCommand =
     typeof input.command === 'string' ? input.command : undefined
-  const command = getDisplayCommand(rawCommand, simplifyShellToolCommands)
+  const collapsed = getCollapsedShellDisplay(
+    rawCommand,
+    simplifyShellToolCommands
+  )
+  const command = collapsed.command
   const url = typeof input.url === 'string' ? input.url : undefined
   const pattern = typeof input.pattern === 'string' ? input.pattern : undefined
   const description =
@@ -318,6 +328,8 @@ function summarizeToolCall(
   return {
     label: tc.name,
     detail: detail ? truncate(detail, 80) : undefined,
+    cwdLabel: command && detail === command ? collapsed.cwdLabel : undefined,
+    cwdPath: command && detail === command ? collapsed.cwdPath : undefined,
   }
 }
 
@@ -329,7 +341,13 @@ function summarizeToolCall(
 function summarizeGroup(
   group: { message: ChatMessage; globalIndex: number }[],
   simplifyShellToolCommands: boolean
-): { label: string; detail?: string; isThinking: boolean } {
+): {
+  label: string
+  detail?: string
+  cwdLabel?: string
+  cwdPath?: string
+  isThinking: boolean
+} {
   for (let g = group.length - 1; g >= 0; g--) {
     const message = group[g]?.message
     if (!message) continue
@@ -462,6 +480,12 @@ function CompactActivityRow({
           <span className="font-medium shrink-0 flex-none whitespace-nowrap">
             {summary.label}
           </span>
+          {summary.cwdLabel && (
+            <ShellCwdChip
+              label={summary.cwdLabel}
+              path={summary.cwdPath ?? summary.cwdLabel}
+            />
+          )}
           {summary.detail && (
             <code className={TOOL_CALL_DETAIL_PILL_CLASS}>
               {summary.detail}

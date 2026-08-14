@@ -23,6 +23,33 @@ describe('CompactStreamingTicker', () => {
     areQuestionsSkipped: vi.fn(() => false),
   }
 
+  it('lifts a leading cd into a cwd chip on the compact ticker', () => {
+    render(
+      <CompactStreamingTicker
+        {...baseProps}
+        contentBlocks={[{ type: 'tool_use', tool_call_id: 'bash-cd' }]}
+        toolCalls={[
+          {
+            id: 'bash-cd',
+            name: 'Bash',
+            input: {
+              command:
+                'cd /Users/strajk/dev/glkw/kiwiclaw--kiwiclaw && go build ./...',
+            },
+          },
+        ]}
+      />
+    )
+
+    const chip = document.querySelector('[data-cwd-chip]')
+    expect(chip).not.toBeNull()
+    expect(chip).toHaveTextContent('kiwiclaw--kiwiclaw')
+    expect(screen.getByText(/go build \.\/\.\.\./)).toBeInTheDocument()
+    expect(
+      screen.queryByText(/cd \/Users\/strajk\/dev\/glkw\/kiwiclaw--kiwiclaw/)
+    ).not.toBeInTheDocument()
+  })
+
   it('shows Jean MCP details from normalized wrapper arguments', () => {
     render(
       <CompactStreamingTicker

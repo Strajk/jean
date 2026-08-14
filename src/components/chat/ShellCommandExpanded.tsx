@@ -104,6 +104,34 @@ function HighlightedShell({ code }: { code: string }) {
 }
 
 /**
+ * Muted cwd chip for a leading `cd <dir>` lifted out of the collapsed command.
+ * Full path stays on `title` so hover still reveals it.
+ */
+export function ShellCwdChip({
+  label,
+  path,
+  compact = false,
+}: {
+  label: string
+  path: string
+  compact?: boolean
+}) {
+  return (
+    <span
+      data-cwd-chip=""
+      title={path}
+      className={
+        compact
+          ? 'max-w-[7rem] shrink-0 truncate rounded bg-muted/60 px-1 text-[0.625rem] font-sans leading-none text-muted-foreground/70'
+          : 'max-w-[9rem] shrink-0 truncate rounded bg-muted/60 px-1 text-[0.6875rem] font-sans leading-none text-muted-foreground/70'
+      }
+    >
+      {label}
+    </span>
+  )
+}
+
+/**
  * Collapsed-row bash highlighting for the single-line command "pill".
  *
  * Renders inline, forced single-line (newlines collapsed), so the parent pill's

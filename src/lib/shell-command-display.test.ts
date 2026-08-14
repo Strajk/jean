@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { extractShellWrappedCommand } from './shell-command-display'
+import {
+  extractLeadingCd,
+  extractShellWrappedCommand,
+  getCollapsedShellDisplay,
+} from './shell-command-display'
 
 describe('extractShellWrappedCommand', () => {
   it('strips Codex zsh -lc wrappers from double-quoted commands', () => {
@@ -40,5 +44,79 @@ describe('extractShellWrappedCommand', () => {
     expect(extractShellWrappedCommand('pnpm test -- --run')).toBe(
       'pnpm test -- --run'
     )
+  })
+})
+
+describe('extractLeadingCd', () => {
+  it('peels a leading absolute cd && off the command', () => {
+    expect(
+      extractLeadingCd(
+        'cd /Users/strajk/dev/glkw/kiwiclaw--kiwiclaw && go build ./...'
+      )
+    ).toEqual({
+      path: '/Users/strajk/dev/glkw/kiwiclaw--kiwiclaw',
+      label: 'kiwiclaw--kiwiclaw',
+      rest: 'go build ./...',
+    })
+  })
+
+  it('peels a leading cd ; off the command', () => {
+    expect(extractLeadingCd('cd /tmp/repo; echo hi')).toEqual({
+      path: '/tmp/repo',
+      label: 'repo',
+      rest: 'echo hi',
+    })
+  })
+
+  it('handles quoted paths with spaces', () => {
+    expect(extractLeadingCd(`cd '/Users/me/My Project' && ls`)).toEqual({
+      path: '/Users/me/My Project',
+      label: 'My Project',
+      rest: 'ls',
+    })
+  })
+
+  it('handles double-quoted paths and optional cd flags', () => {
+    expect(extractLeadingCd('cd -P -- "/tmp/foo bar" && pwd')).toEqual({
+      path: '/tmp/foo bar',
+      label: 'foo bar',
+      rest: 'pwd',
+    })
+  })
+
+  it('returns null for a bare cd with no following command', () => {
+    expect(extractLeadingCd('cd /tmp/repo')).toBeNull()
+    expect(extractLeadingCd('cd /tmp/repo &&')).toBeNull()
+  })
+
+  it('returns null when the command is not a leading cd', () => {
+    expect(extractLeadingCd('go build ./...')).toBeNull()
+    expect(extractLeadingCd('echo cd /tmp')).toBeNull()
+    expect(extractLeadingCd('cowsay hello')).toBeNull()
+  })
+
+  it('does not treat cd . as a cwd chip', () => {
+    expect(extractLeadingCd('cd . && ls')).toBeNull()
+  })
+})
+
+describe('getCollapsedShellDisplay', () => {
+  it('strips a Codex wrapper then lifts the leading cd', () => {
+    expect(
+      getCollapsedShellDisplay(
+        '/bin/zsh -lc "cd /Users/strajk/dev/glkw/kiwiclaw--kiwiclaw && go build ./..."',
+        true
+      )
+    ).toEqual({
+      cwdLabel: 'kiwiclaw--kiwiclaw',
+      cwdPath: '/Users/strajk/dev/glkw/kiwiclaw--kiwiclaw',
+      command: 'go build ./...',
+    })
+  })
+
+  it('returns the display command unchanged when there is no leading cd', () => {
+    expect(getCollapsedShellDisplay('git status --short', true)).toEqual({
+      command: 'git status --short',
+    })
   })
 })

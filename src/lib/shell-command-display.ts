@@ -146,6 +146,128 @@ export function getDisplayCommand(
     : (command ?? undefined)
 }
 
+export interface LeadingCd {
+  /** Raw path from the `cd` argument, quotes already stripped. */
+  path: string
+  /** Short chip label — the last path segment. */
+  label: string
+  /** Command after the leading `cd <path> &&` / `;`. */
+  rest: string
+}
+
+/**
+ * Peel a leading `cd <dir> &&` / `cd <dir>;` off a shell command.
+ *
+ * Agents almost always prefix work with an absolute `cd` into the worktree.
+ * That path dominates the collapsed one-line pill, so the UI lifts it into a
+ * cwd chip and shows `rest` as the command. Returns null when the command is
+ * not that shape, or when nothing remains after the `cd` (a bare `cd /path`
+ * stays a command, not a chip).
+ */
+export function extractLeadingCd(
+  command: string | null | undefined
+): LeadingCd | null {
+  if (!command) return null
+
+  const src = command.trimStart()
+  if (!src.startsWith('cd')) return null
+  if (src.length > 2 && !/\s/.test(src.charAt(2))) return null
+
+  let i = 2
+  const skipWs = () => {
+    while (i < src.length && /\s/.test(src.charAt(i))) i++
+  }
+  skipWs()
+
+  // Optional `cd -- /path` and `cd -P` / `cd -L`, in either order.
+  while (i < src.length) {
+    if (
+      src.startsWith('--', i) &&
+      (src.length === i + 2 || /\s/.test(src.charAt(i + 2)))
+    ) {
+      i += 2
+      skipWs()
+      continue
+    }
+    if (
+      src.charAt(i) === '-' &&
+      (src.charAt(i + 1) === 'P' || src.charAt(i + 1) === 'L') &&
+      (src.length === i + 2 || /\s/.test(src.charAt(i + 2)))
+    ) {
+      i += 2
+      skipWs()
+      continue
+    }
+    break
+  }
+
+  if (i >= src.length) return null
+
+  let path = ''
+  const quote = src.charAt(i)
+  if (quote === "'" || quote === '"') {
+    const end = src.indexOf(quote, i + 1)
+    if (end === -1) return null
+    path = src.slice(i + 1, end)
+    i = end + 1
+  } else {
+    const start = i
+    while (i < src.length) {
+      const ch = src.charAt(i)
+      if (/\s/.test(ch) || ch === ';' || ch === '&') break
+      i++
+    }
+    path = src.slice(start, i)
+  }
+
+  const trimmedPath = path.replace(/[/\\]+$/, '')
+  if (!trimmedPath || trimmedPath === '.' || trimmedPath === './') return null
+
+  skipWs()
+  if (src.startsWith('&&', i)) {
+    i += 2
+  } else if (src.charAt(i) === ';') {
+    i += 1
+  } else {
+    return null
+  }
+
+  const rest = src.slice(i).trim()
+  if (!rest) return null
+
+  const label = basename(trimmedPath)
+  if (!label) return null
+
+  return { path, label, rest }
+}
+
+export interface CollapsedShellDisplay {
+  cwdLabel?: string
+  cwdPath?: string
+  command?: string
+}
+
+/**
+ * Collapsed-row shell display: strip backend wrappers, then lift a leading
+ * `cd` into a cwd chip so the pill can start on the real command.
+ */
+export function getCollapsedShellDisplay(
+  command: string | null | undefined,
+  simplifyShellToolCommands: boolean
+): CollapsedShellDisplay {
+  const display = getDisplayCommand(command, simplifyShellToolCommands)
+  if (!display) return {}
+
+  const leading = extractLeadingCd(display)
+  if (!leading) return { command: display }
+
+  return {
+    cwdLabel: leading.label,
+    cwdPath: leading.path,
+    command: leading.rest,
+  }
+}
+
 export function formatToolInputForDisplay(
   tool: ToolCall,
   simplifyShellToolCommands: boolean

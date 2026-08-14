@@ -23,7 +23,8 @@ import {
   isDuplicatePlanTextBlock,
   resolvePlanContent,
 } from './tool-call-utils'
-import { getDisplayCommand } from '@/lib/shell-command-display'
+import { getCollapsedShellDisplay } from '@/lib/shell-command-display'
+import { ShellCwdChip } from './ShellCommandExpanded'
 import { usePreferences } from '@/services/preferences'
 import type { ComponentProps } from 'react'
 
@@ -41,7 +42,12 @@ function summarizeLatest(
   toolCalls: ToolCall[],
   streamingContent: string,
   simplifyShellToolCommands: boolean
-): { label: string; detail?: string } {
+): {
+  label: string
+  detail?: string
+  cwdLabel?: string
+  cwdPath?: string
+} {
   // Prefer the most recent content block (preserves order of text + tools).
   const normalizedBlocks = coalesceContentBlocks(contentBlocks)
   const toolCallById = new Map(toolCalls.map(t => [t.id, t]))
@@ -73,7 +79,12 @@ function summarizeLatest(
 function summarizeToolCall(
   tc: ToolCall,
   simplifyShellToolCommands: boolean
-): { label: string; detail?: string } {
+): {
+  label: string
+  detail?: string
+  cwdLabel?: string
+  cwdPath?: string
+} {
   const normalized = normalizeToolCallForDisplay(
     tc.name,
     (tc.input ?? {}) as Record<string, unknown>
@@ -84,7 +95,11 @@ function summarizeToolCall(
   const path = typeof input.path === 'string' ? input.path : undefined
   const rawCommand =
     typeof input.command === 'string' ? input.command : undefined
-  const command = getDisplayCommand(rawCommand, simplifyShellToolCommands)
+  const collapsed = getCollapsedShellDisplay(
+    rawCommand,
+    simplifyShellToolCommands
+  )
+  const command = collapsed.command
   const url = typeof input.url === 'string' ? input.url : undefined
   const pattern = typeof input.pattern === 'string' ? input.pattern : undefined
   const description =
@@ -138,6 +153,8 @@ function summarizeToolCall(
   return {
     label: friendlyLabel,
     detail: detail ? truncate(detail, 80) : undefined,
+    cwdLabel: command && detail === command ? collapsed.cwdLabel : undefined,
+    cwdPath: command && detail === command ? collapsed.cwdPath : undefined,
   }
 }
 
@@ -478,7 +495,7 @@ export const CompactStreamingTicker = memo(function CompactStreamingTicker(
     )
   }
 
-  const { label, detail } = summarizeLatest(
+  const { label, detail, cwdLabel, cwdPath } = summarizeLatest(
     activityBlocks,
     activityToolCalls,
     hasPlan ? '' : streamingContent,
@@ -509,6 +526,9 @@ export const CompactStreamingTicker = memo(function CompactStreamingTicker(
             <span className="font-medium shrink-0 flex-none whitespace-nowrap">
               {label}
             </span>
+            {cwdLabel && (
+              <ShellCwdChip label={cwdLabel} path={cwdPath ?? cwdLabel} />
+            )}
             {detail && (
               <code className={TOOL_CALL_DETAIL_PILL_CLASS}>{detail}</code>
             )}
