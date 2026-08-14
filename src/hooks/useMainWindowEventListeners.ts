@@ -606,6 +606,43 @@ export function toggleSelectedSidebarExpansionForShortcut(): boolean {
  * worktrees query cache (warm whenever the sidebar is shown), falling back to
  * the selected project.
  */
+/**
+ * Cmd+D: fire the composer draft as a disposable ephemeral prompt, or toggle
+ * the kept result panel. Empty composer + no stored run opens the preset menu.
+ * Close (X) only hides the panel — this is the reopen path for that result.
+ */
+export function toggleEphemeralPanelForShortcut(): boolean {
+  const chatForEphemeral = useChatStore.getState()
+  const uiForEphemeral = useUIStore.getState()
+  const wid = uiForEphemeral.sessionChatModalOpen
+    ? (uiForEphemeral.sessionChatModalWorktreeId ??
+      chatForEphemeral.activeWorktreeId)
+    : chatForEphemeral.activeWorktreeId
+  if (!wid) return false
+  const sessionId = chatForEphemeral.activeSessionIds[wid]
+  if (!sessionId) return false
+  const draft = (chatForEphemeral.inputDrafts[sessionId] ?? '').trim()
+  if (draft) {
+    // Working dir is irrelevant now that the run is a tool-less reasoning
+    // pass, but we pass the active path for parity with the ⚡ button.
+    startEphemeralRun(
+      sessionId,
+      draft,
+      chatForEphemeral.activeWorktreePath ?? undefined
+    )
+    chatForEphemeral.setInputDraft(sessionId, '')
+    return true
+  }
+  const ephemeral = useEphemeralStore.getState()
+  if (ephemeral.runs[sessionId]) {
+    ephemeral.togglePanel(sessionId)
+    ephemeral.setPresetMenuOpen(false)
+    return true
+  }
+  ephemeral.setPresetMenuOpen(true)
+  return true
+}
+
 export function revealActiveSessionInSidebarForShortcut(
   queryClient: QueryClient
 ): boolean {
@@ -1288,34 +1325,12 @@ function executeKeybindingAction(
       useUIStore.getState().toggleScratchpad('project')
       break
     }
-    // [strajk-fork] Cmd+D: if the composer has text, fire it as a disposable
-    // ephemeral prompt (keyboard equivalent of the ⚡ button); otherwise open
-    // the ⚡ preset menu so a useful side-analysis is one keystroke away. See
-    // xx-ephemeral-sessions.md.
+    // [strajk-fork] Cmd+D: fire a disposable ephemeral prompt from the composer,
+    // or toggle the kept result panel. Empty composer + no run opens presets.
+    // See xx-ephemeral-sessions.md.
     case 'toggle_ephemeral_panel': {
       logger.debug('Keybinding: toggle_ephemeral_panel')
-      const chatForEphemeral = useChatStore.getState()
-      const uiForEphemeral = useUIStore.getState()
-      const wid = uiForEphemeral.sessionChatModalOpen
-        ? (uiForEphemeral.sessionChatModalWorktreeId ??
-          chatForEphemeral.activeWorktreeId)
-        : chatForEphemeral.activeWorktreeId
-      if (!wid) break
-      const sessionId = chatForEphemeral.activeSessionIds[wid]
-      if (!sessionId) break
-      const draft = (chatForEphemeral.inputDrafts[sessionId] ?? '').trim()
-      if (draft) {
-        // Working dir is irrelevant now that the run is a tool-less reasoning
-        // pass, but we pass the active path for parity with the ⚡ button.
-        startEphemeralRun(
-          sessionId,
-          draft,
-          chatForEphemeral.activeWorktreePath ?? undefined
-        )
-        chatForEphemeral.setInputDraft(sessionId, '')
-      } else {
-        useEphemeralStore.getState().setPresetMenuOpen(true)
-      }
+      toggleEphemeralPanelForShortcut()
       break
     }
     case 'toggle_session_label': {

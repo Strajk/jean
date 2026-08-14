@@ -23,9 +23,11 @@ import {
   switchActiveTerminalTabByIndexForShortcut,
   toggleActiveSessionSavedForShortcut,
   toggleActiveSessionUnreadForShortcut,
+  toggleEphemeralPanelForShortcut,
   toggleSelectedSidebarExpansionForShortcut,
   useWindowKeyboardFocusRestore,
 } from './useMainWindowEventListeners'
+import { useEphemeralStore } from '@/store/ephemeral-store'
 import { chatQueryKeys } from '@/services/chat'
 import { projectsQueryKeys } from '@/services/projects'
 import { useSessionBookmarksStore } from '@/store/session-bookmarks-store'
@@ -1060,5 +1062,86 @@ describe('session bookmark shortcuts', () => {
       )
     ).toBe(false)
     expect(useSessionBookmarksStore.getState().bookmarks).toEqual({})
+  })
+})
+
+describe('toggleEphemeralPanelForShortcut', () => {
+  beforeEach(() => {
+    useEphemeralStore.setState({
+      runs: {},
+      dismissed: {},
+      presetMenuOpen: false,
+    })
+    useChatStore.setState({
+      activeWorktreeId: 'worktree-1',
+      activeWorktreePath: '/tmp/wt',
+      activeSessionIds: { 'worktree-1': 'session-1' },
+      inputDrafts: {},
+    })
+    useUIStore.setState({
+      sessionChatModalOpen: false,
+      sessionChatModalWorktreeId: null,
+    })
+  })
+
+  it('toggles a kept result closed and back open without starting a new run', () => {
+    useEphemeralStore.setState({
+      runs: {
+        'session-1': {
+          sessionId: 'session-1',
+          prompt: 'red-team this',
+          response: 'kept answer',
+          status: 'done',
+          startedAt: 1,
+          updatedAt: 2,
+        },
+      },
+    })
+
+    expect(toggleEphemeralPanelForShortcut()).toBe(true)
+    expect(useEphemeralStore.getState().dismissed['session-1']).toBe(true)
+    expect(useEphemeralStore.getState().runs['session-1']?.response).toBe(
+      'kept answer'
+    )
+
+    expect(toggleEphemeralPanelForShortcut()).toBe(true)
+    expect(useEphemeralStore.getState().dismissed['session-1']).toBe(false)
+    expect(useEphemeralStore.getState().runs['session-1']?.response).toBe(
+      'kept answer'
+    )
+    expect(useEphemeralStore.getState().runs['session-1']?.status).toBe('done')
+  })
+
+  it('opens the preset menu when there is no kept result', () => {
+    expect(toggleEphemeralPanelForShortcut()).toBe(true)
+    expect(useEphemeralStore.getState().presetMenuOpen).toBe(true)
+    expect(useEphemeralStore.getState().runs).toEqual({})
+  })
+
+  it('fires a composer draft as a new run instead of toggling', () => {
+    useChatStore.setState({
+      inputDrafts: { 'session-1': 'blind spots?' },
+    })
+    useEphemeralStore.setState({
+      runs: {
+        'session-1': {
+          sessionId: 'session-1',
+          prompt: 'old',
+          response: 'old answer',
+          status: 'done',
+          startedAt: 1,
+          updatedAt: 2,
+        },
+      },
+      dismissed: { 'session-1': true },
+    })
+
+    expect(toggleEphemeralPanelForShortcut()).toBe(true)
+    expect(useChatStore.getState().inputDrafts['session-1']).toBe('')
+    expect(useEphemeralStore.getState().runs['session-1']).toMatchObject({
+      prompt: 'blind spots?',
+      status: 'loading',
+    })
+    expect(useEphemeralStore.getState().dismissed['session-1']).toBe(false)
   })
 })

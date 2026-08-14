@@ -47,8 +47,8 @@ interface EphemeralState {
   runs: Record<string, EphemeralRun>
   /**
    * Transient (not persisted): sessions whose panel the user closed with the X
-   * button. Keeps the run on disk but hides the panel until re-fired. Discard
-   * (trash) removes the run entirely instead.
+   * button. Keeps the run on disk but hides the panel until reopened (Cmd+D or
+   * "Show last result"). Discard (trash) removes the run entirely instead.
    */
   dismissed: Record<string, boolean>
   /**
@@ -63,6 +63,10 @@ interface EphemeralState {
   failRun: (sessionId: string, error: string) => void
   discardRun: (sessionId: string) => void
   dismissPanel: (sessionId: string) => void
+  /** Re-show a closed (kept) result without starting a new run. */
+  showPanel: (sessionId: string) => void
+  /** Close if visible, reopen if dismissed. No-op when this session has no run. */
+  togglePanel: (sessionId: string) => void
   setPresetMenuOpen: (open: boolean) => void
   hydrate: (data: PersistedEphemeralRuns) => void
 }
@@ -140,9 +144,13 @@ export const useEphemeralStore = create<EphemeralState>()(
       discardRun: sessionId =>
         set(
           state => {
-            if (!(sessionId in state.runs)) return state
+            if (!(sessionId in state.runs) && !(sessionId in state.dismissed)) {
+              return state
+            }
             const { [sessionId]: _removed, ...rest } = state.runs
-            return { runs: rest }
+            const { [sessionId]: _dismissed, ...restDismissed } =
+              state.dismissed
+            return { runs: rest, dismissed: restDismissed }
           },
           false,
           'ephemeral/discard'
@@ -151,11 +159,38 @@ export const useEphemeralStore = create<EphemeralState>()(
       dismissPanel: sessionId =>
         set(
           state => {
-            if (state.dismissed[sessionId]) return state
+            if (!(sessionId in state.runs) || state.dismissed[sessionId]) {
+              return state
+            }
             return { dismissed: { ...state.dismissed, [sessionId]: true } }
           },
           false,
           'ephemeral/dismiss'
+        ),
+
+      showPanel: sessionId =>
+        set(
+          state => {
+            if (!(sessionId in state.runs) || !state.dismissed[sessionId]) {
+              return state
+            }
+            return { dismissed: { ...state.dismissed, [sessionId]: false } }
+          },
+          false,
+          'ephemeral/show'
+        ),
+
+      togglePanel: sessionId =>
+        set(
+          state => {
+            if (!(sessionId in state.runs)) return state
+            const nextDismissed = !state.dismissed[sessionId]
+            return {
+              dismissed: { ...state.dismissed, [sessionId]: nextDismissed },
+            }
+          },
+          false,
+          'ephemeral/toggle'
         ),
 
       setPresetMenuOpen: open =>
@@ -179,7 +214,11 @@ export const useEphemeralStore = create<EphemeralState>()(
             for (const [id, run] of Object.entries(data.runs ?? {})) {
               runs[id] =
                 run.status === 'loading'
-                  ? { ...run, status: 'error', error: 'Interrupted (app restarted)' }
+                  ? {
+                      ...run,
+                      status: 'error',
+                      error: 'Interrupted (app restarted)',
+                    }
                   : run
             }
             return { runs }

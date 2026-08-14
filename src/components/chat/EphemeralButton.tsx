@@ -55,6 +55,12 @@ export function EphemeralButton({
   const isRunning = useEphemeralStore(state =>
     activeSessionId ? state.runs[activeSessionId]?.status === 'loading' : false
   )
+  const keptRun = useEphemeralStore(state =>
+    activeSessionId ? state.runs[activeSessionId] : undefined
+  )
+  const dismissed = useEphemeralStore(state =>
+    activeSessionId ? Boolean(state.dismissed[activeSessionId]) : false
+  )
   // Controlled by the store so the Cmd+D shortcut can open the menu when the
   // composer is empty (see useMainWindowEventListeners).
   const presetMenuOpen = useEphemeralStore(state => state.presetMenuOpen)
@@ -62,6 +68,7 @@ export function EphemeralButton({
 
   const enabled = Boolean(activeSessionId) && !isRunning
   const workingDir = activeWorktreePath ?? undefined
+  const hasKeptResult = Boolean(keptRun) && dismissed
 
   // Reset a stale-open menu when the composer gains text (the dropdown branch
   // unmounts on switch to text-mode without firing onOpenChange).
@@ -121,17 +128,39 @@ export function EphemeralButton({
               aria-label="Ephemeral prompt presets"
               className={BUTTON_CLASS}
             >
-              <Zap className="size-3.5" />
+              <Zap
+                className={cn('size-3.5', hasKeptResult && 'text-amber-500')}
+              />
             </button>
           </DropdownMenuTrigger>
         </TooltipTrigger>
-        <TooltipContent>Ephemeral prompt — pick a preset (Grok)</TooltipContent>
+        <TooltipContent>
+          {hasKeptResult
+            ? 'Show last ephemeral result, or pick a new preset (Grok)'
+            : 'Ephemeral prompt — pick a preset (Grok)'}
+        </TooltipContent>
       </Tooltip>
       <DropdownMenuContent align="end" className="w-72">
         <DropdownMenuLabel className="text-[11px] font-normal text-muted-foreground">
           Disposable, read-only — reasoned over this conversation
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
+        {hasKeptResult && activeSessionId && (
+          <>
+            <DropdownMenuItem
+              onSelect={() =>
+                useEphemeralStore.getState().showPanel(activeSessionId)
+              }
+              className="flex flex-col items-start gap-0.5"
+            >
+              <span className="text-sm font-medium">Show last result</span>
+              <span className="line-clamp-2 text-[11px] text-muted-foreground">
+                {keptRun?.prompt}
+              </span>
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+          </>
+        )}
         {EPHEMERAL_PRESETS.map(preset => (
           <DropdownMenuItem
             key={preset.label}

@@ -12,8 +12,9 @@
 // conversation while Grok works. Cmd+D toggles it / fires a new run.
 //
 // Three states: loading (prompt + elapsed time), done (markdown + Discard),
-// error (message). Close (X) hides for this session; Discard (trash) removes
-// the run from disk.
+// error (message). Close (X) hides for this session but keeps the result;
+// reopen with Cmd+D or ⚡ "Show last result". Discard (trash) removes the run
+// from disk.
 
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
