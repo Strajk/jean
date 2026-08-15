@@ -20,6 +20,7 @@ import {
   shouldLetPlanDialogHandleAction,
   handleSessionBookmarkShortcut,
   matchSessionBookmarkShortcut,
+  resetPendingBookmarkOverwrite,
   switchActiveTerminalTabByIndexForShortcut,
   toggleActiveSessionSavedForShortcut,
   toggleActiveSessionUnreadForShortcut,
@@ -925,6 +926,7 @@ function bookmarkKey(
 
 describe('session bookmark shortcuts', () => {
   beforeEach(() => {
+    resetPendingBookmarkOverwrite()
     useSessionBookmarksStore.setState({ bookmarks: {} })
     useChatStore.setState({
       activeWorktreeId: 'worktree-1',
@@ -1051,6 +1053,50 @@ describe('session bookmark shortcuts', () => {
     expect(useChatStore.getState().activeSessionIds['worktree-1']).toBe(
       'session-1'
     )
+  })
+
+  it('does not overwrite an occupied slot until Option+digit is pressed again', () => {
+    const queryClient = new QueryClient()
+    queryClient.setQueryData<AllSessionsResponse>(['all-sessions'], {
+      entries: [
+        {
+          project_id: 'project-1',
+          project_name: 'Project',
+          worktree_id: 'worktree-1',
+          worktree_name: 'main',
+          worktree_path: '/tmp/wt',
+          sessions: [
+            {
+              id: 'session-occupant',
+              name: 'Occupant',
+              order: 0,
+              created_at: 1,
+              updated_at: 2,
+              messages: [],
+            } as Session,
+          ],
+        },
+      ],
+    })
+    useSessionBookmarksStore.getState().assignBookmark(3, 'session-occupant')
+
+    expect(
+      handleSessionBookmarkShortcut(
+        bookmarkKey(3, { altKey: true }),
+        queryClient
+      )
+    ).toBe(true)
+    expect(useSessionBookmarksStore.getState().getBookmark(3)).toBe(
+      'session-occupant'
+    )
+
+    expect(
+      handleSessionBookmarkShortcut(
+        bookmarkKey(3, { altKey: true }),
+        queryClient
+      )
+    ).toBe(true)
+    expect(useSessionBookmarksStore.getState().getBookmark(3)).toBe('session-1')
   })
 
   it('does not treat Cmd+digit as a bookmark (session/worktree switching)', () => {

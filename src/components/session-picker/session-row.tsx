@@ -108,6 +108,8 @@ interface SessionRowProps {
   /** Render the hover detach button (native only). */
   detachAvailable?: boolean
   onDetach?: () => void
+  /** Bookmark slot number (1-9) shown as a leading badge on the Bookmarks tab. */
+  slot?: number
 }
 
 /**
@@ -128,6 +130,7 @@ export function SessionRow({
   showProjectName = true,
   detachAvailable = false,
   onDetach,
+  slot,
 }: SessionRowProps): React.ReactElement {
   const status = getSessionStatus(item.session)
   const StatusIcon = status?.icon ?? CheckCircle2
@@ -140,6 +143,14 @@ export function SessionRow({
         dimmed && 'opacity-50'
       )}
     >
+      {slot !== undefined && (
+        <span
+          className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-primary/15 text-[10px] font-semibold leading-none text-primary tabular-nums"
+          title={`Bookmark ${slot} — recall with Ctrl+${slot}`}
+        >
+          {slot}
+        </span>
+      )}
       {/* Project column — fixed width so session names line up across rows
           (table-like). Truncates when the name is longer than the column. */}
       {showProjectName ? (

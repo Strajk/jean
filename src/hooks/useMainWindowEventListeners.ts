@@ -29,7 +29,12 @@ import {
   navigateToSession,
   type SessionListItem,
 } from '@/lib/session-utils'
-import { useSessionBookmarksStore } from '@/store/session-bookmarks-store'
+import {
+  BOOKMARK_OVERWRITE_CONFIRM_MS,
+  resolveBookmarkAssign,
+  useSessionBookmarksStore,
+  type PendingBookmarkOverwrite,
+} from '@/store/session-bookmarks-store'
 // [strajk-fork] Ephemeral (disposable) prompt — see xx-ephemeral-sessions.md.
 import { useEphemeralStore, startEphemeralRun } from '@/store/ephemeral-store'
 // [STRAJK FORK] Reveal active session in sidebar. See
@@ -311,6 +316,14 @@ function findSessionListItem(
   return null
 }
 
+// Keyboard overwrite confirm lives in module state so a fat-fingered Option+n
+// cannot clobber a slot. Context-menu assign writes the store directly.
+let pendingBookmarkOverwrite: PendingBookmarkOverwrite | null = null
+
+export function resetPendingBookmarkOverwrite(): void {
+  pendingBookmarkOverwrite = null
+}
+
 function assignSessionBookmark(slot: number, queryClient: QueryClient): void {
   const uiState = useUIStore.getState()
   const chatState = useChatStore.getState()
@@ -325,19 +338,45 @@ function assignSessionBookmark(slot: number, queryClient: QueryClient): void {
     ? chatState.activeSessionIds[worktreeId]
     : undefined
   if (!sessionId) {
-    toast.info(`No active session to bookmark to slot ${slot}`)
+    toast.info(String(slot), { description: 'No active session' })
     return
   }
-  useSessionBookmarksStore.getState().assignBookmark(slot, sessionId)
+  const bookmarkStore = useSessionBookmarksStore.getState()
+  const occupantId = bookmarkStore.getBookmark(slot)
+  const allSessions = queryClient.getQueryData<AllSessionsResponse>([
+    'all-sessions',
+  ])
+  if (
+    resolveBookmarkAssign({
+      slot,
+      sessionId,
+      occupantId,
+      pending: pendingBookmarkOverwrite,
+      now: Date.now(),
+    }) === 'confirm'
+  ) {
+    pendingBookmarkOverwrite = {
+      slot,
+      sessionId,
+      occupantId: occupantId as string,
+      expiresAt: Date.now() + BOOKMARK_OVERWRITE_CONFIRM_MS,
+    }
+    const occupant = occupantId
+      ? findSessionListItem(allSessions, occupantId)
+      : null
+    toast.info(`Replace ${slot}?`, {
+      description: occupant?.session.name || 'Another session',
+    })
+    return
+  }
+  pendingBookmarkOverwrite = null
+  bookmarkStore.assignBookmark(slot, sessionId)
   // Cache is kept warm by the always-on useAllSessions in the unread bell; fall
   // back to a generic label if it happens to be cold (still bookmarks fine).
-  const item = findSessionListItem(
-    queryClient.getQueryData<AllSessionsResponse>(['all-sessions']),
-    sessionId
-  )
-  toast.success(
-    `Bookmarked "${item?.session.name ?? 'session'}" to slot ${slot}`
-  )
+  const item = findSessionListItem(allSessions, sessionId)
+  toast.success(String(slot), {
+    description: item?.session.name || 'Session',
+  })
 }
 
 async function recallSessionBookmark(
@@ -346,7 +385,7 @@ async function recallSessionBookmark(
 ): Promise<void> {
   const sessionId = useSessionBookmarksStore.getState().getBookmark(slot)
   if (!sessionId) {
-    toast.info(`No session bookmarked to slot ${slot}`)
+    toast.info(`${slot} empty`)
     return
   }
   let all = queryClient.getQueryData<AllSessionsResponse>(['all-sessions'])
@@ -365,11 +404,11 @@ async function recallSessionBookmark(
     // The bookmarked session was deleted/detached since it was saved — drop the
     // stale slot so the user isn't stuck with a dead bookmark.
     useSessionBookmarksStore.getState().clearBookmark(slot)
-    toast.error(`Bookmark ${slot} points to a session that no longer exists`)
+    toast.error(`${slot} missing`)
     return
   }
   navigateToSession(item)
-  toast.success(`Jumped to "${item.session.name}" (bookmark ${slot})`)
+  toast.success(String(slot), { description: item.session.name })
 }
 
 function getFocusedTerminalElement(): HTMLElement | null {

@@ -2,7 +2,8 @@ import { useEffect, useState, useCallback, useMemo } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { cn } from '@/lib/utils'
 import { invoke } from '@/lib/transport'
-import { useUIStore } from '@/store/ui-store'
+import { useUIStore, type SessionPickerMode } from '@/store/ui-store'
+import { useSessionBookmarksStore } from '@/store/session-bookmarks-store'
 import { useChatStore } from '@/store/chat-store'
 import { useAllSessions } from '@/services/chat'
 import { useProjects } from '@/services/projects'
@@ -27,17 +28,34 @@ import {
 } from '@/lib/session-detach'
 import type { Project } from '@/types/projects'
 
-type PickerMode = 'history' | 'finished' | 'saved'
-
 // [strajk-fork] Finished leads because it's the notification center — the tab you
 // most often open to triage. "History" is surfaced as "Recent" (clearer than the
 // generic "History"); the internal mode key stays `history` to avoid churn.
-// See xx-session-surfaces.md.
-const TAB_ORDER: PickerMode[] = ['finished', 'history', 'saved']
-const TAB_LABELS: Record<PickerMode, string> = {
+// Bookmarks is the RTS control-group roster (slots 1-9). See xx-session-surfaces.md
+// and xx-session-bookmarks.md.
+const TAB_ORDER: SessionPickerMode[] = [
+  'finished',
+  'history',
+  'saved',
+  'bookmarks',
+]
+const TAB_LABELS: Record<SessionPickerMode, string> = {
   finished: 'Finished',
   history: 'Recent',
   saved: 'Saved',
+  bookmarks: 'Bookmarks',
+}
+const TAB_PLACEHOLDERS: Record<SessionPickerMode, string> = {
+  finished: 'Search finished...',
+  history: 'Search all sessions...',
+  saved: 'Search saved...',
+  bookmarks: 'Search bookmarks...',
+}
+const TAB_EMPTY: Record<SessionPickerMode, string> = {
+  finished: 'No sessions with activity.',
+  history: 'No sessions found.',
+  saved: 'No saved sessions. Save one for later from its context menu.',
+  bookmarks: 'No bookmarks. Press Option+1–9 on a session to assign a slot.',
 }
 
 // cmdk dedupes items by `value`, so append the session id to guarantee
@@ -57,6 +75,7 @@ export function SessionPickerDialog(): React.ReactElement {
 
   const { data: allSessions } = useAllSessions(open)
   const { data: projects = [] } = useProjects()
+  const bookmarks = useSessionBookmarksStore(state => state.bookmarks)
 
   // [strajk-fork] The session the user is currently viewing. We hide it from the
   // Recent/Finished lists because the picker is for jumping *elsewhere* — offering
@@ -141,6 +160,29 @@ export function SessionPickerDialog(): React.ReactElement {
     )
   }, [allSessions, toItem])
 
+  // Bookmarks = occupied slots 1-9, in slot order. Keep the current session
+  // visible: this is a roster of assignments, not a jump-elsewhere list.
+  const bookmarkItems = useMemo((): {
+    item: SessionListItem
+    slot: number
+  }[] => {
+    if (!allSessions?.entries) return []
+    const byId = new Map<string, SessionListItem>()
+    for (const entry of allSessions.entries) {
+      for (const item of toItem(entry)) {
+        byId.set(item.session.id, item)
+      }
+    }
+    const rows: { item: SessionListItem; slot: number }[] = []
+    for (let slot = 1; slot <= 9; slot++) {
+      const sessionId = bookmarks[slot]
+      if (!sessionId) continue
+      const item = byId.get(sessionId)
+      if (item) rows.push({ item, slot })
+    }
+    return rows
+  }, [allSessions, toItem, bookmarks])
+
   // Snapshot the finished list on entry so rows don't yank out from under the
   // user when a session's status flips mid-interaction (e.g. a queued prompt
   // restarts a session). Only captured once per finished-tab visit.
@@ -190,7 +232,14 @@ export function SessionPickerDialog(): React.ReactElement {
       ? historyItems
       : mode === 'saved'
         ? savedItems
-        : finishedItems
+        : mode === 'bookmarks'
+          ? bookmarkItems.map(row => row.item)
+          : finishedItems
+  const bookmarkSlotById = useMemo(() => {
+    const map = new Map<string, number>()
+    for (const row of bookmarkItems) map.set(row.item.session.id, row.slot)
+    return map
+  }, [bookmarkItems])
 
   const itemMap = useMemo(() => {
     const map = new Map<string, SessionListItem>()
@@ -311,6 +360,11 @@ export function SessionPickerDialog(): React.ReactElement {
                 {savedItems.length}
               </span>
             )}
+            {m === 'bookmarks' && bookmarkItems.length > 0 && (
+              <span className="ml-1.5 rounded-full bg-primary/15 px-1.5 text-[10px] text-primary">
+                {bookmarkItems.length}
+              </span>
+            )}
           </button>
         ))}
         {mode === 'finished' && unreadInFinished > 0 && (
@@ -328,25 +382,13 @@ export function SessionPickerDialog(): React.ReactElement {
           lands on the first tab button above, not the input. */}
       <CommandInput
         autoFocus
-        placeholder={
-          mode === 'history'
-            ? 'Search all sessions...'
-            : mode === 'saved'
-              ? 'Search saved...'
-              : 'Search finished...'
-        }
+        placeholder={TAB_PLACEHOLDERS[mode]}
         value={search}
         onValueChange={setSearch}
         onKeyDown={handleInputKeyDown}
       />
       <CommandList className="max-h-[80vh]">
-        <CommandEmpty>
-          {mode === 'history'
-            ? 'No sessions found.'
-            : mode === 'saved'
-              ? 'No saved sessions. Save one for later from its context menu.'
-              : 'No sessions with activity.'}
-        </CommandEmpty>
+        <CommandEmpty>{TAB_EMPTY[mode]}</CommandEmpty>
         {items.map(item => {
           const dimmed =
             mode === 'finished' &&
@@ -371,6 +413,11 @@ export function SessionPickerDialog(): React.ReactElement {
                 dimmed={dimmed}
                 detachAvailable={detachAvailable}
                 onDetach={() => void handleDetach(item)}
+                slot={
+                  mode === 'bookmarks'
+                    ? bookmarkSlotById.get(item.session.id)
+                    : undefined
+                }
               />
             </CommandItem>
           )

@@ -18,6 +18,41 @@ const STORAGE_KEY = 'jean:session-bookmarks'
 /** slot (1-9) -> session id */
 type BookmarkMap = Record<number, string>
 
+/** How long the second Option+<n> counts as "yes, replace this slot". */
+export const BOOKMARK_OVERWRITE_CONFIRM_MS = 3000
+
+export interface PendingBookmarkOverwrite {
+  slot: number
+  sessionId: string
+  occupantId: string
+  expiresAt: number
+}
+
+/**
+ * Keyboard assign is easy to fat-finger. Occupied slots require a second
+ * Option+<n> within a short window; empty slots and re-assigning the same
+ * session still apply immediately. Context-menu assign bypasses this and
+ * writes directly through `assignBookmark`.
+ */
+export function resolveBookmarkAssign(args: {
+  slot: number
+  sessionId: string
+  occupantId: string | undefined
+  pending: PendingBookmarkOverwrite | null
+  now: number
+}): 'assign' | 'confirm' {
+  if (!args.occupantId || args.occupantId === args.sessionId) return 'assign'
+  if (
+    args.pending &&
+    args.pending.slot === args.slot &&
+    args.pending.sessionId === args.sessionId &&
+    args.pending.expiresAt > args.now
+  ) {
+    return 'assign'
+  }
+  return 'confirm'
+}
+
 function loadFromStorage(): BookmarkMap {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)

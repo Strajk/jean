@@ -1,5 +1,8 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { useSessionBookmarksStore } from './session-bookmarks-store'
+import {
+  resolveBookmarkAssign,
+  useSessionBookmarksStore,
+} from './session-bookmarks-store'
 
 const STORAGE_KEY = 'jean:session-bookmarks'
 
@@ -57,6 +60,64 @@ describe('session bookmarks store', () => {
       STORAGE_KEY,
       JSON.stringify({ 5: 'persisted' })
     )
+  })
+
+  it('assigns empty slots immediately and requires a second press to replace', () => {
+    expect(
+      resolveBookmarkAssign({
+        slot: 1,
+        sessionId: 'next',
+        occupantId: undefined,
+        pending: null,
+        now: 1_000,
+      })
+    ).toBe('assign')
+    expect(
+      resolveBookmarkAssign({
+        slot: 1,
+        sessionId: 'same',
+        occupantId: 'same',
+        pending: null,
+        now: 1_000,
+      })
+    ).toBe('assign')
+    expect(
+      resolveBookmarkAssign({
+        slot: 1,
+        sessionId: 'next',
+        occupantId: 'occupant',
+        pending: null,
+        now: 1_000,
+      })
+    ).toBe('confirm')
+    expect(
+      resolveBookmarkAssign({
+        slot: 1,
+        sessionId: 'next',
+        occupantId: 'occupant',
+        pending: {
+          slot: 1,
+          sessionId: 'next',
+          occupantId: 'occupant',
+          expiresAt: 4_000,
+        },
+        now: 2_000,
+      })
+    ).toBe('assign')
+    expect(
+      resolveBookmarkAssign({
+        slot: 1,
+        sessionId: 'next',
+        occupantId: 'occupant',
+        pending: {
+          slot: 1,
+          sessionId: 'next',
+          occupantId: 'occupant',
+          expiresAt: 1_500,
+        },
+        now: 2_000,
+      })
+    ).toBe('confirm')
   })
 
   it('persists the removal when a slot is cleared', () => {

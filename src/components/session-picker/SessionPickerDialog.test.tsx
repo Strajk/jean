@@ -5,6 +5,8 @@ import type { ReactNode } from 'react'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AllSessionsResponse, Session } from '@/types/chat'
 import { useChatStore } from '@/store/chat-store'
+import { useSessionBookmarksStore } from '@/store/session-bookmarks-store'
+import type { SessionPickerMode } from '@/store/ui-store'
 import { SessionPickerDialog } from './SessionPickerDialog'
 
 const mocks = vi.hoisted(() => ({
@@ -14,7 +16,7 @@ const mocks = vi.hoisted(() => ({
   setSessionHistoryOpen: vi.fn(),
   setSessionPickerMode: vi.fn(),
   isNative: true,
-  mode: 'history' as 'history' | 'finished',
+  mode: 'history' as SessionPickerMode,
 }))
 
 let allSessions: AllSessionsResponse
@@ -101,6 +103,7 @@ describe('SessionPickerDialog', () => {
     vi.clearAllMocks()
     mocks.isNative = true
     mocks.mode = 'history'
+    useSessionBookmarksStore.setState({ bookmarks: {} })
     // Not viewing any session by default so nothing is filtered out.
     useChatStore.setState({ activeWorktreeId: null, activeSessionIds: {} })
     mocks.detachSessionListItem.mockResolvedValue(true)
@@ -204,6 +207,45 @@ describe('SessionPickerDialog', () => {
     renderDialog()
     fireEvent.click(await screen.findByRole('button', { name: /finished/i }))
     expect(mocks.setSessionPickerMode).toHaveBeenCalledWith('finished')
+  })
+
+  it('lists bookmarked sessions in slot order on the Bookmarks tab', async () => {
+    mocks.mode = 'bookmarks'
+    useSessionBookmarksStore.setState({
+      bookmarks: { 3: 'unread-1', 1: 'read-1' },
+    })
+    renderDialog()
+
+    expect(
+      await screen.findByRole('button', { name: /bookmarks/i })
+    ).toBeInTheDocument()
+    const rows = screen.getAllByRole('option')
+    expect(rows[0]).toHaveTextContent('Read session')
+    expect(rows[0]).toHaveTextContent('1')
+    expect(rows[1]).toHaveTextContent('Unread session')
+    expect(rows[1]).toHaveTextContent('3')
+  })
+
+  it('keeps the active session visible on the Bookmarks tab', async () => {
+    mocks.mode = 'bookmarks'
+    useSessionBookmarksStore.setState({ bookmarks: { 2: 'read-1' } })
+    useChatStore.setState({
+      activeWorktreeId: 'worktree-1',
+      activeSessionIds: { 'worktree-1': 'read-1' },
+    })
+    renderDialog()
+
+    expect(await screen.findByText('Read session')).toBeInTheDocument()
+  })
+
+  it('explains how to assign when no bookmarks exist', async () => {
+    mocks.mode = 'bookmarks'
+    renderDialog()
+    expect(
+      await screen.findByText(
+        /press option\+1–9 on a session to assign a slot/i
+      )
+    ).toBeInTheDocument()
   })
 
   it('detaches a row via its detach button without navigating', async () => {

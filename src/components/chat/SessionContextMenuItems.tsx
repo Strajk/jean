@@ -208,7 +208,9 @@ export function SessionContextMenuItems({
   const handleAssignBookmark = useCallback(
     (slot: number) => {
       useSessionBookmarksStore.getState().assignBookmark(slot, session.id)
-      toast.success(`Bookmarked "${session.name || 'session'}" to slot ${slot}`)
+      toast.success(String(slot), {
+        description: session.name || 'Session',
+      })
     },
     [session.id, session.name]
   )
@@ -216,7 +218,7 @@ export function SessionContextMenuItems({
   const handleRemoveBookmark = useCallback(() => {
     if (currentBookmarkSlot === undefined) return
     useSessionBookmarksStore.getState().clearBookmark(currentBookmarkSlot)
-    toast.success(`Removed bookmark ${currentBookmarkSlot}`)
+    toast.success(`Cleared ${currentBookmarkSlot}`)
   }, [currentBookmarkSlot])
 
   const handleDetach = useCallback(async () => {
