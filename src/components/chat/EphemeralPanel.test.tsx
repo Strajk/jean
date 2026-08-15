@@ -56,6 +56,20 @@ describe('EphemeralPanel Close (keeps result)', () => {
     expect(screen.getByText('red-team this')).toBeVisible()
   })
 
+  it('lets the prompt and answer be selected in the native app', () => {
+    render(<EphemeralPanel activeSessionId="session-1" />)
+
+    expect(screen.getByText('red-team this').parentElement).toHaveClass(
+      'select-text',
+      'cursor-text'
+    )
+    expect(
+      screen.getByText('The approach will fail because…').closest(
+        '.select-text.cursor-text'
+      )
+    ).toBeTruthy()
+  })
+
   it('Discard removes the kept result', async () => {
     const user = userEvent.setup()
     render(<EphemeralPanel activeSessionId="session-1" />)

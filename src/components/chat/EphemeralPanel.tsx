@@ -108,15 +108,16 @@ export function EphemeralPanel({ activeSessionId }: EphemeralPanelProps) {
         </div>
       </header>
 
-      {/* The prompt that was fired — the single source of context. */}
-      <div className="border-b border-border bg-muted/40 px-3 py-2">
+      {/* The prompt that was fired — the single source of context.
+          `select-text` overrides body.native-app { user-select: none }. */}
+      <div className="border-b border-border bg-muted/40 px-3 py-2 select-text cursor-text">
         <div className="line-clamp-3 whitespace-pre-wrap break-words text-[11px] italic text-muted-foreground">
           {run.prompt}
         </div>
       </div>
 
       {/* Body — loading / done / error. */}
-      <div className="flex-1 overflow-y-auto p-3 text-sm">
+      <div className="flex-1 overflow-y-auto p-3 text-sm select-text cursor-text">
         {run.status === 'loading' && (
           <div className="flex items-center gap-2 italic text-muted-foreground">
             <Loader2 className="size-3.5 animate-spin" />
