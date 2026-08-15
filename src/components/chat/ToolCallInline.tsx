@@ -405,13 +405,17 @@ export const TOOL_CALL_SUB_DETAIL_PILL_CLASS =
  * Tool-call container box styling.
  *
  * Fork customization: in ungrouped mode (group_tool_calls_enabled = false) the
- * transcript shows one row per tool call, so the usual border+background box on
- * every collapsed row stacks up into heavy visual noise. When `flatWhenCollapsed`
- * is set and the row is collapsed we drop the border/background (keeping a
- * transparent 1px border so expanding doesn't shift layout); the box reappears
- * on expand so the revealed content stays visually contained.
+ * transcript shows one row per tool call / thinking block, so the usual
+ * border+background box on every collapsed row stacks up into heavy visual
+ * noise. When `flatWhenCollapsed` is set and the row is collapsed we drop the
+ * border/background (keeping a transparent 1px border so expanding doesn't
+ * shift layout); the box reappears on expand so the revealed content stays
+ * visually contained.
  */
-function toolCallBoxClass(isOpen: boolean, flatWhenCollapsed: boolean): string {
+export function toolCallBoxClass(
+  isOpen: boolean,
+  flatWhenCollapsed: boolean
+): string {
   if (flatWhenCollapsed && !isOpen) {
     return 'rounded-md border border-transparent min-w-0'
   }

@@ -726,11 +726,12 @@ body:not(.native-app) kbd {
 
 /*
  * Fork customization (ungrouped tool calls): when grouping is disabled the
- * chat timeline shows one borderless row per tool call. The upstream timeline
- * container spaces every item with space-y-4 (1rem), which reads too airy once
- * the row boxes are gone. Tighten the gap only between two adjacent borderless
- * tool rows — text/plan items keep the full gap because the rule only fires
- * when a .timeline-tool-flat row is immediately followed by another one.
+ * chat timeline shows one borderless row per tool call or thinking block.
+ * The upstream timeline container spaces every item with space-y-4 (1rem),
+ * which reads too airy once the row boxes are gone. Tighten the gap only
+ * between two adjacent borderless rows — text/plan items keep the full gap
+ * because the rule only fires when a .timeline-tool-flat row is immediately
+ * followed by another one.
  * 0.125rem (was 0.25rem) keeps hover highlights from colliding while the
  * tighter line-height already does most of the compaction.
  *
