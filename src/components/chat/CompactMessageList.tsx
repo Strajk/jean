@@ -40,8 +40,13 @@ import { AskUserQuestion } from './AskUserQuestion'
 import { SteeredPromptGroup } from './SteeredPromptGroup'
 import { buildTimeline, coalesceContentBlocks } from './tool-call-utils'
 import { formatDuration, getAssistantDurationMs } from './time-utils'
-import { getCollapsedShellDisplay } from '@/lib/shell-command-display'
-import { ShellCwdChip } from './ShellCommandExpanded'
+import {
+  findImportantShellCommands,
+  getCollapsedShellDisplay,
+  getDisplayCommand,
+  type ImportantShellFlag,
+} from '@/lib/shell-command-display'
+import { ImportantShellHint, ShellCwdChip } from './ShellCommandExpanded'
 import { usePreferences } from '@/services/preferences'
 import {
   TOOL_CALL_ROW_CLASS,
@@ -303,6 +308,7 @@ function summarizeToolCall(
   detail?: string
   cwdLabel?: string
   cwdPath?: string
+  importantFlags?: ImportantShellFlag[]
 } {
   const input = (tc.input ?? {}) as Record<string, unknown>
   const filePath =
@@ -315,6 +321,9 @@ function summarizeToolCall(
     simplifyShellToolCommands
   )
   const command = collapsed.command
+  const importantFlags = findImportantShellCommands(
+    getDisplayCommand(rawCommand, simplifyShellToolCommands)
+  )
   const url = typeof input.url === 'string' ? input.url : undefined
   const pattern = typeof input.pattern === 'string' ? input.pattern : undefined
   const description =
@@ -330,6 +339,7 @@ function summarizeToolCall(
     detail: detail ? truncate(detail, 80) : undefined,
     cwdLabel: command && detail === command ? collapsed.cwdLabel : undefined,
     cwdPath: command && detail === command ? collapsed.cwdPath : undefined,
+    importantFlags: importantFlags.length > 0 ? importantFlags : undefined,
   }
 }
 
@@ -472,11 +482,13 @@ function CompactActivityRow({
         }
       >
         <CollapsibleTrigger className={TOOL_CALL_ROW_CLASS}>
-          {summary.isThinking ? (
-            <Brain className="h-3.5 w-3.5 shrink-0 opacity-70" />
-          ) : (
-            <Activity className="h-3.5 w-3.5 shrink-0 opacity-70" />
-          )}
+          <ImportantShellHint flags={summary.importantFlags ?? []}>
+            {summary.isThinking ? (
+              <Brain className="h-3.5 w-3.5 shrink-0 opacity-70" />
+            ) : (
+              <Activity className="h-3.5 w-3.5 shrink-0 opacity-70" />
+            )}
+          </ImportantShellHint>
           <span className="font-medium shrink-0 flex-none whitespace-nowrap">
             {summary.label}
           </span>

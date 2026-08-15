@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
   extractLeadingCd,
   extractShellWrappedCommand,
+  findImportantShellCommands,
+  formatImportantShellTitle,
   getCollapsedShellDisplay,
 } from './shell-command-display'
 
@@ -118,5 +120,52 @@ describe('getCollapsedShellDisplay', () => {
     expect(getCollapsedShellDisplay('git status --short', true)).toEqual({
       command: 'git status --short',
     })
+  })
+})
+
+describe('findImportantShellCommands', () => {
+  it('finds git commit buried mid-script next to a heredoc', () => {
+    const command = [
+      'git add Snapzy/Features/Annotate/AnnotateState.swift &&',
+      "git commit -m \"$(cat <<'EOF'",
+      'feat(annotate): add curated text font picker',
+      'EOF',
+      ')" && git status --short',
+    ].join('\n')
+
+    expect(findImportantShellCommands(command)).toEqual(['commit'])
+  })
+
+  it('finds git push and rm -rf / rm -fr', () => {
+    expect(findImportantShellCommands('git push origin main')).toEqual(['push'])
+    expect(findImportantShellCommands('rm -rf dist')).toEqual(['rm'])
+    expect(findImportantShellCommands('rm -fr /tmp/build')).toEqual(['rm'])
+  })
+
+  it('returns flags in command order and ignores ordinary git/build work', () => {
+    expect(
+      findImportantShellCommands(
+        'rm -rf build && git commit -am wip && git push'
+      )
+    ).toEqual(['rm', 'commit', 'push'])
+    expect(
+      findImportantShellCommands('git status --short && go build ./...')
+    ).toEqual([])
+  })
+
+  it('accepts a hit inside quoted text so a paste is not missed', () => {
+    expect(findImportantShellCommands('echo "remember to git commit"')).toEqual(
+      ['commit']
+    )
+  })
+
+  it('formats a title from the matched flags', () => {
+    expect(formatImportantShellTitle(['commit'])).toBe('Contains git commit')
+    expect(formatImportantShellTitle(['commit', 'push'])).toBe(
+      'Contains git commit and git push'
+    )
+    expect(formatImportantShellTitle(['rm', 'commit', 'push'])).toBe(
+      'Contains rm -rf, git commit, and git push'
+    )
   })
 })

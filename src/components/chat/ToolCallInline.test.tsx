@@ -270,6 +270,48 @@ describe('ToolCallInline', () => {
     ).toBeInTheDocument()
   })
 
+  it('marks a collapsed Bash row when the command contains git commit', () => {
+    render(
+      <ToolCallInline
+        toolCall={{
+          id: 'tool-important-commit',
+          name: 'Bash',
+          input: {
+            command: [
+              'git add src/foo.ts &&',
+              "git commit -m \"$(cat <<'EOF'",
+              'feat: something',
+              'EOF',
+              ')" && git status --short',
+            ].join('\n'),
+          },
+        }}
+      />
+    )
+
+    const hint = document.querySelector('[data-important-shell]')
+    expect(hint).not.toBeNull()
+    expect(hint).toHaveAttribute('title', 'Contains git commit')
+    expect(
+      document.querySelector('[data-important-shell-badge]')
+    ).not.toBeNull()
+    expect(screen.queryByText(/unhandled tool/i)).not.toBeInTheDocument()
+  })
+
+  it('does not mark ordinary Bash rows as important', () => {
+    render(
+      <ToolCallInline
+        toolCall={{
+          id: 'tool-ordinary-bash',
+          name: 'Bash',
+          input: { command: 'git status --short && go build ./...' },
+        }}
+      />
+    )
+
+    expect(document.querySelector('[data-important-shell]')).toBeNull()
+  })
+
   it('does not show a cwd chip when the Bash command has no leading cd', () => {
     render(
       <ToolCallInline

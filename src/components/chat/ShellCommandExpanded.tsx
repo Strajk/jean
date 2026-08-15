@@ -1,6 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { AlertTriangle } from 'lucide-react'
 import { stripAnsi } from '@/lib/strip-ansi'
 import { formatShellCommand } from '@/lib/shell-format'
+import {
+  formatImportantShellTitle,
+  type ImportantShellFlag,
+} from '@/lib/shell-command-display'
 import { useSyntaxHighlighting } from '@/hooks/useSyntaxHighlighting'
 import { useTheme } from '@/hooks/use-theme'
 import { usePreferences } from '@/services/preferences'
@@ -100,6 +105,38 @@ function HighlightedShell({ code }: { code: string }) {
       className="font-mono [&_code]:!bg-transparent [&_pre]:!m-0 [&_pre]:!bg-transparent [&_pre]:!p-0 [&_pre]:whitespace-pre-wrap [&_pre]:break-words"
       dangerouslySetInnerHTML={{ __html: html }}
     />
+  )
+}
+
+/**
+ * Layout-neutral hint that a shell command contains an important operation
+ * (`git commit`, `git push`, `rm -rf`). Tints the existing tool icon purple
+ * and parks a same-size triangle to its right, half overlapping
+ * (absolute, so the row width does not change). No-op when `flags` is empty.
+ */
+export function ImportantShellHint({
+  flags,
+  children,
+}: {
+  flags: ImportantShellFlag[]
+  children: ReactNode
+}) {
+  if (flags.length === 0) return children
+
+  return (
+    <span
+      data-important-shell=""
+      title={formatImportantShellTitle(flags)}
+      className="relative inline-flex shrink-0 overflow-visible text-violet-500"
+    >
+      {children}
+      <AlertTriangle
+        data-important-shell-badge=""
+        aria-hidden
+        className="pointer-events-none absolute top-0 -right-1/2 size-full fill-violet-500 text-violet-100"
+        strokeWidth={2}
+      />
+    </span>
   )
 }
 

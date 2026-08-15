@@ -268,6 +268,56 @@ export function getCollapsedShellDisplay(
   }
 }
 
+export type ImportantShellFlag = 'commit' | 'push' | 'rm'
+
+const IMPORTANT_SHELL_PATTERNS: {
+  flag: ImportantShellFlag
+  label: string
+  re: RegExp
+}[] = [
+  { flag: 'commit', label: 'git commit', re: /\bgit\s+commit\b/i },
+  { flag: 'push', label: 'git push', re: /\bgit\s+push\b/i },
+  // `rm -rf`, `rm -fr`, and mixed short flags that include both r and f.
+  {
+    flag: 'rm',
+    label: 'rm -rf',
+    re: /\brm\s+-(?:[a-zA-Z]*rf|[a-zA-Z]*fr)\b/i,
+  },
+]
+
+/**
+ * Scan a display command for important/mutating operations that are easy to
+ * miss in a collapsed one-line pill — including mid-script and inside a
+ * pasted heredoc body. Word-boundary only; no shell AST. A hit inside
+ * `echo "git commit"` is accepted so a real `git commit` in a paste is not
+ * missed.
+ */
+export function findImportantShellCommands(
+  command: string | null | undefined
+): ImportantShellFlag[] {
+  if (!command) return []
+
+  const found: { flag: ImportantShellFlag; index: number }[] = []
+  for (const pattern of IMPORTANT_SHELL_PATTERNS) {
+    const match = pattern.re.exec(command)
+    if (match) found.push({ flag: pattern.flag, index: match.index })
+  }
+  found.sort((a, b) => a.index - b.index)
+  return found.map(item => item.flag)
+}
+
+export function formatImportantShellTitle(flags: ImportantShellFlag[]): string {
+  const labels = flags.map(
+    flag =>
+      IMPORTANT_SHELL_PATTERNS.find(pattern => pattern.flag === flag)?.label ??
+      flag
+  )
+  if (labels.length === 0) return ''
+  if (labels.length === 1) return `Contains ${labels[0]}`
+  if (labels.length === 2) return `Contains ${labels[0]} and ${labels[1]}`
+  return `Contains ${labels.slice(0, -1).join(', ')}, and ${labels[labels.length - 1]}`
+}
+
 export function formatToolInputForDisplay(
   tool: ToolCall,
   simplifyShellToolCommands: boolean

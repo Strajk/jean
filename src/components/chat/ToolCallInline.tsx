@@ -37,6 +37,7 @@ import { cn } from '@/lib/utils'
 import { stripAnsi } from '@/lib/strip-ansi'
 import { getFilename } from '@/lib/path-utils'
 import {
+  findImportantShellCommands,
   getCollapsedShellDisplay,
   getDisplayCommand,
 } from '@/lib/shell-command-display'
@@ -47,6 +48,7 @@ import {
 } from '@/components/ui/collapsible'
 import { InlineFileDiff } from './InlineFileDiff'
 import {
+  ImportantShellHint,
   ShellCommandExpanded,
   ShellCommandInline,
   ShellCwdChip,
@@ -878,7 +880,9 @@ function SubToolItem({ toolCall, onFileClick }: SubToolItemProps) {
       >
         <CollapsibleTrigger asChild>
           <div className={TOOL_CALL_SUB_ROW_CLASS}>
-            <span className="[&>svg]:h-3 [&>svg]:w-3">{icon}</span>
+            <span className="[&_svg:not([data-important-shell-badge])]:h-3 [&_svg:not([data-important-shell-badge])]:w-3">
+              {icon}
+            </span>
             <span className="font-medium">{label}</span>
             {cwdLabel && (
               <ShellCwdChip
@@ -1413,8 +1417,13 @@ function getToolDisplay(
       // visible without relying on a separate "Output:" panel (issue #572).
       const output = toolCall.output?.trim()
       const hasOutput = Boolean(output) && !isPlaceholderToolOutput(output)
+      const importantFlags = findImportantShellCommands(displayCommand)
       return {
-        icon: <Terminal className="h-4 w-4 shrink-0" />,
+        icon: (
+          <ImportantShellHint flags={importantFlags}>
+            <Terminal className="h-4 w-4 shrink-0" />
+          </ImportantShellHint>
+        ),
         label: 'Bash',
         // Leading `cd /abs/path &&` becomes a muted cwd chip so the collapsed
         // pill can start on the real command. Expand still shows the full script.

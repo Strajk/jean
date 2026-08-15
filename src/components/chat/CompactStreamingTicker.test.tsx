@@ -50,6 +50,27 @@ describe('CompactStreamingTicker', () => {
     ).not.toBeInTheDocument()
   })
 
+  it('marks the compact ticker when the latest Bash command is a git commit', () => {
+    render(
+      <CompactStreamingTicker
+        {...baseProps}
+        contentBlocks={[{ type: 'tool_use', tool_call_id: 'bash-commit' }]}
+        toolCalls={[
+          {
+            id: 'bash-commit',
+            name: 'Bash',
+            input: { command: 'git commit -m "wip"' },
+          },
+        ]}
+      />
+    )
+
+    expect(document.querySelector('[data-important-shell]')).toHaveAttribute(
+      'title',
+      'Contains git commit'
+    )
+  })
+
   it('shows Jean MCP details from normalized wrapper arguments', () => {
     render(
       <CompactStreamingTicker
