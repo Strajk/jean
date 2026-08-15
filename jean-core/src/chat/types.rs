@@ -161,7 +161,7 @@ pub struct UsageData {
 // ============================================================================
 
 /// Backend for a chat session (Claude CLI, Codex CLI, OpenCode, Cursor, PI, or Command Code)
-#[derive(Debug, Clone, Serialize, PartialEq, Default)]
+#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum Backend {
     #[default]
@@ -176,39 +176,50 @@ pub enum Backend {
     Antigravity,
 }
 
+impl Backend {
+    pub fn from_preference(value: &str) -> Self {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "codex" => Self::Codex,
+            "opencode" => Self::Opencode,
+            "cursor" => Self::Cursor,
+            "pi" => Self::Pi,
+            "commandcode" => Self::Commandcode,
+            "grok" => Self::Grok,
+            "kimi" => Self::Kimi,
+            "antigravity" | "gemini" => Self::Antigravity,
+            "claude" | "" => Self::Claude,
+            other => {
+                log::warn!("Unknown chat backend '{other}', falling back to claude");
+                Self::Claude
+            }
+        }
+    }
+}
+
 impl<'de> Deserialize<'de> for Backend {
     fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
     where
         D: Deserializer<'de>,
     {
         let value = Option::<String>::deserialize(deserializer)?;
-        let backend = match value
-            .as_deref()
-            .unwrap_or_default()
-            .to_ascii_lowercase()
-            .as_str()
-        {
-            "codex" => Backend::Codex,
-            "opencode" => Backend::Opencode,
-            "cursor" => Backend::Cursor,
-            "pi" => Backend::Pi,
-            "commandcode" => Backend::Commandcode,
-            "grok" => Backend::Grok,
-            "kimi" => Backend::Kimi,
-            "antigravity" | "gemini" => Backend::Antigravity,
-            "claude" | "" => Backend::Claude,
-            other => {
-                log::warn!("Unknown chat backend '{other}', falling back to claude");
-                Backend::Claude
-            }
-        };
-        Ok(backend)
+        Ok(Backend::from_preference(
+            value.as_deref().unwrap_or_default(),
+        ))
     }
 }
 
 #[cfg(test)]
 mod backend_tests {
     use super::Backend;
+
+    #[test]
+    fn backend_from_preference_parses_installed_backends() {
+        assert_eq!(Backend::from_preference(""), Backend::Claude);
+        assert_eq!(Backend::from_preference("codex"), Backend::Codex);
+        assert_eq!(Backend::from_preference("opencode"), Backend::Opencode);
+        assert_eq!(Backend::from_preference("grok"), Backend::Grok);
+        assert_eq!(Backend::from_preference("cursor"), Backend::Cursor);
+    }
 
     #[test]
     fn backend_deserializes_grok() {

@@ -1,20 +1,22 @@
 import { describe, expect, it } from 'vitest'
 import {
   ANTIGRAVITY_EFFORT_LEVEL_OPTIONS,
+  ANTIGRAVITY_MODEL_OPTIONS,
+  CURSOR_MODEL_OPTIONS,
   EFFORT_LEVEL_OPTIONS,
+  GROK_MODEL_OPTIONS,
+  MODEL_OPTIONS,
   PI_EFFORT_LEVEL_OPTIONS,
   THINKING_LEVEL_OPTIONS,
+  getToolbarModelOptions,
   withAdaptiveEffortOption,
 } from './toolbar-options'
 
 describe('ANTIGRAVITY_EFFORT_LEVEL_OPTIONS', () => {
   it('matches the agy --effort contract', () => {
-    expect(ANTIGRAVITY_EFFORT_LEVEL_OPTIONS.map(option => option.value)).toEqual([
-      'adaptive',
-      'low',
-      'medium',
-      'high',
-    ])
+    expect(
+      ANTIGRAVITY_EFFORT_LEVEL_OPTIONS.map(option => option.value)
+    ).toEqual(['adaptive', 'low', 'medium', 'high'])
   })
 })
 
@@ -47,7 +49,9 @@ describe('Adaptive/Default thinking/effort option (Antigravity only)', () => {
       { value: 'high', label: 'High', description: 'Deep' },
     ]
     expect(
-      withAdaptiveEffortOption(base, 'claude-opus-4-8').map(level => level.value)
+      withAdaptiveEffortOption(base, 'claude-opus-4-8').map(
+        level => level.value
+      )
     ).toEqual(['medium', 'high'])
     const antigravityLevels = withAdaptiveEffortOption(
       base,
@@ -74,5 +78,17 @@ describe('Adaptive/Default thinking/effort option (Antigravity only)', () => {
       'opencode/google/gemini-3.5-flash'
     )
     expect(levels.map(level => level.value)).toEqual(['adaptive', 'high'])
+  })
+})
+
+describe('getToolbarModelOptions', () => {
+  it('returns every installed backend catalog instead of a Claude/Codex/OpenCode subset', () => {
+    expect(getToolbarModelOptions('grok')).toEqual(GROK_MODEL_OPTIONS)
+    expect(getToolbarModelOptions('cursor')).toEqual(CURSOR_MODEL_OPTIONS)
+    expect(getToolbarModelOptions('antigravity')).toEqual(
+      ANTIGRAVITY_MODEL_OPTIONS
+    )
+    expect(getToolbarModelOptions(undefined)).toEqual(MODEL_OPTIONS)
+    expect(getToolbarModelOptions('claude')).toEqual(MODEL_OPTIONS)
   })
 })

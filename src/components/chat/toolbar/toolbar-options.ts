@@ -104,11 +104,45 @@ export const KIMI_MODEL_OPTIONS: { value: string; label: string }[] = [
 
 export const ANTIGRAVITY_MODEL_OPTIONS: { value: string; label: string }[] = [
   { value: 'antigravity/auto', label: 'Auto' },
-  { value: 'antigravity/gemini-3.6-flash-high', label: 'Gemini 3.6 Flash (High)' },
-  { value: 'antigravity/gemini-3.6-flash-medium', label: 'Gemini 3.6 Flash (Medium)' },
-  { value: 'antigravity/gemini-3.5-flash-medium', label: 'Gemini 3.5 Flash (Medium)' },
+  {
+    value: 'antigravity/gemini-3.6-flash-high',
+    label: 'Gemini 3.6 Flash (High)',
+  },
+  {
+    value: 'antigravity/gemini-3.6-flash-medium',
+    label: 'Gemini 3.6 Flash (Medium)',
+  },
+  {
+    value: 'antigravity/gemini-3.5-flash-medium',
+    label: 'Gemini 3.5 Flash (Medium)',
+  },
   { value: 'antigravity/gemini-3.1-pro-high', label: 'Gemini 3.1 Pro (High)' },
 ]
+
+export function getToolbarModelOptions(
+  backend?: string | null
+): { value: string; label: string }[] {
+  switch (backend) {
+    case 'codex':
+      return CODEX_MODEL_OPTIONS
+    case 'opencode':
+      return OPENCODE_MODEL_OPTIONS
+    case 'cursor':
+      return CURSOR_MODEL_OPTIONS
+    case 'pi':
+      return PI_MODEL_OPTIONS
+    case 'commandcode':
+      return COMMANDCODE_MODEL_OPTIONS
+    case 'grok':
+      return GROK_MODEL_OPTIONS
+    case 'kimi':
+      return KIMI_MODEL_OPTIONS
+    case 'antigravity':
+      return ANTIGRAVITY_MODEL_OPTIONS
+    default:
+      return MODEL_OPTIONS
+  }
+}
 
 export const KIMI_EFFORT_LEVEL_OPTIONS: {
   value: EffortLevel
@@ -188,10 +222,7 @@ export const PI_EFFORT_LEVEL_OPTIONS: {
  */
 export function withAdaptiveEffortOption<
   T extends { value: string; label: string; description?: string },
->(
-  levels: T[],
-  model?: string | null
-): (T | typeof ADAPTIVE_EFFORT_OPTION)[] {
+>(levels: T[], model?: string | null): (T | typeof ADAPTIVE_EFFORT_OPTION)[] {
   if (!isGeminiModel(model)) return levels
   if (levels.some(level => level.value === 'adaptive')) return levels
   return [ADAPTIVE_EFFORT_OPTION, ...levels]

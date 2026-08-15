@@ -9563,7 +9563,12 @@ pub async fn generate_steward_suggestions(
 
     let model = &prefs.magic_prompt_models.steward_model;
     let provider = prefs.magic_prompt_providers.steward_provider.as_deref();
-    let magic_backend = prefs.magic_prompt_backends.steward_backend.as_deref();
+    let magic_backend = prefs
+        .magic_prompt_backends
+        .steward_backend
+        .as_deref()
+        .filter(|backend| !backend.is_empty())
+        .or(Some(prefs.highlight_thread_backend.as_str()));
     let effort = prefs.magic_prompt_efforts.steward_effort.as_deref();
 
     let response = execute_steward_claude(

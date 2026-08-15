@@ -460,7 +460,7 @@ pub struct AppPreferences {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub linear_mcporter_binary: Option<String>,
     #[serde(default = "default_highlight_thread_backend")]
-    pub highlight_thread_backend: String, // Backend for "Ask about this" highlight side-threads: "claude" or "codex"
+    pub highlight_thread_backend: String, // Backend for "Ask about this" + Steward (when steward_backend is unset)
     #[serde(default = "default_simplify_shell_tool_commands")]
     pub simplify_shell_tool_commands: bool, // Hide shell wrapper prefixes like /bin/zsh -lc in Bash tool calls
     #[serde(default = "default_group_tool_calls_enabled")]

@@ -36,34 +36,20 @@ use tauri::AppHandle;
 use crate::chat::detached::{is_process_alive, spawn_detached_claude};
 use crate::chat::registry;
 use crate::chat::tail::{NdjsonTailer, POLL_INTERVAL, POLL_INTERVAL_FAST};
+use crate::chat::types::Backend;
 use crate::claude_cli::resolve_cli_binary;
 use crate::http_server::EmitExt;
 
 const CLAUDE_HIGHLIGHT_MODEL: &str = "claude-sonnet-4-6[1m]";
 const CODEX_HIGHLIGHT_MODEL: &str = "gpt-5.5";
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum HighlightBackend {
-    Claude,
-    Codex,
-}
-
-impl HighlightBackend {
-    fn from_preference(value: &str) -> Self {
-        match value.trim().to_ascii_lowercase().as_str() {
-            "codex" => Self::Codex,
-            _ => Self::Claude,
-        }
-    }
-}
-
-fn configured_backend(app: &AppHandle) -> HighlightBackend {
+fn configured_backend(app: &AppHandle) -> Backend {
     crate::get_preferences_path(app)
         .ok()
         .and_then(|path| std::fs::read_to_string(path).ok())
         .and_then(|contents| serde_json::from_str::<crate::AppPreferences>(&contents).ok())
-        .map(|prefs| HighlightBackend::from_preference(&prefs.highlight_thread_backend))
-        .unwrap_or(HighlightBackend::Claude)
+        .map(|prefs| Backend::from_preference(&prefs.highlight_thread_backend))
+        .unwrap_or(Backend::Claude)
 }
 
 /// Registry key prefix so highlight threads share `PROCESS_REGISTRY` with
@@ -235,14 +221,23 @@ pub async fn start_highlight_thread(
     }
 
     let backend = configured_backend(&app);
+    let history = history.unwrap_or_default();
+    let full_prompt = build_prompt(&prompt, &quoted_text, message_context.as_deref(), &history);
+
+    if !matches!(backend, Backend::Claude | Backend::Codex) {
+        return start_blocking_highlight_thread(app, thread_id, backend, full_prompt);
+    }
+
     let cli_path = match backend {
-        HighlightBackend::Claude => resolve_cli_binary(&app),
-        HighlightBackend::Codex => crate::codex_cli::resolve_cli_binary(&app)?,
+        Backend::Claude => resolve_cli_binary(&app),
+        Backend::Codex => crate::codex_cli::resolve_cli_binary(&app)?,
+        _ => unreachable!("non-streaming backends use start_blocking_highlight_thread"),
     };
     if !cli_path.exists() {
         return Err(match backend {
-            HighlightBackend::Claude => "Claude CLI not installed".to_string(),
-            HighlightBackend::Codex => "Codex CLI not installed".to_string(),
+            Backend::Claude => "Claude CLI not installed".to_string(),
+            Backend::Codex => "Codex CLI not installed".to_string(),
+            _ => format!("{backend:?} CLI not installed"),
         });
     }
 
@@ -252,12 +247,10 @@ pub async fn start_highlight_thread(
 
     let input_file = output_file.with_extension("in.jsonl");
     {
-        let history = history.unwrap_or_default();
-        let full_prompt = build_prompt(&prompt, &quoted_text, message_context.as_deref(), &history);
         let mut f = std::fs::File::create(&input_file)
             .map_err(|e| format!("Failed to create input file: {e}"))?;
         match backend {
-            HighlightBackend::Claude => {
+            Backend::Claude => {
                 // Claude stream-json input file: one user message.
                 let line = serde_json::json!({
                     "type": "user",
@@ -265,11 +258,12 @@ pub async fn start_highlight_thread(
                 });
                 writeln!(f, "{line}").map_err(|e| format!("Failed to write input file: {e}"))?;
             }
-            HighlightBackend::Codex => {
+            Backend::Codex => {
                 // Codex `exec -` reads the prompt from stdin directly.
                 write!(f, "{full_prompt}")
                     .map_err(|e| format!("Failed to write input file: {e}"))?;
             }
+            _ => {}
         }
     }
 
@@ -322,9 +316,53 @@ pub async fn start_highlight_thread(
     Ok(())
 }
 
-fn build_backend_args(backend: HighlightBackend) -> Vec<String> {
+fn start_blocking_highlight_thread(
+    app: AppHandle,
+    thread_id: String,
+    backend: Backend,
+    full_prompt: String,
+) -> Result<(), String> {
+    let prefs = crate::load_preferences_sync(&app).ok();
+    let model = prefs
+        .as_ref()
+        .and_then(|prefs| super::one_shot::default_model_for_backend(&backend, prefs))
+        .unwrap_or_else(|| super::one_shot::fallback_model(&backend));
+    let working_dir = crate::chat::storage::get_data_dir(&app).ok();
+
+    std::thread::spawn(move || {
+        let dir = working_dir.as_deref();
+        match super::one_shot::execute_one_shot_text(&app, backend, &full_prompt, &model, dir) {
+            Ok(content) => {
+                if !content.is_empty() {
+                    emit_highlight_chunk(&app, &thread_id, &content);
+                }
+                let _ = app.emit_all(
+                    "highlight-thread:done",
+                    &DoneEvent {
+                        thread_id: &thread_id,
+                        full_content: &content,
+                    },
+                );
+            }
+            Err(error) => {
+                log::error!("[highlight-thread {thread_id}] one-shot failed: {error}");
+                let _ = app.emit_all(
+                    "highlight-thread:error",
+                    &ErrorEvent {
+                        thread_id: &thread_id,
+                        error: &error,
+                    },
+                );
+            }
+        }
+    });
+
+    Ok(())
+}
+
+fn build_backend_args(backend: Backend) -> Vec<String> {
     match backend {
-        HighlightBackend::Claude => vec![
+        Backend::Claude => vec![
             "--print".to_string(),
             "--input-format".to_string(),
             "stream-json".to_string(),
@@ -346,7 +384,7 @@ fn build_backend_args(backend: HighlightBackend) -> Vec<String> {
             "--max-turns".to_string(),
             "2".to_string(),
         ],
-        HighlightBackend::Codex => vec![
+        Backend::Codex => vec![
             "exec".to_string(),
             "--json".to_string(),
             "--model".to_string(),
@@ -357,6 +395,7 @@ fn build_backend_args(backend: HighlightBackend) -> Vec<String> {
             "--ephemeral".to_string(),
             "-".to_string(),
         ],
+        _ => Vec::new(),
     }
 }
 
@@ -406,7 +445,7 @@ fn tail_thread(
     thread_id: &str,
     output_file: &Path,
     pid: u32,
-    backend: HighlightBackend,
+    backend: Backend,
 ) -> Result<(), String> {
     remember_pid(&registry_key(thread_id), pid);
 
@@ -439,7 +478,7 @@ fn tail_thread(
             let msg_type = parsed.get("type").and_then(|t| t.as_str());
 
             match backend {
-                HighlightBackend::Claude => merge_claude_highlight_line(
+                Backend::Claude => merge_claude_highlight_line(
                     app,
                     thread_id,
                     &parsed,
@@ -448,7 +487,7 @@ fn tail_thread(
                     &mut last_emitted_len,
                     &mut completed,
                 ),
-                HighlightBackend::Codex => merge_codex_highlight_line(
+                Backend::Codex => merge_codex_highlight_line(
                     app,
                     thread_id,
                     &parsed,
@@ -458,6 +497,7 @@ fn tail_thread(
                     &mut completed,
                     &mut error_message,
                 ),
+                _ => {}
             }
 
             if completed || error_message.is_some() {
@@ -710,29 +750,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn backend_preference_defaults_to_claude() {
-        assert_eq!(
-            HighlightBackend::from_preference(""),
-            HighlightBackend::Claude
-        );
-        assert_eq!(
-            HighlightBackend::from_preference("opencode"),
-            HighlightBackend::Claude
-        );
-        assert_eq!(
-            HighlightBackend::from_preference("codex"),
-            HighlightBackend::Codex
-        );
+    fn backend_preference_parses_all_backends() {
+        assert_eq!(Backend::from_preference(""), Backend::Claude);
+        assert_eq!(Backend::from_preference("opencode"), Backend::Opencode);
+        assert_eq!(Backend::from_preference("grok"), Backend::Grok);
+        assert_eq!(Backend::from_preference("codex"), Backend::Codex);
+        assert_eq!(Backend::from_preference("cursor"), Backend::Cursor);
     }
 
     #[test]
     fn backend_args_use_fixed_models() {
-        let claude_args = build_backend_args(HighlightBackend::Claude);
+        let claude_args = build_backend_args(Backend::Claude);
         assert!(claude_args
             .windows(2)
             .any(|args| args == ["--model", CLAUDE_HIGHLIGHT_MODEL]));
 
-        let codex_args = build_backend_args(HighlightBackend::Codex);
+        let codex_args = build_backend_args(Backend::Codex);
         assert!(codex_args
             .windows(2)
             .any(|args| args == ["--model", CODEX_HIGHLIGHT_MODEL]));

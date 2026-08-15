@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react'
+import { useMemo, useState, useCallback } from 'react'
 import {
   Play,
   History,
@@ -29,31 +29,16 @@ import type {
   NightshiftConfig,
   NightshiftCheckConfig,
 } from '@/types/nightshift'
-import {
-  MODEL_OPTIONS as CLAUDE_MODEL_OPTIONS,
-  CODEX_MODEL_OPTIONS,
-  OPENCODE_MODEL_OPTIONS,
-} from '@/components/chat/toolbar/toolbar-options'
+import { getToolbarModelOptions } from '@/components/chat/toolbar/toolbar-options'
+import { useInstalledBackends } from '@/hooks/useInstalledBackends'
+import { backendOptions } from '@/types/preferences'
 
-const DEFAULT_OPTION = { value: '', label: 'Default' }
+const DEFAULT_MODEL_OPTION = { value: '', label: 'Default' }
+const DEFAULT_BACKEND_OPTION = { value: '', label: 'Default (Claude)' }
 
 function getModelOptionsForBackend(backend?: string) {
-  switch (backend) {
-    case 'codex':
-      return [DEFAULT_OPTION, ...CODEX_MODEL_OPTIONS]
-    case 'opencode':
-      return [DEFAULT_OPTION, ...OPENCODE_MODEL_OPTIONS]
-    default:
-      return [DEFAULT_OPTION, ...CLAUDE_MODEL_OPTIONS]
-  }
+  return [DEFAULT_MODEL_OPTION, ...getToolbarModelOptions(backend)]
 }
-
-const BACKEND_OPTIONS = [
-  { value: '', label: 'Default (Claude)' },
-  { value: 'claude', label: 'Claude' },
-  { value: 'codex', label: 'Codex' },
-  { value: 'opencode', label: 'OpenCode' },
-]
 
 const POST_ACTION_OPTIONS = [
   { value: 'nothing', label: 'Leave unstaged' },
@@ -104,6 +89,7 @@ export function NightshiftPane({
 }) {
   const { data: checks = [] } = useNightshiftChecks()
   const { data: config } = useNightshiftConfig(projectId)
+  const { installedBackends } = useInstalledBackends()
   const saveConfig = useSaveNightshiftConfig()
   const startRun = useStartNightshiftRun()
   const startCheck = useStartNightshiftCheck()
@@ -111,6 +97,17 @@ export function NightshiftPane({
   const isRunning = !!activeRuns[projectId]
 
   const currentConfig = config ?? defaultNightshiftConfig
+  const nightshiftBackendOptions = useMemo(
+    () => [
+      DEFAULT_BACKEND_OPTION,
+      ...backendOptions.filter(
+        option =>
+          installedBackends.includes(option.value) ||
+          option.value === currentConfig.backend
+      ),
+    ],
+    [installedBackends, currentConfig.backend]
+  )
 
   const [expandedChecks, setExpandedChecks] = useState<Set<string>>(new Set())
 
@@ -279,7 +276,7 @@ export function NightshiftPane({
               })
             }
           >
-            {BACKEND_OPTIONS.map(opt => (
+            {nightshiftBackendOptions.map(opt => (
               <NativeSelectOption key={opt.value} value={opt.value}>
                 {opt.label}
               </NativeSelectOption>

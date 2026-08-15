@@ -167,7 +167,6 @@ import {
   type CodexReasoningEffort,
   type CodexModelVerbosity,
   type GrokReasoningEffort,
-  type HighlightThreadBackend,
   type CursorModel,
   type PiModel,
   type GrokModel,
@@ -1021,9 +1020,7 @@ export const GeneralPane: React.FC<{ scope?: PreferencesPaneScope }> = ({
     }
   }
 
-  const handleHighlightThreadBackendChange = (
-    value: HighlightThreadBackend
-  ) => {
+  const handleHighlightThreadBackendChange = (value: CliBackend) => {
     if (preferences) {
       patchPreferences.mutate({ highlight_thread_backend: value })
     }
@@ -1106,6 +1103,16 @@ export const GeneralPane: React.FC<{ scope?: PreferencesPaneScope }> = ({
     antigravityInstalled,
     installedBackendOptions,
   ])
+
+  const highlightStored = preferences?.highlight_thread_backend ?? 'claude'
+  const effectiveHighlightBackend = useMemo(() => {
+    if (
+      installedBackendOptions.some(option => option.value === highlightStored)
+    ) {
+      return highlightStored
+    }
+    return installedBackendOptions[0]?.value ?? highlightStored
+  }, [highlightStored, installedBackendOptions])
 
   const handleCodexModelChange = (value: CodexModel) => {
     if (preferences) {
@@ -3912,23 +3919,25 @@ export const GeneralPane: React.FC<{ scope?: PreferencesPaneScope }> = ({
             </InlineField>
 
             <InlineField
-              label="Ask about this backend"
-              description="Backend for highlight side-questions. Uses fixed non-interactive models: Claude Sonnet or Codex GPT-5.5."
+              label="Ask about this & Steward backend"
+              description="Backend for highlight side-questions and Steward suggestions. Magic Prompts can still override Steward."
             >
               <Select
-                value={preferences?.highlight_thread_backend ?? 'claude'}
+                value={effectiveHighlightBackend}
                 onValueChange={handleHighlightThreadBackendChange}
               >
-                <SelectTrigger className="w-full sm:w-80">
+                <SelectTrigger
+                  className="w-full sm:w-80"
+                  hideIcon={installedBackendOptions.length <= 1}
+                >
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="claude">
-                    <BackendLabel backend="claude" />
-                  </SelectItem>
-                  <SelectItem value="codex">
-                    <BackendLabel backend="codex" />
-                  </SelectItem>
+                  {installedBackendOptions.map(option => (
+                    <SelectItem key={option.value} value={option.value}>
+                      <BackendLabel backend={option.value} />
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </InlineField>

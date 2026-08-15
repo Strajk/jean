@@ -343,11 +343,11 @@ fn create_nightshift_session(
     run_id: &str,
     config: &NightshiftConfig,
 ) -> Result<Session, String> {
-    let backend = match config.backend.as_deref() {
-        Some("codex") => Backend::Codex,
-        Some("opencode") => Backend::Opencode,
-        _ => Backend::Claude,
-    };
+    let backend = config
+        .backend
+        .as_deref()
+        .map(Backend::from_preference)
+        .unwrap_or(Backend::Claude);
 
     // Session name: "DD-MM-YYYY @ HH.MM - Check Name"
     let session_name = format!("{} - {}", format_local_timestamp(now()), check_name);
@@ -910,5 +910,38 @@ fn check_and_run_scheduled(app: &AppHandle) {
                 );
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nightshift_backend_parses_all_installed() {
+        assert_eq!(
+            Backend::from_preference("codex"),
+            Backend::Codex
+        );
+        assert_eq!(
+            Backend::from_preference("opencode"),
+            Backend::Opencode
+        );
+        assert_eq!(Backend::from_preference("cursor"), Backend::Cursor);
+        assert_eq!(Backend::from_preference("grok"), Backend::Grok);
+        assert_eq!(Backend::from_preference("pi"), Backend::Pi);
+        assert_eq!(
+            Backend::from_preference("commandcode"),
+            Backend::Commandcode
+        );
+        assert_eq!(Backend::from_preference("kimi"), Backend::Kimi);
+        assert_eq!(
+            Backend::from_preference("antigravity"),
+            Backend::Antigravity
+        );
+        assert_eq!(
+            None.map(Backend::from_preference).unwrap_or(Backend::Claude),
+            Backend::Claude
+        );
     }
 }

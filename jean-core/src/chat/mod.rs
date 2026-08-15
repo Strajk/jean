@@ -14,6 +14,7 @@ pub mod jean_mcp;
 pub(crate) mod kimi;
 mod naming;
 mod native_history;
+pub(crate) mod one_shot;
 pub(crate) mod opencode;
 pub(crate) mod pi;
 pub mod registry;
