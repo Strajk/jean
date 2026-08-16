@@ -356,6 +356,7 @@ function summarizeGroup(
   detail?: string
   cwdLabel?: string
   cwdPath?: string
+  importantFlags?: ImportantShellFlag[]
   isThinking: boolean
 } {
   for (let g = group.length - 1; g >= 0; g--) {
