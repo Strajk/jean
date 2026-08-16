@@ -47,6 +47,35 @@ import { convertFileSrc, invoke } from '@/lib/transport'
 const FILE_LINE_RE =
   /^([^\s:]+[/\\][^\s:]*?\.[A-Za-z0-9]+)(?::(\d+)(?:-\d+)?)?$/
 const ABSOLUTE_PATH_RE = /^(\/|[a-zA-Z]:[\\/])/
+// Current-user home only (`~`, `~/…`, `~\…`). `~other/…` is left alone so we
+// don't invent another user's home, but it is still treated as non-relative.
+const HOME_PREFIX_RE = /^~(?=$|[/\\])/
+
+function envHomeDir(): string | undefined {
+  if (typeof process === 'undefined') return undefined
+  return process.env.HOME || process.env.USERPROFILE
+}
+
+function expandHomePrefix(path: string, home: string): string {
+  if (!HOME_PREFIX_RE.test(path)) return path
+  const rest = path.slice(1)
+  if (!rest) return home
+  return `${home.replace(/[/\\]+$/, '')}${rest}`
+}
+
+function resolveFileRefPath(
+  path: string,
+  relativeBase: string | undefined
+): string | null {
+  if (HOME_PREFIX_RE.test(path)) {
+    const home = envHomeDir()
+    return home ? expandHomePrefix(path, home) : path
+  }
+  // Absolute, or a non-current-user `~name/…` — don't glue onto the project.
+  if (ABSOLUTE_PATH_RE.test(path) || path.startsWith('~')) return path
+  if (!relativeBase) return null
+  return `${relativeBase.replace(/[/\\]+$/, '')}/${path}`
+}
 
 // Strip wrapping backticks/quotes/parens that often arrive from copy-paste or
 // rendered inline code that includes the markers in textContent.
@@ -85,31 +114,28 @@ function tryOpenFileRef(text: string): boolean {
   const lineStr = match[2] // may be undefined when no line number was given
   const line = lineStr ? Number.parseInt(lineStr, 10) : undefined
   console.log('[file-ref] matched', { path, line })
-  let resolved = path
-  if (!ABSOLUTE_PATH_RE.test(path)) {
-    const projectId = useProjectsStore.getState().selectedProjectId
-    const projects = queryClient.getQueryData<Project[]>(
-      projectsQueryKeys.list()
-    )
-    const project = projects?.find(p => p.id === projectId)
-    let basePath = project?.path
-    // Fallback to worktree path if no project path is available.
-    if (!basePath) {
-      const chat = useChatStore.getState()
-      const wid = chat.activeWorktreeId
-      basePath = wid ? chat.getWorktreePath(wid) : undefined
-    }
-    console.log('[file-ref] resolving relative', {
-      path,
-      projectId,
-      projectPath: project?.path,
-      basePath,
-    })
-    if (!basePath) {
-      console.warn('[file-ref] no base path; aborting')
-      return false
-    }
-    resolved = `${basePath.replace(/\/+$/, '')}/${path}`
+  const projectId = useProjectsStore.getState().selectedProjectId
+  const projects = queryClient.getQueryData<Project[]>(
+    projectsQueryKeys.list()
+  )
+  const project = projects?.find(p => p.id === projectId)
+  let basePath = project?.path
+  // Fallback to worktree path if no project path is available.
+  if (!basePath) {
+    const chat = useChatStore.getState()
+    const wid = chat.activeWorktreeId
+    basePath = wid ? chat.getWorktreePath(wid) : undefined
+  }
+  console.log('[file-ref] resolving relative', {
+    path,
+    projectId,
+    projectPath: project?.path,
+    basePath,
+  })
+  const resolved = resolveFileRefPath(path, basePath)
+  if (!resolved) {
+    console.warn('[file-ref] no base path; aborting')
+    return false
   }
   // Reuse the existing editor preference / spawning logic from open_file_in_default_app
   // so this behaves the same as the "Open in Editor" button in FileContentModal,
@@ -142,9 +168,8 @@ function tryOpenFileDiff(text: string): boolean {
   const wid = chat.activeWorktreeId
   const worktreePath = wid ? chat.getWorktreePath(wid) : undefined
   if (!worktreePath) return false
-  const abs = ABSOLUTE_PATH_RE.test(path)
-    ? path
-    : `${worktreePath.replace(/\/+$/, '')}/${path}`
+  const abs = resolveFileRefPath(path, worktreePath)
+  if (!abs) return false
   useUIStore.getState().openFileDiff(abs, worktreePath)
   return true
 }

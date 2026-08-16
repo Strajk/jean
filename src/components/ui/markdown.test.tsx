@@ -327,6 +327,92 @@ describe('Markdown', () => {
         expect.objectContaining({ path: '/abs/foo/bar.rs' })
       )
     })
+
+    it('expands ~/… to the home directory instead of the project', () => {
+      const prevHome = process.env.HOME
+      process.env.HOME = '/Users/tester'
+      try {
+        useChatStore.setState({
+          activeWorktreeId: 'wt1',
+          worktreePaths: { wt1: '/abs/worktree' },
+        })
+        invokeMock.mockClear()
+
+        render(
+          <Markdown>
+            {'```bash\ncat ~/.config/snapzy/config.toml:12\n```'}
+          </Markdown>
+        )
+
+        fireEvent.click(screen.getByText('~/.config/snapzy/config.toml:12'), {
+          metaKey: true,
+        })
+
+        expect(invokeMock).toHaveBeenCalledWith(
+          'open_file_in_default_app',
+          expect.objectContaining({
+            path: '/Users/tester/.config/snapzy/config.toml',
+            line: 12,
+          })
+        )
+      } finally {
+        process.env.HOME = prevHome
+      }
+    })
+
+    it('expands ~/… on Option/Alt+click instead of prefixing the worktree', () => {
+      const prevHome = process.env.HOME
+      process.env.HOME = '/Users/tester'
+      try {
+        useChatStore.setState({
+          activeWorktreeId: 'wt1',
+          worktreePaths: { wt1: '/abs/worktree' },
+        })
+        useUIStore.getState().closeFileDiff()
+        invokeMock.mockClear()
+
+        render(
+          <Markdown>
+            {'```bash\nedit ~/.config/snapzy/config.toml\n```'}
+          </Markdown>
+        )
+
+        fireEvent.click(screen.getByText('~/.config/snapzy/config.toml'), {
+          altKey: true,
+        })
+
+        expect(useUIStore.getState().fileDiffTarget).toEqual({
+          filePath: '/Users/tester/.config/snapzy/config.toml',
+          worktreePath: '/abs/worktree',
+        })
+        expect(invokeMock).not.toHaveBeenCalled()
+      } finally {
+        process.env.HOME = prevHome
+      }
+    })
+  })
+
+  describe('inline file refs', () => {
+    it('expands ~/… on a plain click', () => {
+      const prevHome = process.env.HOME
+      process.env.HOME = '/Users/tester'
+      try {
+        invokeMock.mockClear()
+
+        render(<Markdown>{'See `~/.config/snapzy/config.toml`.'}</Markdown>)
+
+        fireEvent.click(screen.getByText('~/.config/snapzy/config.toml'))
+
+        expect(invokeMock).toHaveBeenCalledWith(
+          'open_file_in_default_app',
+          expect.objectContaining({
+            path: '/Users/tester/.config/snapzy/config.toml',
+          })
+        )
+      } finally {
+        process.env.HOME = prevHome
+      }
+    })
   })
 
   describe('mermaid diagrams', () => {

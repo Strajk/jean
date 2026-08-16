@@ -7110,6 +7110,27 @@ pub async fn write_file_content(path: String, content: String) -> Result<(), Str
     std::fs::write(&file_path, &content).map_err(|e| format!("Failed to write file: {e}"))
 }
 
+/// Expand `~` / `~/…` / `~\…` to the current user's home directory.
+/// Other forms (`~other/…`) are left unchanged.
+fn expand_home_prefix(path: &str) -> String {
+    let rest = if path == "~" {
+        None
+    } else if let Some(stripped) = path.strip_prefix("~/") {
+        Some(stripped)
+    } else if let Some(stripped) = path.strip_prefix("~\\") {
+        Some(stripped)
+    } else {
+        return path.to_string();
+    };
+    match dirs::home_dir() {
+        Some(home) => match rest {
+            None | Some("") => home.to_string_lossy().into_owned(),
+            Some(rest) => home.join(rest).to_string_lossy().into_owned(),
+        },
+        None => path.to_string(),
+    }
+}
+
 fn editor_location(path: &str, line: Option<u32>, column: Option<u32>) -> String {
     match (line, column) {
         (Some(line), Some(column)) => format!("{path}:{line}:{column}"),
@@ -7183,6 +7204,7 @@ pub async fn open_file_in_default_app(
     line: Option<u32>,
     column: Option<u32>,
 ) -> Result<(), String> {
+    let path = expand_home_prefix(&path);
     let editor_app = editor.unwrap_or_else(|| "zed".to_string());
     log::trace!("Opening file in {editor_app}: {path}");
 
@@ -11562,6 +11584,27 @@ mod tests {
         assert!(!session.waiting_for_input);
         assert!(session.waiting_for_input_type.is_none());
         assert!(!session.is_reviewing);
+    }
+
+    #[test]
+    fn expand_home_prefix_resolves_current_user_tilde() {
+        let home = dirs::home_dir().expect("home dir");
+        assert_eq!(expand_home_prefix("~"), home.to_string_lossy().as_ref());
+        assert_eq!(
+            expand_home_prefix("~/.config/snapzy/config.toml"),
+            home.join(".config/snapzy/config.toml")
+                .to_string_lossy()
+                .as_ref()
+        );
+        assert_eq!(
+            expand_home_prefix("~\\AppData\\config.toml"),
+            home.join("AppData\\config.toml").to_string_lossy().as_ref()
+        );
+        assert_eq!(
+            expand_home_prefix("~other/.config/snapzy/config.toml"),
+            "~other/.config/snapzy/config.toml"
+        );
+        assert_eq!(expand_home_prefix("/abs/foo.ts"), "/abs/foo.ts");
     }
 
     #[test]
