@@ -4848,7 +4848,7 @@ pub async fn open_project_worktrees_folder(
         .ok_or_else(|| "Invalid worktrees directory path".to_string())?
         .to_string();
 
-    open_worktree_in_finder(path_str).await
+    open_path_in_finder(path_str, false).await
 }
 
 /// Open the application log directory in the system file explorer
@@ -4902,28 +4902,72 @@ pub async fn open_log_directory(app: AppHandle) -> Result<(), String> {
 
 /// Open a worktree path in the system file explorer
 pub async fn open_worktree_in_finder(worktree_path: String) -> Result<(), String> {
-    log::trace!("Opening worktree in file explorer: {worktree_path}");
+    open_path_in_finder(worktree_path, false).await
+}
+
+fn expand_home_for_finder(path: &str) -> String {
+    let rest = if path == "~" {
+        None
+    } else if let Some(stripped) = path.strip_prefix("~/") {
+        Some(stripped)
+    } else if let Some(stripped) = path.strip_prefix("~\\") {
+        Some(stripped)
+    } else {
+        return path.to_string();
+    };
+    match dirs::home_dir() {
+        Some(home) => match rest {
+            None | Some("") => home.to_string_lossy().into_owned(),
+            Some(rest) => home.join(rest).to_string_lossy().into_owned(),
+        },
+        None => path.to_string(),
+    }
+}
+
+/// Open a filesystem path in the system file explorer.
+/// `reveal` selects the file in its parent folder (`open -R` / Explorer
+/// `/select`); folders and non-reveal calls open the path itself.
+pub async fn open_path_in_finder(path: String, reveal: bool) -> Result<(), String> {
+    let path = expand_home_for_finder(&path);
+    log::trace!("Opening path in file explorer (reveal={reveal}): {path}");
 
     #[cfg(target_os = "macos")]
     {
-        std::process::Command::new("open")
-            .arg(&worktree_path)
+        let mut command = std::process::Command::new("open");
+        if reveal {
+            command.arg("-R");
+        }
+        command
+            .arg(&path)
             .spawn()
             .map_err(|e| format!("Failed to open Finder: {e}"))?;
     }
 
     #[cfg(target_os = "windows")]
     {
-        std::process::Command::new("explorer")
-            .arg(&worktree_path)
+        let mut command = std::process::Command::new("explorer");
+        if reveal {
+            command.arg(format!("/select,{path}"));
+        } else {
+            command.arg(&path);
+        }
+        command
             .spawn()
             .map_err(|e| format!("Failed to open Explorer: {e}"))?;
     }
 
     #[cfg(target_os = "linux")]
     {
-        let plan =
-            linux_file_manager_launch_plan(&worktree_path, crate::platform::is_running_in_wsl());
+        let target = if reveal {
+            std::path::Path::new(&path)
+                .parent()
+                .map(|parent| parent.to_string_lossy().into_owned())
+                .filter(|parent| !parent.is_empty())
+                .unwrap_or_else(|| path.clone())
+        } else {
+            path.clone()
+        };
+        let plan = linux_file_manager_launch_plan(&target, crate::platform::is_running_in_wsl());
         let mut command = std::process::Command::new(plan.program);
         command.args(plan.args);
         if let Some(current_dir) = plan.current_dir {
@@ -14315,6 +14359,21 @@ mod tests {
                 args: vec!["/home/user/project".to_string()],
                 current_dir: None,
             }
+        );
+    }
+
+    #[test]
+    fn expand_home_for_finder_resolves_current_user_tilde() {
+        let home = dirs::home_dir().expect("home dir");
+        assert_eq!(expand_home_for_finder("~"), home.to_string_lossy().as_ref());
+        assert_eq!(
+            expand_home_for_finder("~/Library/Logs"),
+            home.join("Library/Logs").to_string_lossy().as_ref()
+        );
+        assert_eq!(expand_home_for_finder("/tmp/out.log"), "/tmp/out.log");
+        assert_eq!(
+            expand_home_for_finder("~other/.config/a.toml"),
+            "~other/.config/a.toml"
         );
     }
 

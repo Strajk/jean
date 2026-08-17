@@ -39,155 +39,85 @@ import { preferencesQueryKeys } from '@/services/preferences'
 import type { Project } from '@/types/projects'
 import type { AppPreferences } from '@/types/preferences'
 import { convertFileSrc, invoke } from '@/lib/transport'
+import {
+  decidePathRefDiff,
+  decidePathRefOpen,
+  parsePathRef,
+} from '@/lib/file-refs'
 
-// Match a file-looking path, optionally followed by `:line` or `:line-line`.
-// The path must contain a separator AND a file extension, so we don't try to
-// open everyday inline code (`useState`, `console.log`) as a file. Range form
-// trims to the start line.
-const FILE_LINE_RE =
-  /^([^\s:]+[/\\][^\s:]*?\.[A-Za-z0-9]+)(?::(\d+)(?:-\d+)?)?$/
-const ABSOLUTE_PATH_RE = /^(\/|[a-zA-Z]:[\\/])/
-// Current-user home only (`~`, `~/…`, `~\…`). `~other/…` is left alone so we
-// don't invent another user's home, but it is still treated as non-relative.
-const HOME_PREFIX_RE = /^~(?=$|[/\\])/
-
-function envHomeDir(): string | undefined {
-  if (typeof process === 'undefined') return undefined
-  return process.env.HOME || process.env.USERPROFILE
-}
-
-function expandHomePrefix(path: string, home: string): string {
-  if (!HOME_PREFIX_RE.test(path)) return path
-  const rest = path.slice(1)
-  if (!rest) return home
-  return `${home.replace(/[/\\]+$/, '')}${rest}`
-}
-
-function resolveFileRefPath(
-  path: string,
-  relativeBase: string | undefined
-): string | null {
-  if (HOME_PREFIX_RE.test(path)) {
-    const home = envHomeDir()
-    return home ? expandHomePrefix(path, home) : path
-  }
-  // Absolute, or a non-current-user `~name/…` — don't glue onto the project.
-  if (ABSOLUTE_PATH_RE.test(path) || path.startsWith('~')) return path
-  if (!relativeBase) return null
-  return `${relativeBase.replace(/[/\\]+$/, '')}/${path}`
-}
-
-// Strip wrapping backticks/quotes/parens that often arrive from copy-paste or
-// rendered inline code that includes the markers in textContent.
-function stripWrappers(input: string): string {
-  let s = input.trim()
-  // Repeatedly strip matching outer wrappers
-  for (let i = 0; i < 4; i++) {
-    const first = s[0]
-    const last = s[s.length - 1]
-    if (!first || !last) break
-    if (
-      (first === '`' && last === '`') ||
-      (first === '"' && last === '"') ||
-      (first === "'" && last === "'") ||
-      (first === '(' && last === ')') ||
-      (first === '[' && last === ']')
-    ) {
-      s = s.slice(1, -1).trim()
-    } else {
-      break
-    }
-  }
-  return s
-}
-
-function tryOpenFileRef(text: string): boolean {
-  const trimmed = stripWrappers(text)
-  console.log('[file-ref] click', { text, trimmed })
-  const match = trimmed.match(FILE_LINE_RE)
-  if (!match) {
-    console.log('[file-ref] no regex match', { trimmed, regex: FILE_LINE_RE })
-    return false
-  }
-  const path = match[1] ?? ''
-  if (!path) return false
-  const lineStr = match[2] // may be undefined when no line number was given
-  const line = lineStr ? Number.parseInt(lineStr, 10) : undefined
-  console.log('[file-ref] matched', { path, line })
+function activePathRoots(): {
+  projectPath?: string
+  worktreePath?: string
+} {
   const projectId = useProjectsStore.getState().selectedProjectId
-  const projects = queryClient.getQueryData<Project[]>(
-    projectsQueryKeys.list()
-  )
+  const projects = queryClient.getQueryData<Project[]>(projectsQueryKeys.list())
   const project = projects?.find(p => p.id === projectId)
-  let basePath = project?.path
-  // Fallback to worktree path if no project path is available.
-  if (!basePath) {
-    const chat = useChatStore.getState()
-    const wid = chat.activeWorktreeId
-    basePath = wid ? chat.getWorktreePath(wid) : undefined
-  }
-  console.log('[file-ref] resolving relative', {
-    path,
-    projectId,
-    projectPath: project?.path,
-    basePath,
-  })
-  const resolved = resolveFileRefPath(path, basePath)
-  if (!resolved) {
-    console.warn('[file-ref] no base path; aborting')
-    return false
-  }
-  // Reuse the existing editor preference / spawning logic from open_file_in_default_app
-  // so this behaves the same as the "Open in Editor" button in FileContentModal,
-  // gaining line-jump support across editors (Cursor/VS Code/Zed/IntelliJ/Xcode).
-  const prefs = queryClient.getQueryData<AppPreferences>(
-    preferencesQueryKeys.preferences()
-  )
-  const editor = prefs?.editor
-  console.log('[file-ref] opening', { path: resolved, editor, line })
-  invoke('open_file_in_default_app', { path: resolved, editor, line })
-    .then(() => console.log('[file-ref] open_file_in_default_app resolved'))
-    .catch(err =>
-      console.error('[file-ref] open_file_in_default_app failed', err)
-    )
-  return true
-}
-
-// Option/Alt+click variant: open the file's git diff in the global FileDiffModal
-// instead of the editor. Unlike opening in an editor (which resolves against the
-// canonical project path), a diff must resolve against the *worktree* — that's
-// the working tree carrying the uncommitted changes, and FileDiffModal matches
-// the file by stripping the worktree prefix.
-function tryOpenFileDiff(text: string): boolean {
-  const trimmed = stripWrappers(text)
-  const match = trimmed.match(FILE_LINE_RE)
-  if (!match) return false
-  const path = match[1] ?? ''
-  if (!path) return false
   const chat = useChatStore.getState()
   const wid = chat.activeWorktreeId
   const worktreePath = wid ? chat.getWorktreePath(wid) : undefined
-  if (!worktreePath) return false
-  const abs = resolveFileRefPath(path, worktreePath)
-  if (!abs) return false
-  useUIStore.getState().openFileDiff(abs, worktreePath)
+  return { projectPath: project?.path || worktreePath, worktreePath }
+}
+
+function tryOpenFileRef(text: string): boolean {
+  const { projectPath, worktreePath } = activePathRoots()
+  const action = decidePathRefOpen({ text, projectPath, worktreePath })
+  if (!action) return false
+
+  if (action.type === 'finder') {
+    invoke('open_worktree_in_finder', {
+      worktreePath: action.path,
+      reveal: action.reveal,
+    }).catch(err =>
+      console.error('[file-ref] open_worktree_in_finder failed', err)
+    )
+    return true
+  }
+
+  // Reuse the existing editor-spawn machinery so this matches "Open in Editor"
+  // (Cursor/VS Code/Zed/IntelliJ/Xcode line-jump included).
+  const prefs = queryClient.getQueryData<AppPreferences>(
+    preferencesQueryKeys.preferences()
+  )
+  invoke('open_file_in_default_app', {
+    path: action.path,
+    editor: prefs?.editor,
+    line: action.line,
+  }).catch(err =>
+    console.error('[file-ref] open_file_in_default_app failed', err)
+  )
   return true
 }
 
+// Option/Alt+click: uncommitted git diff, but only when the file actually
+// lives in the worktree. Off-project home/absolute files have no useful diff.
+function tryOpenFileDiff(text: string): boolean {
+  const { worktreePath } = activePathRoots()
+  const action = decidePathRefDiff({ text, worktreePath })
+  if (!action) return false
+  useUIStore.getState().openFileDiff(action.path, action.worktreePath)
+  return true
+}
+
+function pathRefTitle(token: string): string {
+  const parsed = parsePathRef(token)
+  const mod = getModifierSymbol()
+  if (parsed?.kind === 'folder') {
+    return `${mod}+click to open in Finder`
+  }
+  return `${mod}+click to open · ⌥+click for diff`
+}
+
 // A single file-looking token inside a fenced code block, rendered as a link.
-// Cmd/Ctrl+click opens it in the editor; Option/Alt+click opens its git diff.
-// Plain clicks are left alone so selecting text inside a code block stays easy —
-// without a modifier the link is too aggressive and hijacks selection (mirrors
-// editor "follow link" behavior). The default text cursor is kept for the same
-// reason; the dotted underline + title are the affordance.
+// Cmd/Ctrl+click opens it (editor or Finder); Option/Alt+click opens its git
+// diff when the file is in the worktree. Plain clicks stay selection.
 function FileRefLink({ token }: { token: string }) {
   return (
     <span
       className="underline decoration-dotted underline-offset-2 hover:decoration-solid hover:text-foreground"
-      title={`${getModifierSymbol()}+click to open · ⌥+click for diff`}
+      title={pathRefTitle(token)}
       onClick={e => {
         if (e.altKey) {
-          tryOpenFileDiff(token)
+          if (!tryOpenFileDiff(token)) tryOpenFileRef(token)
           return
         }
         if (!e.metaKey && !e.ctrlKey) return
@@ -199,17 +129,15 @@ function FileRefLink({ token }: { token: string }) {
   )
 }
 
-// Scan fenced code block text and wrap file-shaped tokens (path with a
-// separator + extension, optional `:line`) in clickable links. Splitting on
-// whitespace with a capturing group preserves every space/newline verbatim, so
-// the rendered block and the copy button text stay byte-identical to the source.
+// Scan fenced code block text and wrap path refs (files, trailing-slash
+// folders, extensionless home/absolute folders) as links. Splitting on
+// whitespace with a capturing group preserves every space/newline verbatim.
 function linkifyFileRefs(text: string): ReactNode {
   const parts = text.split(/(\s+)/)
   let key = 0
   return parts.map(part => {
     if (!part || /\s/.test(part)) return part
-    const stripped = stripWrappers(part)
-    if (FILE_LINE_RE.test(stripped)) {
+    if (parsePathRef(part)) {
       return <FileRefLink key={key++} token={part} />
     }
     return part
@@ -634,16 +562,17 @@ const components: Components = {
     // Fenced code blocks have a className like "language-js". A fence without a
     // language hint has no such className, so we also treat any multi-line code
     // as a block — inline code is always single-line, so this never misclassifies
-    // it. Inside blocks, file-looking tokens become clickable links (same path
-    // resolution / editor machinery as inline refs).
+    // it. Inside blocks, path-looking tokens become clickable links (same
+    // routing as inline refs).
     const text = extractText(children)
     const isBlock = className?.startsWith('language-') || text.includes('\n')
     if (isBlock) {
       return <CodeBlockContent text={text} className={className} />
     }
-    // Inline code. Click checks for a `path:line[-line]` ref and opens it in
-    // the editor; Option/Alt+click opens its git diff instead. Matching happens
-    // on click only because chats can contain a lot of inline code that almost
+    // Inline code. Click checks for a path ref and opens it (editor for
+    // project files, Finder for folders / off-project paths). Option/Alt+click
+    // opens a git diff when the file is in the worktree. Matching happens on
+    // click only because chats can contain a lot of inline code that almost
     // never matches and we don't want per-render parsing.
     return (
       <code

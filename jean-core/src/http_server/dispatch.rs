@@ -1979,7 +1979,8 @@ pub async fn dispatch_command(
         "open_worktree_in_finder" => {
             crate::platform::ensure_native_open_allowed("a file manager")?;
             let parsed = parse_worktree_path_args(&args)?;
-            crate::projects::open_worktree_in_finder(parsed.worktree_path).await?;
+            let reveal = from_field_opt(&args, "reveal")?.unwrap_or(false);
+            crate::projects::open_path_in_finder(parsed.worktree_path, reveal).await?;
             Ok(Value::Null)
         }
         "open_project_worktrees_folder" => {

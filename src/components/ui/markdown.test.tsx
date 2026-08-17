@@ -261,6 +261,10 @@ describe('Markdown', () => {
     })
 
     it('opens a file-shaped token at its line on Cmd/Ctrl+click', () => {
+      useChatStore.setState({
+        activeWorktreeId: 'wt1',
+        worktreePaths: { wt1: '/abs' },
+      })
       invokeMock.mockClear()
       render(<Markdown>{'```bash\nls /abs/src/App.tsx:42\n```'}</Markdown>)
 
@@ -316,6 +320,10 @@ describe('Markdown', () => {
     })
 
     it('treats a fence without a language hint as a block', () => {
+      useChatStore.setState({
+        activeWorktreeId: 'wt1',
+        worktreePaths: { wt1: '/abs' },
+      })
       invokeMock.mockClear()
       render(<Markdown>{'```\ncat /abs/foo/bar.rs\n```'}</Markdown>)
 
@@ -328,7 +336,7 @@ describe('Markdown', () => {
       )
     })
 
-    it('expands ~/… to the home directory instead of the project', () => {
+    it('reveals off-project ~/… files in Finder instead of the editor', () => {
       const prevHome = process.env.HOME
       process.env.HOME = '/Users/tester'
       try {
@@ -349,10 +357,10 @@ describe('Markdown', () => {
         })
 
         expect(invokeMock).toHaveBeenCalledWith(
-          'open_file_in_default_app',
+          'open_worktree_in_finder',
           expect.objectContaining({
-            path: '/Users/tester/.config/snapzy/config.toml',
-            line: 12,
+            worktreePath: '/Users/tester/.config/snapzy/config.toml',
+            reveal: true,
           })
         )
       } finally {
@@ -360,7 +368,7 @@ describe('Markdown', () => {
       }
     })
 
-    it('expands ~/… on Option/Alt+click instead of prefixing the worktree', () => {
+    it('does not open a git diff for off-project ~/… files', () => {
       const prevHome = process.env.HOME
       process.env.HOME = '/Users/tester'
       try {
@@ -381,11 +389,35 @@ describe('Markdown', () => {
           altKey: true,
         })
 
-        expect(useUIStore.getState().fileDiffTarget).toEqual({
-          filePath: '/Users/tester/.config/snapzy/config.toml',
-          worktreePath: '/abs/worktree',
-        })
-        expect(invokeMock).not.toHaveBeenCalled()
+        expect(useUIStore.getState().fileDiffTarget).toBeNull()
+        expect(invokeMock).toHaveBeenCalledWith(
+          'open_worktree_in_finder',
+          expect.objectContaining({
+            worktreePath: '/Users/tester/.config/snapzy/config.toml',
+            reveal: true,
+          })
+        )
+      } finally {
+        process.env.HOME = prevHome
+      }
+    })
+
+    it('opens an extensionless home folder in Finder', () => {
+      const prevHome = process.env.HOME
+      process.env.HOME = '/Users/tester'
+      try {
+        invokeMock.mockClear()
+        render(<Markdown>{'```bash\nls ~/Library/Logs\n```'}</Markdown>)
+
+        fireEvent.click(screen.getByText('~/Library/Logs'), { metaKey: true })
+
+        expect(invokeMock).toHaveBeenCalledWith(
+          'open_worktree_in_finder',
+          expect.objectContaining({
+            worktreePath: '/Users/tester/Library/Logs',
+            reveal: false,
+          })
+        )
       } finally {
         process.env.HOME = prevHome
       }
@@ -393,7 +425,7 @@ describe('Markdown', () => {
   })
 
   describe('inline file refs', () => {
-    it('expands ~/… on a plain click', () => {
+    it('reveals off-project ~/… files in Finder on a plain click', () => {
       const prevHome = process.env.HOME
       process.env.HOME = '/Users/tester'
       try {
@@ -404,14 +436,61 @@ describe('Markdown', () => {
         fireEvent.click(screen.getByText('~/.config/snapzy/config.toml'))
 
         expect(invokeMock).toHaveBeenCalledWith(
-          'open_file_in_default_app',
+          'open_worktree_in_finder',
           expect.objectContaining({
-            path: '/Users/tester/.config/snapzy/config.toml',
+            worktreePath: '/Users/tester/.config/snapzy/config.toml',
+            reveal: true,
           })
         )
       } finally {
         process.env.HOME = prevHome
       }
+    })
+
+    it('opens an inline home folder with spaces in Finder', () => {
+      const prevHome = process.env.HOME
+      process.env.HOME = '/Users/tester'
+      try {
+        invokeMock.mockClear()
+        render(
+          <Markdown>
+            {'See `~/Library/Application Support/com.jean.desktop`.'}
+          </Markdown>
+        )
+        fireEvent.click(
+          screen.getByText('~/Library/Application Support/com.jean.desktop')
+        )
+
+        expect(invokeMock).toHaveBeenCalledWith(
+          'open_worktree_in_finder',
+          expect.objectContaining({
+            worktreePath:
+              '/Users/tester/Library/Application Support/com.jean.desktop',
+            reveal: false,
+          })
+        )
+      } finally {
+        process.env.HOME = prevHome
+      }
+    })
+
+    it('opens a trailing-slash folder in Finder', () => {
+      useChatStore.setState({
+        activeWorktreeId: 'wt1',
+        worktreePaths: { wt1: '/abs/worktree' },
+      })
+      invokeMock.mockClear()
+
+      render(<Markdown>{'Look in `src/components/`.'}</Markdown>)
+      fireEvent.click(screen.getByText('src/components/'))
+
+      expect(invokeMock).toHaveBeenCalledWith(
+        'open_worktree_in_finder',
+        expect.objectContaining({
+          worktreePath: '/abs/worktree/src/components',
+          reveal: false,
+        })
+      )
     })
   })
 
