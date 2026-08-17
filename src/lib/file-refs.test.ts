@@ -4,9 +4,32 @@ import {
   decidePathRefOpen,
   expandHomePrefix,
   inferHomeDir,
+  parseHttpUrl,
   parsePathRef,
   resolvePathRef,
 } from './file-refs'
+
+describe('parseHttpUrl', () => {
+  it('accepts http(s) tokens and peels trailing punctuation', () => {
+    expect(parseHttpUrl('https://example.com/path')).toBe(
+      'https://example.com/path'
+    )
+    expect(parseHttpUrl('http://example.com')).toBe('http://example.com')
+    expect(parseHttpUrl('<https://example.com/foo.ts>')).toBe(
+      'https://example.com/foo.ts'
+    )
+    expect(parseHttpUrl('https://en.wikipedia.org/wiki/Foo_(bar)')).toBe(
+      'https://en.wikipedia.org/wiki/Foo_(bar)'
+    )
+    expect(parseHttpUrl('https://example.com).')).toBe('https://example.com')
+  })
+
+  it('rejects non-http schemes and non-URLs', () => {
+    expect(parseHttpUrl('javascript:alert(1)')).toBeNull()
+    expect(parseHttpUrl('src/foo.ts')).toBeNull()
+    expect(parseHttpUrl('github.com/org/repo')).toBeNull()
+  })
+})
 
 describe('parsePathRef', () => {
   it('matches file-shaped tokens with optional line/range', () => {
@@ -63,6 +86,12 @@ describe('parsePathRef', () => {
       kind: 'file',
       path: '/abs/src/App.tsx',
     })
+  })
+
+  it('does not treat http(s) URLs as file paths', () => {
+    expect(
+      parsePathRef('https://github.com/org/repo/blob/main/src/foo.ts')
+    ).toBeNull()
   })
 })
 

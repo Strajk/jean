@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, fireEvent } from '@/test/test-utils'
 import { invoke } from '@/lib/transport'
+import { openExternal } from '@/lib/platform'
 import { Markdown } from './markdown'
 import { useChatStore } from '@/store/chat-store'
 import { useUIStore } from '@/store/ui-store'
@@ -16,7 +17,16 @@ vi.mock('@/lib/transport', async importOriginal => {
   }
 })
 
+vi.mock('@/lib/platform', async importOriginal => {
+  const actual = (await importOriginal()) as Record<string, unknown>
+  return {
+    ...actual,
+    openExternal: vi.fn().mockResolvedValue(undefined),
+  }
+})
+
 const invokeMock = vi.mocked(invoke)
+const openExternalMock = vi.mocked(openExternal)
 
 describe('Markdown', () => {
   it('opens relative file links in the active worktree viewer', () => {
@@ -257,6 +267,7 @@ describe('Markdown', () => {
   describe('file links in fenced code blocks', () => {
     beforeEach(() => {
       invokeMock.mockClear()
+      openExternalMock.mockClear()
       useUIStore.getState().closeFileDiff()
     })
 
@@ -402,6 +413,33 @@ describe('Markdown', () => {
       }
     })
 
+    it('opens an http(s) token in the browser on Cmd/Ctrl+click', () => {
+      render(
+        <Markdown>
+          {'```bash\ncurl https://github.com/org/repo/blob/main/src/foo.ts\n```'}
+        </Markdown>
+      )
+
+      fireEvent.click(
+        screen.getByText('https://github.com/org/repo/blob/main/src/foo.ts'),
+        { metaKey: true }
+      )
+
+      expect(openExternalMock).toHaveBeenCalledWith(
+        'https://github.com/org/repo/blob/main/src/foo.ts'
+      )
+      expect(invokeMock).not.toHaveBeenCalled()
+    })
+
+    it('does not open an http(s) token on a plain click', () => {
+      render(<Markdown>{'```bash\ncurl https://example.com/path\n```'}</Markdown>)
+
+      fireEvent.click(screen.getByText('https://example.com/path'))
+
+      expect(openExternalMock).not.toHaveBeenCalled()
+      expect(invokeMock).not.toHaveBeenCalled()
+    })
+
     it('opens an extensionless home folder in Finder', () => {
       const prevHome = process.env.HOME
       process.env.HOME = '/Users/tester'
@@ -425,6 +463,17 @@ describe('Markdown', () => {
   })
 
   describe('inline file refs', () => {
+    it('opens an inline http(s) URL in the browser on a plain click', () => {
+      openExternalMock.mockClear()
+      invokeMock.mockClear()
+      render(<Markdown>{'See `https://example.com/docs`.'}</Markdown>)
+
+      fireEvent.click(screen.getByText('https://example.com/docs'))
+
+      expect(openExternalMock).toHaveBeenCalledWith('https://example.com/docs')
+      expect(invokeMock).not.toHaveBeenCalled()
+    })
+
     it('reveals off-project ~/… files in Finder on a plain click', () => {
       const prevHome = process.env.HOME
       process.env.HOME = '/Users/tester'

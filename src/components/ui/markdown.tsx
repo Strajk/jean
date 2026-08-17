@@ -39,9 +39,11 @@ import { preferencesQueryKeys } from '@/services/preferences'
 import type { Project } from '@/types/projects'
 import type { AppPreferences } from '@/types/preferences'
 import { convertFileSrc, invoke } from '@/lib/transport'
+import { openExternal } from '@/lib/platform'
 import {
   decidePathRefDiff,
   decidePathRefOpen,
+  parseHttpUrl,
   parsePathRef,
 } from '@/lib/file-refs'
 
@@ -58,7 +60,17 @@ function activePathRoots(): {
   return { projectPath: project?.path || worktreePath, worktreePath }
 }
 
+function tryOpenUrlRef(text: string): boolean {
+  const href = parseHttpUrl(text)
+  if (!href) return false
+  void openExternal(href).catch(err =>
+    console.error('[file-ref] openExternal failed', err)
+  )
+  return true
+}
+
 function tryOpenFileRef(text: string): boolean {
+  if (tryOpenUrlRef(text)) return true
   const { projectPath, worktreePath } = activePathRoots()
   const action = decidePathRefOpen({ text, projectPath, worktreePath })
   if (!action) return false
@@ -99,8 +111,9 @@ function tryOpenFileDiff(text: string): boolean {
 }
 
 function pathRefTitle(token: string): string {
-  const parsed = parsePathRef(token)
   const mod = getModifierSymbol()
+  if (parseHttpUrl(token)) return `${mod}+click to open`
+  const parsed = parsePathRef(token)
   if (parsed?.kind === 'folder') {
     return `${mod}+click to open in Finder`
   }
@@ -137,7 +150,7 @@ function linkifyFileRefs(text: string): ReactNode {
   let key = 0
   return parts.map(part => {
     if (!part || /\s/.test(part)) return part
-    if (parsePathRef(part)) {
+    if (parseHttpUrl(part) || parsePathRef(part)) {
       return <FileRefLink key={key++} token={part} />
     }
     return part
@@ -562,14 +575,14 @@ const components: Components = {
     // Fenced code blocks have a className like "language-js". A fence without a
     // language hint has no such className, so we also treat any multi-line code
     // as a block — inline code is always single-line, so this never misclassifies
-    // it. Inside blocks, path-looking tokens become clickable links (same
-    // routing as inline refs).
+    // it. Inside blocks, path-looking and http(s) tokens become clickable
+    // links (same routing as inline refs).
     const text = extractText(children)
     const isBlock = className?.startsWith('language-') || text.includes('\n')
     if (isBlock) {
       return <CodeBlockContent text={text} className={className} />
     }
-    // Inline code. Click checks for a path ref and opens it (editor for
+    // Inline code. Click checks for an http(s) URL or a path ref (editor for
     // project files, Finder for folders / off-project paths). Option/Alt+click
     // opens a git diff when the file is in the worktree. Matching happens on
     // click only because chats can contain a lot of inline code that almost
@@ -580,8 +593,7 @@ const components: Components = {
         onClick={e => {
           const text = e.currentTarget.textContent ?? ''
           if (e.altKey) {
-            tryOpenFileDiff(text)
-            return
+            if (tryOpenFileDiff(text)) return
           }
           tryOpenFileRef(text)
         }}

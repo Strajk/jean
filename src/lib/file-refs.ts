@@ -48,6 +48,8 @@ const FILE_LINE_RE =
 const ABSOLUTE_PATH_RE = /^(\/|[a-zA-Z]:[\\/])/
 // Current-user home only (`~`, `~/…`, `~\…`). `~other/…` is left alone.
 const HOME_PREFIX_RE = /^~(?=$|[/\\])/
+const HTTP_SCHEME_RE = /^https?:\/\//i
+const TRAILING_UNSAFE = /[),.;:!?]+$/
 
 export function stripWrappers(input: string): string {
   let s = input.trim()
@@ -60,7 +62,8 @@ export function stripWrappers(input: string): string {
       (first === '"' && last === '"') ||
       (first === "'" && last === "'") ||
       (first === '(' && last === ')') ||
-      (first === '[' && last === ']')
+      (first === '[' && last === ']') ||
+      (first === '<' && last === '>')
     ) {
       s = s.slice(1, -1).trim()
     } else {
@@ -70,9 +73,60 @@ export function stripWrappers(input: string): string {
   return s
 }
 
+function countChar(value: string, char: string): number {
+  let count = 0
+  for (const current of value) {
+    if (current === char) count += 1
+  }
+  return count
+}
+
+/** Peel sentence punctuation and unmatched closers off a raw URL token. */
+function splitTrailingUrlPunctuation(raw: string): string {
+  let url = raw
+  while (url.length > 0) {
+    const last = url[url.length - 1]
+    if (!last) break
+    if (last === ')' && countChar(url, '(') >= countChar(url, ')')) break
+    if (last === ']' && countChar(url, '[') >= countChar(url, ']')) break
+    if (last === '}' && countChar(url, '{') >= countChar(url, '}')) break
+    if (
+      TRAILING_UNSAFE.test(last) ||
+      last === ')' ||
+      last === ']' ||
+      last === '}'
+    ) {
+      url = url.slice(0, -1)
+      continue
+    }
+    break
+  }
+  return url
+}
+
+/**
+ * Whole-token http(s) URL. Assistants often drop these in fences or inline
+ * code (`curl https://…`); they must win over file-path matching so
+ * `https://github.com/org/repo/blob/main/src/foo.ts` opens in the browser
+ * instead of being treated as a local file.
+ */
+export function parseHttpUrl(text: string): string | null {
+  const trimmed = stripWrappers(text)
+  if (!HTTP_SCHEME_RE.test(trimmed)) return null
+  const url = splitTrailingUrlPunctuation(trimmed)
+  if (!url || !HTTP_SCHEME_RE.test(url)) return null
+  try {
+    const parsed = new URL(url)
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null
+    return url
+  } catch {
+    return null
+  }
+}
+
 export function parsePathRef(text: string): PathRef | null {
   const trimmed = stripWrappers(text)
-  if (!trimmed) return null
+  if (!trimmed || parseHttpUrl(trimmed)) return null
 
   const fileMatch = trimmed.match(FILE_LINE_RE)
   if (fileMatch?.[1]) {
