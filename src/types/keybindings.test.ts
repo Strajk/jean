@@ -44,6 +44,10 @@ function keyboardKey(token: string): { key: string; code: string } {
     arrowdown: { key: 'ArrowDown', code: 'ArrowDown' },
     arrowleft: { key: 'ArrowLeft', code: 'ArrowLeft' },
     arrowright: { key: 'ArrowRight', code: 'ArrowRight' },
+    home: { key: 'Home', code: 'Home' },
+    end: { key: 'End', code: 'End' },
+    pageup: { key: 'PageUp', code: 'PageUp' },
+    pagedown: { key: 'PageDown', code: 'PageDown' },
     // [strajk-fork] Tokens used by fork keybindings (direct model/mode shortcuts
     // and browser-style navigation history).
     semicolon: { key: ';', code: 'Semicolon' },
@@ -94,6 +98,29 @@ describe('eventToShortcutString', () => {
     })
 
     expect(eventToShortcutString(slashEvent)).toBe('shift+slash')
+  })
+
+  it('maps Home, End, PageUp, and PageDown from physical key codes', () => {
+    expect(
+      eventToShortcutString(
+        new KeyboardEvent('keydown', { key: 'Home', code: 'Home' })
+      )
+    ).toBe('home')
+    expect(
+      eventToShortcutString(
+        new KeyboardEvent('keydown', { key: 'End', code: 'End' })
+      )
+    ).toBe('end')
+    expect(
+      eventToShortcutString(
+        new KeyboardEvent('keydown', { key: 'PageUp', code: 'PageUp' })
+      )
+    ).toBe('pageup')
+    expect(
+      eventToShortcutString(
+        new KeyboardEvent('keydown', { key: 'PageDown', code: 'PageDown' })
+      )
+    ).toBe('pagedown')
   })
 
   it('falls back to key when code is not in the mapping', () => {

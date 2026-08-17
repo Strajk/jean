@@ -46,6 +46,13 @@ export type KeybindingAction =
   | 'scroll_chat_down_medium'
   | 'scroll_chat_up_small'
   | 'scroll_chat_down_small'
+  // Home/End (Fn+← / Fn+→ on a MacBook) jump the transcript, not the caret.
+  // PageUp/PageDown (Fn+↑ / Fn+↓) page-scroll it. Fields still get native
+  // behavior because unmodified keys yield.
+  | 'scroll_chat_to_start'
+  | 'scroll_chat_to_end'
+  | 'scroll_chat_page_up'
+  | 'scroll_chat_page_down'
   // [strajk-fork] Jump to prev/next user-sent message. See
   // xx-chat-message-navigation.md.
   | 'jump_prev_user_message'
@@ -147,6 +154,10 @@ export const DEFAULT_KEYBINDINGS: KeybindingsMap = {
   scroll_chat_down_medium: 'mod+alt+arrowdown',
   scroll_chat_up_small: 'arrowup',
   scroll_chat_down_small: 'arrowdown',
+  scroll_chat_to_start: 'home',
+  scroll_chat_to_end: 'end',
+  scroll_chat_page_up: 'pageup',
+  scroll_chat_page_down: 'pagedown',
   // [strajk-fork] Bracket pair mirrors navigate_back/forward (mod+[/]): adding
   // alt scopes the jump to within-session prompts. Deliberately NOT mod+alt+j/k
   // — those are the Chrome/Firefox DevTools console shortcuts and can't be
@@ -516,6 +527,38 @@ export const KEYBINDING_DEFINITIONS: KeybindingDefinition[] = [
     category: 'chat',
   },
   {
+    action: 'scroll_chat_to_start',
+    label: 'Scroll chat to start',
+    description:
+      'Jump the chat transcript to the first message (Home, or Fn+← on a MacBook)',
+    default_shortcut: 'home',
+    category: 'chat',
+  },
+  {
+    action: 'scroll_chat_to_end',
+    label: 'Scroll chat to end',
+    description:
+      'Jump the chat transcript to the latest message (End, or Fn+→ on a MacBook)',
+    default_shortcut: 'end',
+    category: 'chat',
+  },
+  {
+    action: 'scroll_chat_page_up',
+    label: 'Scroll chat page up',
+    description:
+      'Scroll the chat transcript up by one page (Page Up, or Fn+↑ on a MacBook)',
+    default_shortcut: 'pageup',
+    category: 'chat',
+  },
+  {
+    action: 'scroll_chat_page_down',
+    label: 'Scroll chat page down',
+    description:
+      'Scroll the chat transcript down by one page (Page Down, or Fn+↓ on a MacBook)',
+    default_shortcut: 'pagedown',
+    category: 'chat',
+  },
+  {
     // [strajk-fork] See xx-chat-message-navigation.md.
     action: 'jump_prev_user_message',
     label: 'Previous user message',
@@ -757,6 +800,14 @@ export function formatShortcutDisplay(
           return '←'
         case 'arrowright':
           return '→'
+        case 'home':
+          return 'Home'
+        case 'end':
+          return 'End'
+        case 'pageup':
+          return 'Page Up'
+        case 'pagedown':
+          return 'Page Down'
         case 'slash':
           return '/'
         case 'bracketleft':
@@ -897,6 +948,14 @@ function keyboardCodeToShortcutKey(code: string): string | null {
       return 'arrowleft'
     case 'ArrowRight':
       return 'arrowright'
+    case 'Home':
+      return 'home'
+    case 'End':
+      return 'end'
+    case 'PageUp':
+      return 'pageup'
+    case 'PageDown':
+      return 'pagedown'
     case 'Enter':
       return 'enter'
     case 'Tab':

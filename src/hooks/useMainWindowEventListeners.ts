@@ -116,6 +116,8 @@ const KEYBINDING_ACTIONS_ALLOWING_REPEAT = new Set<KeybindingAction>([
   'scroll_chat_down_medium',
   'scroll_chat_up_small',
   'scroll_chat_down_small',
+  'scroll_chat_page_up',
+  'scroll_chat_page_down',
   'next_session',
   'previous_session',
 ])
@@ -1188,6 +1190,30 @@ function executeKeybindingAction(
         })
       )
       break
+    case 'scroll_chat_to_start':
+      window.dispatchEvent(
+        new CustomEvent('scroll-chat', {
+          detail: { direction: 'up', amount: 'start' },
+        })
+      )
+      break
+    case 'scroll_chat_to_end':
+      window.dispatchEvent(
+        new CustomEvent('scroll-chat', {
+          detail: { direction: 'down', amount: 'end' },
+        })
+      )
+      break
+    case 'scroll_chat_page_up':
+      window.dispatchEvent(
+        new CustomEvent('scroll-chat', { detail: { direction: 'up' } })
+      )
+      break
+    case 'scroll_chat_page_down':
+      window.dispatchEvent(
+        new CustomEvent('scroll-chat', { detail: { direction: 'down' } })
+      )
+      break
     // [strajk-fork] Jump to prev/next user message. Consumed by the chat
     // navigation trail. See xx-chat-message-navigation.md.
     case 'jump_prev_user_message':
@@ -1665,7 +1691,11 @@ export function useMainWindowEventListeners() {
           action === 'scroll_chat_up_small' ||
           action === 'scroll_chat_down_small' ||
           action === 'scroll_chat_up_medium' ||
-          action === 'scroll_chat_down_medium'
+          action === 'scroll_chat_down_medium' ||
+          action === 'scroll_chat_to_start' ||
+          action === 'scroll_chat_to_end' ||
+          action === 'scroll_chat_page_up' ||
+          action === 'scroll_chat_page_down'
         ) {
           const chatVisible =
             !!useChatStore.getState().activeWorktreeId ||

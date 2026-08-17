@@ -148,6 +148,46 @@ describe('useChatWindowEvents worktree approval shortcuts', () => {
     expect(requestAnimationFrameSpy).toHaveBeenCalled()
   })
 
+  it('jumps the transcript to the start and end for Home/End scroll events', () => {
+    const viewport = document.createElement('div')
+    Object.defineProperty(viewport, 'clientHeight', {
+      configurable: true,
+      value: 1000,
+    })
+    Object.defineProperty(viewport, 'scrollHeight', {
+      configurable: true,
+      value: 3000,
+    })
+    viewport.scrollTop = 1400
+
+    const beginKeyboardScroll = vi.fn()
+    const endKeyboardScroll = vi.fn()
+    renderUseChatWindowEvents({
+      isAtBottom: false,
+      scrollViewportRef: { current: viewport },
+      beginKeyboardScroll,
+      endKeyboardScroll,
+    })
+
+    window.dispatchEvent(
+      new CustomEvent('scroll-chat', {
+        detail: { direction: 'up', amount: 'start' },
+      })
+    )
+    expect(viewport.scrollTop).toBe(0)
+    expect(beginKeyboardScroll).toHaveBeenCalledTimes(1)
+    expect(endKeyboardScroll).toHaveBeenCalledTimes(1)
+
+    window.dispatchEvent(
+      new CustomEvent('scroll-chat', {
+        detail: { direction: 'down', amount: 'end' },
+      })
+    )
+    expect(viewport.scrollTop).toBe(2000)
+    expect(beginKeyboardScroll).toHaveBeenCalledTimes(2)
+    expect(endKeyboardScroll).toHaveBeenCalledTimes(2)
+  })
+
   it('re-focuses chat input after terminal steals focus on worktree open', () => {
     vi.useFakeTimers()
 

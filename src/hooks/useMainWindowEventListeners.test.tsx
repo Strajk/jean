@@ -253,6 +253,24 @@ describe('useMainWindowEventListeners terminal shortcuts', () => {
     })
   })
 
+  it('maps Home and End to transcript edge jumps', () => {
+    expect(findKeybindingAction('home', DEFAULT_KEYBINDINGS)).toBe(
+      'scroll_chat_to_start'
+    )
+    expect(findKeybindingAction('end', DEFAULT_KEYBINDINGS)).toBe(
+      'scroll_chat_to_end'
+    )
+  })
+
+  it('maps PageUp and PageDown to transcript page scroll', () => {
+    expect(findKeybindingAction('pageup', DEFAULT_KEYBINDINGS)).toBe(
+      'scroll_chat_page_up'
+    )
+    expect(findKeybindingAction('pagedown', DEFAULT_KEYBINDINGS)).toBe(
+      'scroll_chat_page_down'
+    )
+  })
+
   it('maps Option+Cmd arrow shortcuts to medium chat scroll actions', () => {
     expect(findKeybindingAction('mod+alt+arrowup', DEFAULT_KEYBINDINGS)).toBe(
       'scroll_chat_up_medium'
@@ -551,6 +569,8 @@ describe('useMainWindowEventListeners terminal shortcuts', () => {
   it('allows key-repeat only for scroll/navigation actions (issue #56)', () => {
     expect(allowsKeybindingRepeat('scroll_chat_up')).toBe(true)
     expect(allowsKeybindingRepeat('scroll_chat_down_small')).toBe(true)
+    expect(allowsKeybindingRepeat('scroll_chat_page_up')).toBe(true)
+    expect(allowsKeybindingRepeat('scroll_chat_page_down')).toBe(true)
     expect(allowsKeybindingRepeat('next_session')).toBe(true)
     expect(allowsKeybindingRepeat('previous_session')).toBe(true)
 

@@ -671,8 +671,9 @@ export function useChatWindowEvents({
     return () => window.removeEventListener('approve-plan', handler)
   }, [isModal, hasPendingPlanApproval, pendingPlanMessage, handlePlanApproval])
 
-  // CMD+Up/Down: Scroll chat by one page with eased animation
+  // CMD+Up/Down and PageUp/PageDown (Fn+↑ / Fn+↓): one page, eased
   // Plain Up/Down: Scroll by a small increment
+  // Home/End (Fn+← / Fn+→ on a MacBook): jump to the transcript edges
   const scrollAnimationRef = useRef<number | null>(null)
   const lastScrollAtRef = useRef<number>(0)
   useEffect(() => {
@@ -680,12 +681,28 @@ export function useChatWindowEvents({
     const handler = (
       e: CustomEvent<{
         direction: 'up' | 'down'
-        amount?: 'small' | 'medium' | 'page'
+        amount?: 'small' | 'medium' | 'page' | 'start' | 'end'
       }>
     ) => {
       const viewport = scrollViewportRef.current
       if (!viewport) return
       const { scrollTop, scrollHeight, clientHeight } = viewport
+      // Home/End (Fn+← / Fn+→ on a MacBook): jump to the transcript edges.
+      if (e.detail.amount === 'start' || e.detail.amount === 'end') {
+        const target =
+          e.detail.amount === 'start'
+            ? 0
+            : Math.max(0, scrollHeight - clientHeight)
+        if (Math.abs(scrollTop - target) < 2) return
+        if (scrollAnimationRef.current) {
+          cancelAnimationFrame(scrollAnimationRef.current)
+          scrollAnimationRef.current = null
+        }
+        beginKeyboardScroll()
+        viewport.scrollTop = target
+        endKeyboardScroll()
+        return
+      }
       // Skip if already at the boundary
       if (
         e.detail.direction === 'down' &&
