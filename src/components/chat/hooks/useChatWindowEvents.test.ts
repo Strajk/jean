@@ -40,7 +40,12 @@ describe('useChatWindowEvents worktree approval shortcuts', () => {
     vi.clearAllMocks()
     vi.useRealTimers()
     document.body.innerHTML = ''
-    useChatStore.setState({ pendingTextFiles: {} })
+    useChatStore.setState({
+      pendingTextFiles: {},
+      sessionDigests: {},
+      recapOpenSessionIds: {},
+      recapGeneratingSessionIds: {},
+    })
     useUIStore.setState({
       sessionChatModalOpen: false,
       sessionChatModalWorktreeId: null,
@@ -82,11 +87,6 @@ describe('useChatWindowEvents worktree approval shortcuts', () => {
       },
       handleSaveContext: vi.fn(),
       handleLoadContext: vi.fn(),
-      isRecapDialogOpen: false,
-      recapDialogDigest: null,
-      setRecapDialogDigest: vi.fn(),
-      setIsRecapDialogOpen: vi.fn(),
-      setIsGeneratingRecap: vi.fn(),
       runScripts: [],
       hasPendingPlanApproval: true,
       pendingPlanMessage: { id: 'msg-1' },
@@ -376,7 +376,7 @@ describe('useChatWindowEvents worktree approval shortcuts', () => {
       last_action: 'Wrote a test',
       message_count: 4,
     }
-    const params = renderUseChatWindowEvents({
+    renderUseChatWindowEvents({
       session: {
         messages: [{}, {}, {}, {}],
         digest,
@@ -386,16 +386,16 @@ describe('useChatWindowEvents worktree approval shortcuts', () => {
 
     window.dispatchEvent(new CustomEvent('open-recap'))
 
-    expect(params.setRecapDialogDigest).toHaveBeenCalledWith(digest)
-    expect(params.setIsRecapDialogOpen).toHaveBeenCalledWith(true)
+    expect(useChatStore.getState().recapOpenSessionIds['session-1']).toBe(true)
+    expect(useChatStore.getState().sessionDigests['session-1']).toEqual(digest)
   })
 
   it('does not open a recap when there is no active session', () => {
-    const params = renderUseChatWindowEvents({ activeSessionId: null })
+    renderUseChatWindowEvents({ activeSessionId: null })
 
     window.dispatchEvent(new CustomEvent('open-recap'))
 
-    expect(params.setIsRecapDialogOpen).not.toHaveBeenCalled()
+    expect(useChatStore.getState().recapOpenSessionIds).toEqual({})
   })
 
   it('ignores open-recap in non-modal chat when a session modal is open', () => {
@@ -404,10 +404,124 @@ describe('useChatWindowEvents worktree approval shortcuts', () => {
       sessionChatModalWorktreeId: 'worktree-2',
     })
 
-    const params = renderUseChatWindowEvents()
+    renderUseChatWindowEvents()
 
     window.dispatchEvent(new CustomEvent('open-recap'))
 
-    expect(params.setIsRecapDialogOpen).not.toHaveBeenCalled()
+    expect(useChatStore.getState().recapOpenSessionIds).toEqual({})
+  })
+
+  it('keeps recap open state after the ChatWindow hook remounts', () => {
+    const digest = {
+      chat_summary: 'Did the thing',
+      last_action: 'Wrote a test',
+      message_count: 4,
+    }
+    const session = {
+      messages: [{}, {}, {}, {}],
+      digest,
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    } as any
+
+    renderUseChatWindowEvents({ session })
+    window.dispatchEvent(new CustomEvent('open-recap'))
+    expect(useChatStore.getState().recapOpenSessionIds['session-1']).toBe(true)
+
+    // SessionChatModal remounts ChatWindow with key={currentSessionId}.
+    renderUseChatWindowEvents({ session })
+    expect(useChatStore.getState().recapOpenSessionIds['session-1']).toBe(true)
+    expect(useChatStore.getState().sessionDigests['session-1']).toEqual(digest)
+  })
+
+  it('lands recap generation on the originating session after switching away', async () => {
+    const digest = {
+      chat_summary: 'Did the thing',
+      last_action: 'Wrote a test',
+      message_count: 2,
+    }
+    let resolveDigest: ((value: typeof digest) => void) | undefined
+    vi.mocked(invoke).mockImplementation((cmd: string) => {
+      if (cmd === 'generate_session_digest') {
+        return new Promise(resolve => {
+          resolveDigest = resolve as (value: typeof digest) => void
+        })
+      }
+      return Promise.resolve(undefined)
+    })
+
+    const session = {
+      messages: [{}, {}],
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    } as any
+
+    const input = document.createElement('textarea')
+    document.body.appendChild(input)
+    const baseParams = {
+      inputRef: { current: input },
+      activeWorktreeId: 'worktree-1',
+      activeWorktreePath: '/tmp/worktree-1',
+      isModal: true,
+      latestPlanContent: null,
+      latestPlanFilePath: null,
+      setPlanDialogContent: vi.fn(),
+      setIsPlanDialogOpen: vi.fn(),
+      session,
+      gitStatus: null,
+      setDiffRequest: vi.fn(),
+      isAtBottom: true,
+      scrollToBottom: vi.fn(),
+      currentStreamingContentBlocks: [],
+      isSending: false,
+      currentQueuedMessages: [],
+      preferences: undefined,
+      patchPreferences: { mutate: vi.fn() },
+      handleSaveContext: vi.fn(),
+      handleLoadContext: vi.fn(),
+      runScripts: [],
+      hasPendingPlanApproval: false,
+      pendingPlanMessage: null,
+      handlePlanApproval: vi.fn(),
+      handlePlanApprovalYolo: vi.fn(),
+      handleClearContextApproval: vi.fn(),
+      handleClearContextApprovalBuild: vi.fn(),
+      handleWorktreeBuildApproval: vi.fn(),
+      handleWorktreeYoloApproval: vi.fn(),
+      scrollViewportRef: { current: null },
+      beginKeyboardScroll: vi.fn(),
+      endKeyboardScroll: vi.fn(),
+    } satisfies Omit<
+      Parameters<typeof useChatWindowEvents>[0],
+      'activeSessionId'
+    >
+
+    const { rerender } = renderHook(
+      ({ activeSessionId }: { activeSessionId: string }) =>
+        useChatWindowEvents({ ...baseParams, activeSessionId }),
+      { initialProps: { activeSessionId: 'session-1' } }
+    )
+
+    window.dispatchEvent(new CustomEvent('open-recap'))
+
+    expect(useChatStore.getState().recapOpenSessionIds['session-1']).toBe(true)
+    expect(useChatStore.getState().recapGeneratingSessionIds['session-1']).toBe(
+      true
+    )
+
+    rerender({ activeSessionId: 'session-2' })
+    expect(resolveDigest).toBeDefined()
+    resolveDigest?.(digest)
+
+    await vi.waitFor(() => {
+      expect(useChatStore.getState().sessionDigests['session-1']).toEqual(
+        digest
+      )
+    })
+    expect(useChatStore.getState().recapGeneratingSessionIds['session-1']).toBe(
+      false
+    )
+    expect(useChatStore.getState().sessionDigests['session-2']).toBeUndefined()
+    expect(useChatStore.getState().recapOpenSessionIds['session-2']).toBeFalsy()
+
+    vi.mocked(invoke).mockReset()
   })
 })

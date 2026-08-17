@@ -119,6 +119,11 @@ interface ChatUIState {
   pendingDigestSessionIds: Record<string, boolean>
   // Generated session digests (cached until dismissed)
   sessionDigests: Record<string, SessionDigest>
+  // Whether the RecapBanner is open for a given session. Keyed by session so
+  // the banner survives ChatWindow remounts (session switching).
+  recapOpenSessionIds: Record<string, boolean>
+  // Whether a recap digest is being generated for a given session.
+  recapGeneratingSessionIds: Record<string, boolean>
 
   // [strajk-fork] Steward suggested next steps. All state is keyed by session
   // so the panel survives session switching and can be driven by background
@@ -444,6 +449,8 @@ interface ChatUIState {
   setSessionDigest: (sessionId: string, digest: SessionDigest) => void
   hasPendingDigest: (sessionId: string) => boolean
   getSessionDigest: (sessionId: string) => SessionDigest | undefined
+  setRecapOpen: (sessionId: string, open: boolean) => void
+  setRecapGenerating: (sessionId: string, generating: boolean) => void
 
   // Actions - Steward (suggested next steps) [strajk-fork]
   setStewardResult: (sessionId: string, result: StewardSuggestions) => void
@@ -519,10 +526,7 @@ interface ChatUIState {
     sessionId: string,
     toolCallId: string
   ) => boolean
-  consumeStreamingReplayUserInput: (
-    sessionId: string,
-    text: string
-  ) => boolean
+  consumeStreamingReplayUserInput: (sessionId: string, text: string) => boolean
   clearStreamingReplayContentBlocks: (sessionId: string) => void
 
   // Actions - Thinking content (session-based, for extended thinking)
@@ -809,6 +813,8 @@ export const useChatStore = create<ChatUIState>()(
       sendingSessionIds: {},
       pendingDigestSessionIds: {},
       sessionDigests: {},
+      recapOpenSessionIds: {},
+      recapGeneratingSessionIds: {},
       stewardResults: {},
       stewardOpenSessionIds: {},
       stewardGeneratingSessionIds: {},
@@ -1115,10 +1121,7 @@ export const useChatStore = create<ChatUIState>()(
                   },
                 }
               }
-              if (
-                status !== 'review' &&
-                sessionId in state.reviewingSessions
-              ) {
+              if (status !== 'review' && sessionId in state.reviewingSessions) {
                 const { [sessionId]: _, ...rest } = state.reviewingSessions
                 return { reviewingSessions: rest }
               }
@@ -1541,12 +1544,15 @@ export const useChatStore = create<ChatUIState>()(
 
       setSessionDigest: (sessionId, digest) =>
         set(
-          state => ({
-            sessionDigests: {
-              ...state.sessionDigests,
-              [sessionId]: digest,
-            },
-          }),
+          state => {
+            if (state.sessionDigests[sessionId] === digest) return state
+            return {
+              sessionDigests: {
+                ...state.sessionDigests,
+                [sessionId]: digest,
+              },
+            }
+          },
           undefined,
           'setSessionDigest'
         ),
@@ -1555,6 +1561,41 @@ export const useChatStore = create<ChatUIState>()(
         get().pendingDigestSessionIds[sessionId] ?? false,
 
       getSessionDigest: sessionId => get().sessionDigests[sessionId],
+
+      setRecapOpen: (sessionId, open) =>
+        set(
+          state => {
+            if ((state.recapOpenSessionIds[sessionId] ?? false) === open)
+              return state
+            return {
+              recapOpenSessionIds: {
+                ...state.recapOpenSessionIds,
+                [sessionId]: open,
+              },
+            }
+          },
+          undefined,
+          'setRecapOpen'
+        ),
+
+      setRecapGenerating: (sessionId, generating) =>
+        set(
+          state => {
+            if (
+              (state.recapGeneratingSessionIds[sessionId] ?? false) ===
+              generating
+            )
+              return state
+            return {
+              recapGeneratingSessionIds: {
+                ...state.recapGeneratingSessionIds,
+                [sessionId]: generating,
+              },
+            }
+          },
+          undefined,
+          'setRecapGenerating'
+        ),
 
       // Steward actions (suggested next steps) [strajk-fork]
       setStewardResult: (sessionId, result) =>
@@ -3652,10 +3693,8 @@ export const useChatStore = create<ChatUIState>()(
             } = state.pendingCodexCommandApprovalRequests
             const { [sessionId]: _cpr, ...pendingCodexPermissionRequests } =
               state.pendingCodexPermissionRequests
-            const {
-              [sessionId]: _opr,
-              ...pendingOpencodePermissionRequests
-            } = state.pendingOpencodePermissionRequests
+            const { [sessionId]: _opr, ...pendingOpencodePermissionRequests } =
+              state.pendingOpencodePermissionRequests
             const { [sessionId]: _cui, ...pendingCodexUserInputRequests } =
               state.pendingCodexUserInputRequests
             const {

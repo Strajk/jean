@@ -207,12 +207,7 @@ import {
 import { useAvailablePiModels } from '@/services/pi-cli'
 import { usePrStatus, usePrStatusEvents } from '@/services/pr-status'
 import type { PrDisplayStatus, CheckStatus } from '@/types/pr-status'
-import type {
-  QueuedMessage,
-  Session,
-  SessionDigest,
-  WorktreeSessions,
-} from '@/types/chat'
+import type { QueuedMessage, Session, WorktreeSessions } from '@/types/chat'
 import type { DiffRequest } from '@/types/git-diff'
 import {
   getEffectiveSessionWaiting,
@@ -1436,12 +1431,23 @@ export function ChatWindow({
     null
   )
 
-  // [strajk-fork] On-demand recap (RecapBanner) state. Driven by the open-recap
-  // event handler in useChatWindowEvents. See xx-recap-banner.md.
-  const [isRecapDialogOpen, setIsRecapDialogOpen] = useState(false)
-  const [recapDialogDigest, setRecapDialogDigest] =
-    useState<SessionDigest | null>(null)
-  const [isGeneratingRecap, setIsGeneratingRecap] = useState(false)
+  // [strajk-fork] On-demand recap (RecapBanner) state, read from the chat
+  // store keyed by the active session so the banner survives session
+  // switching. SessionChatModal remounts ChatWindow with
+  // key={currentSessionId}, so local useState would reset. Driven by the
+  // open-recap handler in useChatWindowEvents. See xx-recap-banner.md.
+  const isRecapDialogOpen = useChatStore(s =>
+    activeSessionId ? (s.recapOpenSessionIds[activeSessionId] ?? false) : false
+  )
+  const storedRecapDigest = useChatStore(s =>
+    activeSessionId ? (s.sessionDigests[activeSessionId] ?? null) : null
+  )
+  const recapDialogDigest = storedRecapDigest ?? session?.digest ?? null
+  const isGeneratingRecap = useChatStore(s =>
+    activeSessionId
+      ? (s.recapGeneratingSessionIds[activeSessionId] ?? false)
+      : false
+  )
 
   // [strajk-fork] Steward (StewardPanel) state, read from the chat store keyed by
   // the active session so it survives session switching and reflects background
@@ -2877,11 +2883,6 @@ export function ChatWindow({
     patchPreferences,
     handleSaveContext,
     handleLoadContext,
-    isRecapDialogOpen,
-    recapDialogDigest,
-    setRecapDialogDigest,
-    setIsRecapDialogOpen,
-    setIsGeneratingRecap,
     runScripts,
     hasPendingPlanApproval,
     pendingPlanMessage,
@@ -3238,8 +3239,11 @@ export function ChatWindow({
                         digest={recapDialogDigest}
                         isOpen={isRecapDialogOpen}
                         onClose={() => {
-                          setIsRecapDialogOpen(false)
-                          setRecapDialogDigest(null)
+                          if (activeSessionId) {
+                            useChatStore
+                              .getState()
+                              .setRecapOpen(activeSessionId, false)
+                          }
                         }}
                         isGenerating={isGeneratingRecap}
                       />

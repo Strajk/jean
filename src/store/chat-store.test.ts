@@ -550,8 +550,7 @@ describe('ChatStore', () => {
         input: { file_path: '/large-file.txt' },
       })
 
-      const toolCall =
-        useChatStore.getState().activeToolCalls['session-1']?.[0]
+      const toolCall = useChatStore.getState().activeToolCalls['session-1']?.[0]
       expect(toolCall?.name).toBe('Read')
       expect(toolCall?.input).toEqual({ file_path: '/large-file.txt' })
       expect(toolCall?.output).toBe('')
@@ -567,8 +566,7 @@ describe('ChatStore', () => {
         input: {},
       })
 
-      const toolCall =
-        useChatStore.getState().activeToolCalls['session-1']?.[0]
+      const toolCall = useChatStore.getState().activeToolCalls['session-1']?.[0]
       expect(toolCall?.name).toBe('Monitor')
       expect(toolCall?.output).toBeUndefined()
     })
@@ -583,8 +581,7 @@ describe('ChatStore', () => {
         input: { questions: [{ question: 'Continue?' }] },
       })
 
-      const toolCall =
-        useChatStore.getState().activeToolCalls['session-1']?.[0]
+      const toolCall = useChatStore.getState().activeToolCalls['session-1']?.[0]
       expect(toolCall?.name).toBe('question')
       expect(toolCall?.output).toBe('Answer questions?')
     })
@@ -769,9 +766,9 @@ describe('ChatStore', () => {
 
       store.setStreamingReplayContentBlocks('session-1', replayBlocks)
 
-      expect(
-        store.consumeStreamingReplayToolBlock('session-1', 'tool-1')
-      ).toBe(true)
+      expect(store.consumeStreamingReplayToolBlock('session-1', 'tool-1')).toBe(
+        true
+      )
       expect(store.consumeStreamingReplayText('session-1', 'After tool.')).toBe(
         ''
       )
@@ -802,9 +799,9 @@ describe('ChatStore', () => {
       store.addTextBlock('session-1', 'After tool.')
       store.setStreamingReplayContentBlocks('session-1', replayBlocks)
 
-      expect(store.consumeStreamingReplayText('session-1', 'Before tool. ')).toBe(
-        ''
-      )
+      expect(
+        store.consumeStreamingReplayText('session-1', 'Before tool. ')
+      ).toBe('')
       expect(store.consumeStreamingReplayToolBlock('session-1', 'tool-1')).toBe(
         true
       )
@@ -1691,6 +1688,70 @@ describe('ChatStore', () => {
       expect(
         useChatStore.getState().pendingFiles['session-1']?.map(file => file.id)
       ).toEqual(['file-current', 'file-linked'])
+    })
+  })
+
+  describe('on-demand recap banner', () => {
+    beforeEach(() => {
+      useChatStore.setState({
+        recapOpenSessionIds: {},
+        recapGeneratingSessionIds: {},
+        sessionDigests: {},
+      })
+    })
+
+    it('tracks open and generating flags per session', () => {
+      const { setRecapOpen, setRecapGenerating } = useChatStore.getState()
+
+      setRecapOpen('session-1', true)
+      setRecapGenerating('session-1', true)
+      setRecapOpen('session-2', true)
+      setRecapOpen('session-2', false)
+
+      expect(useChatStore.getState().recapOpenSessionIds['session-1']).toBe(
+        true
+      )
+      expect(
+        useChatStore.getState().recapGeneratingSessionIds['session-1']
+      ).toBe(true)
+      expect(useChatStore.getState().recapOpenSessionIds['session-2']).toBe(
+        false
+      )
+      expect(useChatStore.getState().recapOpenSessionIds['session-1']).toBe(
+        true
+      )
+    })
+
+    it('is a no-op when setting the same recap open flag again', () => {
+      const { setRecapOpen } = useChatStore.getState()
+      setRecapOpen('session-1', true)
+      const first = useChatStore.getState().recapOpenSessionIds
+
+      setRecapOpen('session-1', true)
+      expect(useChatStore.getState().recapOpenSessionIds).toBe(first)
+    })
+
+    it('is a no-op when setting the same recap generating flag again', () => {
+      const { setRecapGenerating } = useChatStore.getState()
+      setRecapGenerating('session-1', true)
+      const first = useChatStore.getState().recapGeneratingSessionIds
+
+      setRecapGenerating('session-1', true)
+      expect(useChatStore.getState().recapGeneratingSessionIds).toBe(first)
+    })
+
+    it('is a no-op when setting the same session digest again', () => {
+      const digest = {
+        chat_summary: 'Did the thing',
+        last_action: 'Wrote a test',
+        message_count: 2,
+      }
+      const { setSessionDigest } = useChatStore.getState()
+      setSessionDigest('session-1', digest)
+      const first = useChatStore.getState().sessionDigests
+
+      setSessionDigest('session-1', digest)
+      expect(useChatStore.getState().sessionDigests).toBe(first)
     })
   })
 })

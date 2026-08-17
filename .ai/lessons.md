@@ -38,6 +38,12 @@
 - Do not rename an integration while keeping the old transport assumptions. Reclassify the backend from its current documented protocol.
 - Do not install similarly named third-party packages. For Antigravity, use Google's official native installer and release manifest, not the unrelated npm package.
 
+## Session-scoped chrome cannot live in ChatWindow useState
+
+- `SessionChatModal` remounts `ChatWindow` with `key={currentSessionId}`. Local `useState` for banners/panels resets on every session switch.
+- Keep session-scoped UI (RecapBanner, StewardPanel, similar chrome) in the chat store keyed by session id, the same way Steward already does.
+- Capture the session id at request start so in-flight generation lands on the originating session if the user switches away.
+
 ## Register live and history parsers together
 
 - A new streaming backend needs two parser paths: the live response parser and the run-log reconstruction parser.

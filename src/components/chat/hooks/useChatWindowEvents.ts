@@ -37,10 +37,7 @@ interface UseChatWindowEventsParams {
   // Git diff
   gitStatus: { base_branch?: string; base_remote?: string } | null | undefined
   setDiffRequest: (
-    req:
-      | DiffRequest
-      | null
-      | ((prev: DiffRequest | null) => DiffRequest | null)
+    req: DiffRequest | null | ((prev: DiffRequest | null) => DiffRequest | null)
   ) => void
   // Auto-scroll
   isAtBottom: boolean
@@ -55,17 +52,10 @@ interface UseChatWindowEventsParams {
   // Context operations
   handleSaveContext: () => void
   handleLoadContext: () => void
-  // On-demand recap (open-recap event from magic modal / sidebar / shortcut).
-  // Drives the RecapBanner: generates/looks up a SessionDigest and surfaces it.
-  isRecapDialogOpen: boolean
-  recapDialogDigest: SessionDigest | null
-  setRecapDialogDigest: (d: SessionDigest | null) => void
-  setIsRecapDialogOpen: (open: boolean) => void
-  setIsGeneratingRecap: (g: boolean) => void
-  // [strajk-fork] Steward (open-steward event) drives the StewardPanel. All its
-  // state lives in the chat store keyed by session (so it survives session
-  // switching and can be driven by background generation), so no params are
-  // threaded here. See xx-steward.md.
+  // [strajk-fork] Recap (open-recap) and Steward (open-steward) both live in
+  // the chat store keyed by session, so the banner/panel survive session
+  // switching and can be driven by background generation. No recap/steward
+  // params are threaded here. See xx-recap-banner.md / xx-steward.md.
   // Run scripts
   runScripts: string[]
   // Plan approval (keyboard shortcuts)
@@ -112,11 +102,6 @@ export function useChatWindowEvents({
   patchPreferences,
   handleSaveContext,
   handleLoadContext,
-  isRecapDialogOpen,
-  recapDialogDigest,
-  setRecapDialogDigest,
-  setIsRecapDialogOpen,
-  setIsGeneratingRecap,
   runScripts,
   hasPendingPlanApproval,
   pendingPlanMessage,
@@ -536,18 +521,31 @@ export function useChatWindowEvents({
   // Create Recap (open-recap event / `r` shortcut). Generates an on-demand
   // SessionDigest and surfaces it via the RecapBanner (non-blocking). Reuses an
   // existing/cached digest when available; only regenerates when there are new
-  // messages. The isModal guard mirrors the plan handlers so the background
-  // ChatWindow doesn't double-fire when the SessionChatModal (its own
-  // ChatWindow instance) is the active surface. See xx-recap-banner.md.
+  // messages. All state is stored keyed by session, so the banner survives
+  // session switching (ChatWindow remounts with key={currentSessionId}) and
+  // generation lands on the originating session if the user switches away
+  // mid-request. The isModal guard mirrors the plan handlers so the background
+  // ChatWindow doesn't double-fire when the SessionChatModal is the active
+  // surface. See xx-recap-banner.md.
   useEffect(() => {
     const handleOpenRecap = async () => {
       if (!isModal && useUIStore.getState().sessionChatModalOpen) return
-      if (!activeSessionId) return
+      // Capture the session id now: the request must land on this session even
+      // if the user switches away before it resolves.
+      const sessionId = activeSessionId
+      if (!sessionId) return
+
+      const store = useChatStore.getState()
+      if (store.recapGeneratingSessionIds[sessionId]) return
+
+      const isOpen = store.recapOpenSessionIds[sessionId] ?? false
+      const cachedDigest = store.getSessionDigest(sessionId)
+      const existingDigest = cachedDigest ?? session?.digest ?? null
 
       // Banner already open: regenerate only if there are new messages.
-      if (isRecapDialogOpen) {
+      if (isOpen) {
         const currentCount = session?.messages.length ?? 0
-        const digestCount = recapDialogDigest?.message_count ?? 0
+        const digestCount = existingDigest?.message_count ?? 0
         if (currentCount <= digestCount) {
           toast.info('No new messages since last recap')
           return
@@ -555,13 +553,11 @@ export function useChatWindowEvents({
       }
 
       // Show a cached/persisted digest immediately when not already open.
-      const cachedDigest = useChatStore
-        .getState()
-        .getSessionDigest(activeSessionId)
-      const existingDigest = cachedDigest ?? session?.digest ?? null
-      if (existingDigest && !isRecapDialogOpen) {
-        setRecapDialogDigest(existingDigest)
-        setIsRecapDialogOpen(true)
+      if (existingDigest && !isOpen) {
+        if (!cachedDigest) {
+          store.setSessionDigest(sessionId, existingDigest)
+        }
+        store.setRecapOpen(sessionId, true)
         return
       }
 
@@ -571,45 +567,33 @@ export function useChatWindowEvents({
         return
       }
 
-      // Open the banner in a loading state and generate on-demand.
-      setRecapDialogDigest(null)
-      setIsRecapDialogOpen(true)
-      setIsGeneratingRecap(true)
+      store.setRecapOpen(sessionId, true)
+      store.setRecapGenerating(sessionId, true)
 
       try {
         const digest = await invoke<SessionDigest>('generate_session_digest', {
-          sessionId: activeSessionId,
+          sessionId,
         })
-        useChatStore.getState().markSessionNeedsDigest(activeSessionId)
-        useChatStore.getState().setSessionDigest(activeSessionId, digest)
+        const next = useChatStore.getState()
+        next.markSessionNeedsDigest(sessionId)
+        next.setSessionDigest(sessionId, digest)
         // Persist to disk (fire and forget) so it survives reload.
         invoke('update_session_digest', {
-          sessionId: activeSessionId,
+          sessionId,
           digest,
         }).catch(err => {
           logger.debug(`Failed to persist digest: ${err}`)
         })
-        setRecapDialogDigest(digest)
       } catch (error) {
-        setRecapDialogDigest(null)
-        setIsRecapDialogOpen(false)
+        useChatStore.getState().setRecapOpen(sessionId, false)
         toast.error(`Failed to generate recap: ${error}`)
       } finally {
-        setIsGeneratingRecap(false)
+        useChatStore.getState().setRecapGenerating(sessionId, false)
       }
     }
     window.addEventListener('open-recap', handleOpenRecap)
     return () => window.removeEventListener('open-recap', handleOpenRecap)
-  }, [
-    isModal,
-    activeSessionId,
-    session,
-    isRecapDialogOpen,
-    recapDialogDigest,
-    setRecapDialogDigest,
-    setIsRecapDialogOpen,
-    setIsGeneratingRecap,
-  ])
+  }, [isModal, activeSessionId, session])
 
   // [strajk-fork] Steward (open-steward event). Generates suggested next steps
   // via a one-shot read-only call. All state is stored keyed by session, so the
