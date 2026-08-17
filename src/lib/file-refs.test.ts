@@ -22,12 +22,19 @@ describe('parseHttpUrl', () => {
       'https://en.wikipedia.org/wiki/Foo_(bar)'
     )
     expect(parseHttpUrl('https://example.com).')).toBe('https://example.com')
+    expect(parseHttpUrl('www.example.com')).toBe('https://www.example.com')
+    expect(parseHttpUrl('www.example.com/docs')).toBe(
+      'https://www.example.com/docs'
+    )
+    expect(parseHttpUrl('<www.example.com>')).toBe('https://www.example.com')
+    expect(parseHttpUrl('www.example.com.')).toBe('https://www.example.com')
   })
 
   it('rejects non-http schemes and non-URLs', () => {
     expect(parseHttpUrl('javascript:alert(1)')).toBeNull()
     expect(parseHttpUrl('src/foo.ts')).toBeNull()
     expect(parseHttpUrl('github.com/org/repo')).toBeNull()
+    expect(parseHttpUrl('www.foo')).toBeNull()
   })
 })
 
@@ -92,6 +99,7 @@ describe('parsePathRef', () => {
     expect(
       parsePathRef('https://github.com/org/repo/blob/main/src/foo.ts')
     ).toBeNull()
+    expect(parsePathRef('www.example.com/src/foo.ts')).toBeNull()
   })
 })
 

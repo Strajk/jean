@@ -49,6 +49,8 @@ const ABSOLUTE_PATH_RE = /^(\/|[a-zA-Z]:[\\/])/
 // Current-user home only (`~`, `~/…`, `~\…`). `~other/…` is left alone.
 const HOME_PREFIX_RE = /^~(?=$|[/\\])/
 const HTTP_SCHEME_RE = /^https?:\/\//i
+// `www.example.com` — require a second dot so a lone `www.foo` stays inert.
+const WWW_HOST_RE = /^www\.[^\s./]+\.[^\s]+/i
 const TRAILING_UNSAFE = /[),.;:!?]+$/
 
 export function stripWrappers(input: string): string {
@@ -105,20 +107,29 @@ function splitTrailingUrlPunctuation(raw: string): string {
 }
 
 /**
- * Whole-token http(s) URL. Assistants often drop these in fences or inline
- * code (`curl https://…`); they must win over file-path matching so
- * `https://github.com/org/repo/blob/main/src/foo.ts` opens in the browser
- * instead of being treated as a local file.
+ * Whole-token http(s) or `www.` URL. Assistants often drop these in fences
+ * or inline code (`curl https://…`, `www.example.com`); they must win over
+ * file-path matching so `https://github.com/…/src/foo.ts` opens in the
+ * browser instead of being treated as a local file. Scheme-less `www.`
+ * tokens are opened as `https://www.…`.
  */
 export function parseHttpUrl(text: string): string | null {
-  const trimmed = stripWrappers(text)
-  if (!HTTP_SCHEME_RE.test(trimmed)) return null
-  const url = splitTrailingUrlPunctuation(trimmed)
-  if (!url || !HTTP_SCHEME_RE.test(url)) return null
+  const peeled = splitTrailingUrlPunctuation(stripWrappers(text))
+  if (!peeled) return null
+
+  let candidate = peeled
+  if (HTTP_SCHEME_RE.test(peeled)) {
+    // keep the written scheme
+  } else if (WWW_HOST_RE.test(peeled)) {
+    candidate = `https://${peeled}`
+  } else {
+    return null
+  }
+
   try {
-    const parsed = new URL(url)
+    const parsed = new URL(candidate)
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null
-    return url
+    return candidate
   } catch {
     return null
   }

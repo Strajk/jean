@@ -431,6 +431,19 @@ describe('Markdown', () => {
       expect(invokeMock).not.toHaveBeenCalled()
     })
 
+    it('opens a www. token as https in the browser', () => {
+      render(<Markdown>{'```text\nsee www.example.com/docs\n```'}</Markdown>)
+
+      fireEvent.click(screen.getByText('www.example.com/docs'), {
+        metaKey: true,
+      })
+
+      expect(openExternalMock).toHaveBeenCalledWith(
+        'https://www.example.com/docs'
+      )
+      expect(invokeMock).not.toHaveBeenCalled()
+    })
+
     it('does not open an http(s) token on a plain click', () => {
       render(<Markdown>{'```bash\ncurl https://example.com/path\n```'}</Markdown>)
 
@@ -471,6 +484,17 @@ describe('Markdown', () => {
       fireEvent.click(screen.getByText('https://example.com/docs'))
 
       expect(openExternalMock).toHaveBeenCalledWith('https://example.com/docs')
+      expect(invokeMock).not.toHaveBeenCalled()
+    })
+
+    it('opens an inline www. URL as https on a plain click', () => {
+      openExternalMock.mockClear()
+      invokeMock.mockClear()
+      render(<Markdown>{'See `www.example.com`.'}</Markdown>)
+
+      fireEvent.click(screen.getByText('www.example.com'))
+
+      expect(openExternalMock).toHaveBeenCalledWith('https://www.example.com')
       expect(invokeMock).not.toHaveBeenCalled()
     })
 
