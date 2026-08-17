@@ -165,7 +165,12 @@ export function flashMessageInViewport(
     const container = viewport.querySelector<HTMLElement>(
       `[data-message-id="${CSS.escape(messageId)}"]`
     )
-    const el = (container?.lastElementChild as HTMLElement | null) ?? container
+    // User prompts wrap the bubble plus a labeled-actions row (Copy, Restore)
+    // underneath. lastElementChild is that copy row — flash the marked bubble
+    // so the yellow ring hugs the prompt, not the buttons.
+    const el =
+      container?.querySelector<HTMLElement>('[data-message-bubble]') ??
+      container
     if (el) {
       el.classList.remove('jean-nav-flash')
       void el.offsetWidth

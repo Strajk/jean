@@ -1058,6 +1058,7 @@ export const MessageItem = memo(function MessageItem({
           data-message-role={message.role}
         >
           <div
+            data-message-bubble=""
             className={cn(
               'border rounded-lg px-3 py-2 min-w-0 max-w-full break-words [overflow-wrap:anywhere]',
               // dark: classes always undo the inversion under dark theme,

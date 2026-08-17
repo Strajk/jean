@@ -1,5 +1,11 @@
 # Lessons
 
+## User-prompt DOM: bubble first, copy/actions last
+
+- User messages wrap `data-message-id` around the prompt bubble **and** the labeled-actions row (Copy, Restore) underneath it.
+- `lastElementChild` of that wrapper is the copy/actions row, not the bubble. Flashing or measuring "the message" via last child highlights the buttons.
+- Target `[data-message-bubble]` (or the first content child). Do not assume last child is the bubble.
+
 ## Keep task tracking proportional
 
 - The project instructions require work to be tracked in `.ai/todo.md`, but do not expand it with excessive implementation detail.

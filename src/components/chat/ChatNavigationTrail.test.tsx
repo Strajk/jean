@@ -104,17 +104,20 @@ describe('ChatNavigationTrail', () => {
       return 0
     })
     const { viewport } = renderTrail()
-    // Mirror the user-message DOM: id on a wrapper, bubble as the last child.
+    // Mirror the user-message DOM: id on a wrapper, bubble first, then the
+    // labeled-actions row (Copy) underneath — last child must NOT flash.
     const wrapper = document.createElement('div')
     wrapper.setAttribute('data-message-id', 'u1')
     const bubble = document.createElement('div')
-    wrapper.appendChild(bubble)
+    bubble.setAttribute('data-message-bubble', '')
+    const copyRow = document.createElement('div')
+    wrapper.append(bubble, copyRow)
     viewport.appendChild(wrapper)
 
     fireEvent.click(screen.getByRole('button', { name: 'Jump to message 1' }))
-    // The bubble (last child), not the wrapper row, gets the flash.
     expect(bubble.classList.contains('jean-nav-flash')).toBe(true)
     expect(wrapper.classList.contains('jean-nav-flash')).toBe(false)
+    expect(copyRow.classList.contains('jean-nav-flash')).toBe(false)
   })
 
   it('renders one tick per user prompt', () => {

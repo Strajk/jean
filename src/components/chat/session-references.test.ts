@@ -207,12 +207,33 @@ describe('flashMessageInViewport', () => {
     const wrapper = document.createElement('div')
     wrapper.setAttribute('data-message-id', 'm1')
     const bubble = document.createElement('div')
-    wrapper.appendChild(bubble)
+    bubble.setAttribute('data-message-bubble', '')
+    const copyRow = document.createElement('div')
+    wrapper.append(bubble, copyRow)
     viewport.appendChild(wrapper)
 
     flashMessageInViewport(viewport, 'm1')
 
     expect(bubble.classList.contains('jean-nav-flash')).toBe(true)
+    expect(wrapper.classList.contains('jean-nav-flash')).toBe(false)
+    expect(copyRow.classList.contains('jean-nav-flash')).toBe(false)
+    vi.unstubAllGlobals()
+  })
+
+  it('falls back to the message wrapper when no bubble is marked', () => {
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+      cb(0)
+      return 0
+    })
+    const viewport = document.createElement('div')
+    const wrapper = document.createElement('div')
+    wrapper.setAttribute('data-message-id', 'a1')
+    wrapper.appendChild(document.createElement('div'))
+    viewport.appendChild(wrapper)
+
+    flashMessageInViewport(viewport, 'a1')
+
+    expect(wrapper.classList.contains('jean-nav-flash')).toBe(true)
     vi.unstubAllGlobals()
   })
 })
