@@ -89,6 +89,7 @@ export function findKeybindingAction(
   keybindings: KeybindingsMap
 ): KeybindingAction | null {
   for (const [action, binding] of Object.entries(keybindings)) {
+    if (!binding) continue
     if (binding === shortcut) return action as KeybindingAction
   }
 

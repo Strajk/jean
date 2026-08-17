@@ -28,6 +28,8 @@ const MIGRATED_KEYBINDINGS: Partial<
   toggle_browser: 'mod+alt+b', // Changed to 'mod+shift+backquote'
   // Changed to free CMD+SHIFT+T, then corrected to the serializer's modifier order.
   restore_last_archived: ['mod+shift+t', 'mod+alt+shift+t'],
+  // Unbound: too easy to fat-finger and it wipes the current transcript.
+  clear_session_context: 'mod+shift+k',
 }
 
 // Migrate keybindings: if a stored value matches an old default, use the new default
@@ -40,9 +42,9 @@ function migrateKeybindings(
   for (const [action, oldDefault] of Object.entries(MIGRATED_KEYBINDINGS)) {
     const oldDefaults = Array.isArray(oldDefault) ? oldDefault : [oldDefault]
     if (oldDefaults.includes(stored[action])) {
-      // User had the old default, update to new default
+      // User had the old default, update to new default ('' = unbound)
       const newDefault = DEFAULT_KEYBINDINGS[action]
-      if (newDefault) {
+      if (newDefault !== undefined) {
         migrated[action] = newDefault
       }
     }

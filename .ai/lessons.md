@@ -44,6 +44,12 @@
 - Keep session-scoped UI (RecapBanner, StewardPanel, similar chrome) in the chat store keyed by session id, the same way Steward already does.
 - Capture the session id at request start so in-flight generation lands on the originating session if the user switches away.
 
+## Destructive in-place actions should not ship a default chord
+
+- Wiping the current transcript (`clear_session_context`) is easy to fat-finger.
+- Leave the command in the palette and Settings; do not give it a default shortcut.
+- When unbinding a shipped default, add the old chord to `MIGRATED_KEYBINDINGS` so saved prefs drop it too. Empty-string new defaults must still apply (`if (newDefault !== undefined)`).
+
 ## Register live and history parsers together
 
 - A new streaming backend needs two parser paths: the live response parser and the run-log reconstruction parser.

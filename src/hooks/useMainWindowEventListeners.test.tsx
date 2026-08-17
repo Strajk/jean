@@ -292,6 +292,13 @@ describe('useMainWindowEventListeners terminal shortcuts', () => {
     )
   })
 
+  it('does not bind clear session context by default', () => {
+    expect(
+      findKeybindingAction('mod+shift+k', DEFAULT_KEYBINDINGS)
+    ).toBeNull()
+    expect(findKeybindingAction('', DEFAULT_KEYBINDINGS)).toBeNull()
+  })
+
   it('toggles the active actionable session unread state', async () => {
     const queryClient = new QueryClient()
     const session = {

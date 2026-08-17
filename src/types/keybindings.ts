@@ -169,7 +169,9 @@ export const DEFAULT_KEYBINDINGS: KeybindingsMap = {
   open_usage_dropdown: 'mod+u',
   search_chat: 'mod+f',
   toggle_zen_mode: 'mod+shift+z',
-  clear_session_context: 'mod+shift+k',
+  // Unbound by default: this wipes the current transcript in place, and
+  // Cmd+Shift+K is too easy to hit by accident. Bind it in Settings if wanted.
+  clear_session_context: '',
   switch_model_haiku: 'mod+semicolon',
   switch_model_sonnet: 'mod+quote',
   switch_model_opus: 'mod+backslash',
@@ -418,7 +420,7 @@ export const KEYBINDING_DEFINITIONS: KeybindingDefinition[] = [
     action: 'clear_session_context',
     label: 'Clear session context',
     description: 'Clear the current chat history and start with fresh context',
-    default_shortcut: 'mod+shift+k',
+    default_shortcut: '',
     category: 'chat',
   },
   {
