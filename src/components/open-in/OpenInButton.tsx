@@ -35,6 +35,13 @@ import {
 import { canOpenInEditor, canOpenNativeApps } from '@/lib/environment'
 import { useUIStore } from '@/store/ui-store'
 
+const OPEN_IN_ICONS = {
+  editor: Code,
+  terminal: Terminal,
+  finder: FolderOpen,
+  github: Github,
+} as const
+
 interface OpenInButtonProps {
   worktreePath: string
   branch?: string | null
@@ -127,32 +134,33 @@ export function OpenInButton({
     preferences?.editor,
     preferences?.terminal
   )
+  const DefaultIcon = OPEN_IN_ICONS[effectiveDefault] ?? Code
 
   if (!canEditor && !canNative) return null
 
   return (
-    <div
-      className={`hidden items-center rounded-md border border-border/50 bg-muted/50 sm:inline-flex ${className ?? ''}`}
-    >
+    <div className={`hidden items-center sm:inline-flex ${className ?? ''}`}>
       <Tooltip>
         <TooltipTrigger asChild>
           <Button
             variant="ghost"
-            className="h-7 rounded-r-none border-0 px-2.5 text-xs text-muted-foreground hover:text-foreground"
+            size="icon"
+            className="h-6 w-6 text-muted-foreground hover:text-foreground"
+            aria-label={`Open in ${defaultLabel}`}
             onClick={() => openAction(effectiveDefault)}
           >
-            Open in {defaultLabel}
+            <DefaultIcon className="h-3.5 w-3.5" />
           </Button>
         </TooltipTrigger>
         <TooltipContent>Open in {defaultLabel}</TooltipContent>
       </Tooltip>
-      <div className="h-4 w-px bg-border/50" />
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button
             variant="ghost"
             size="icon"
-            className="h-7 w-6 rounded-l-none border-0 px-0 text-muted-foreground hover:text-foreground"
+            className="h-6 w-4 text-muted-foreground hover:text-foreground"
+            aria-label="More Open in options"
           >
             <ChevronDown className="h-3 w-3" />
           </Button>

@@ -165,27 +165,28 @@ export function DevToolsDropdown({
   if (!import.meta.env.DEV || !defaultFlow) return null
 
   return (
-    <div className="hidden items-center rounded-md border border-border/50 bg-muted/50 sm:inline-flex">
+    <div className="hidden items-center sm:inline-flex">
       <Tooltip>
         <TooltipTrigger asChild>
           <Button
             variant="ghost"
-            className="h-7 rounded-r-none border-0 px-2.5 text-xs text-muted-foreground hover:text-foreground"
+            size="icon"
+            className="h-6 w-6 text-muted-foreground hover:text-foreground"
+            aria-label="AI dev"
             onClick={() => triggerFlow(defaultFlow)}
           >
-            <FlaskConical className="mr-1.5 h-3.5 w-3.5" />
-            AI dev
+            <FlaskConical className="h-3.5 w-3.5" />
           </Button>
         </TooltipTrigger>
         <TooltipContent>Inject provider dev test flows</TooltipContent>
       </Tooltip>
-      <div className="h-4 w-px bg-border/50" />
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button
             variant="ghost"
             size="icon"
-            className="h-7 w-6 rounded-l-none border-0 px-0 text-muted-foreground hover:text-foreground"
+            className="h-6 w-4 text-muted-foreground hover:text-foreground"
+            aria-label="More AI dev options"
           >
             <ChevronDown className="h-3 w-3" />
           </Button>

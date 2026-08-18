@@ -1,4 +1,4 @@
-import { Play, Star } from 'lucide-react'
+import { Play, ScrollText, Star } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -58,12 +58,11 @@ export function ScriptsButton({
       <DropdownMenuTrigger asChild>
         <Button
           variant="ghost"
-          size="sm"
-          className="h-7 gap-1.5 border border-border/50 bg-muted/50 px-2 text-xs text-muted-foreground hover:text-foreground"
+          size="icon"
+          className="h-6 w-6 text-muted-foreground hover:text-foreground"
           aria-label="Scripts"
         >
-          <Play className="h-3.5 w-3.5" />
-          <span className="hidden sm:inline">Scripts</span>
+          <ScrollText className="h-3.5 w-3.5" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-48">

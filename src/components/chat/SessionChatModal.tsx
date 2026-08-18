@@ -117,10 +117,6 @@ import {
   openChatTerminal,
 } from '@/lib/terminal-gesture'
 import {
-  MODAL_TERMINAL_PRIMARY_ROW_CLASS,
-  MODAL_TERMINAL_SECONDARY_ROW_CLASS,
-} from './modal-terminal-layout'
-import {
   getStackedBaseBranch,
   resolveStackedOnPr,
 } from './worktree-branch-badge'
@@ -1082,19 +1078,14 @@ export function SessionChatModal({
         <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
           {!zenMode && (
             <div className="shrink-0 border-b sm:text-left">
-              <div
-                className={cn(
-                  'flex items-center justify-between gap-2 px-4 py-2',
-                  MODAL_TERMINAL_PRIMARY_ROW_CLASS
-                )}
-              >
+              <div className="flex items-center justify-between gap-2 px-2 pb-1">
                 <div className="flex items-center gap-2 min-w-0">
                   <h2 className="text-sm font-medium min-w-0 flex-1 truncate">
                     {project && !isMobile && (
                       <span className="text-muted-foreground font-normal">
                         <button
                           type="button"
-                          className="hover:text-foreground transition-colors cursor-pointer text-foreground text-lg font-semibold"
+                          className="hover:text-foreground transition-colors cursor-pointer text-foreground font-semibold"
                           onClick={handleClose}
                         >
                           {project.name}
@@ -1175,7 +1166,7 @@ export function SessionChatModal({
                         <Button
                           variant="ghost"
                           size="sm"
-                          className="h-7 px-2 text-xs"
+                          className="h-6 w-6 p-0 text-muted-foreground hover:text-foreground"
                           aria-label={
                             zenMode ? 'Exit zen mode' : 'Enter zen mode'
                           }
@@ -1204,7 +1195,7 @@ export function SessionChatModal({
                   {!zenMode && (
                     <>
                       {/* Desktop: inline action buttons */}
-                      <div className="hidden sm:flex items-center gap-1">
+                      <div className="hidden sm:flex items-center gap-0.5">
                         <OpenInButton
                           worktreePath={worktreePath}
                           branch={worktree?.branch}
@@ -1228,7 +1219,7 @@ export function SessionChatModal({
                               <Button
                                 variant="ghost"
                                 size="sm"
-                                className="h-7 px-2 text-xs"
+                                className="h-6 w-6 p-0 text-muted-foreground hover:text-foreground"
                                 aria-label="Detach session"
                                 onClick={() =>
                                   void handleDetachSession(currentSession)
@@ -1245,7 +1236,7 @@ export function SessionChatModal({
                             <Button
                               variant="ghost"
                               size="sm"
-                              className="h-7 px-2 text-xs"
+                              className="h-6 w-6 p-0 text-muted-foreground hover:text-foreground"
                               aria-label="Toggle terminal"
                               onClick={() => {
                                 useTerminalStore
@@ -1269,7 +1260,7 @@ export function SessionChatModal({
                               <Button
                                 variant="ghost"
                                 size="sm"
-                                className="h-7 px-2 text-xs"
+                                className="h-6 w-6 p-0 text-muted-foreground hover:text-foreground"
                                 aria-label="Toggle browser"
                                 onClick={() => {
                                   useBrowserStore
@@ -1289,7 +1280,7 @@ export function SessionChatModal({
                               <Button
                                 variant="ghost"
                                 size="sm"
-                                className="h-7 px-2 text-xs"
+                                className="h-6 w-6 p-0 text-muted-foreground hover:text-foreground"
                                 aria-label="Run"
                                 onClick={handleRun}
                               >
@@ -1317,7 +1308,7 @@ export function SessionChatModal({
                                 <Button
                                   variant="ghost"
                                   size="sm"
-                                  className="h-7 rounded-r-none px-2 text-xs"
+                                  className="h-6 w-6 rounded-r-none p-0 text-muted-foreground hover:text-foreground"
                                   aria-label="Run first command"
                                   onClick={handleRun}
                                 >
@@ -1342,7 +1333,7 @@ export function SessionChatModal({
                                 <Button
                                   variant="ghost"
                                   size="sm"
-                                  className="h-7 rounded-l-none border-l border-border/50 px-1 text-xs"
+                                  className="h-6 w-4 rounded-l-none p-0 text-muted-foreground hover:text-foreground"
                                   aria-label="Choose run command"
                                 >
                                   <ChevronDown className="h-3 w-3" />
@@ -1363,7 +1354,7 @@ export function SessionChatModal({
                           </div>
                         )}
                       </div>
-                      <ModalCloseButton onClick={handleClose} />
+                      <ModalCloseButton size="sm" onClick={handleClose} />
                     </>
                   )}
                 </div>
@@ -1373,12 +1364,7 @@ export function SessionChatModal({
 
           {/* Session tabs — hidden in zen mode for an immersive chat surface */}
           {!zenMode && sessions.length > 0 && (
-            <div
-              className={cn(
-                'relative flex shrink-0 items-center gap-0.5 border-b pr-4',
-                MODAL_TERMINAL_SECONDARY_ROW_CLASS
-              )}
-            >
+            <div className="relative flex shrink-0 items-center gap-0.5 border-b pr-2">
               {hasWaitingLeft && (
                 <button
                   type="button"

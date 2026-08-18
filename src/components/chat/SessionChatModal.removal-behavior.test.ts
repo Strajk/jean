@@ -108,7 +108,9 @@ describe('SessionChatModal removal behavior', () => {
     expect(source).not.toContain('{!(zenMode && isMobile) && (')
     expect(source).toContain('{!zenMode && sessions.length > 0 && (')
     expect(source).toContain('{!zenMode && (')
-    expect(source).toContain('<ModalCloseButton onClick={handleClose} />')
+    expect(source).toContain(
+      '<ModalCloseButton size="sm" onClick={handleClose} />'
+    )
   })
 
   it('uses terminal-like square tab styling for session header tabs', () => {

@@ -46,7 +46,7 @@ describe('ScriptsButton', () => {
     expect(onRun).toHaveBeenCalledWith(mocks.scripts[1])
   })
 
-  it('uses the same muted styling as the neighboring toolbar buttons', () => {
+  it('uses a compact icon-only trigger like the neighboring toolbar buttons', () => {
     render(
       <ScriptsButton
         projectId="project-1"
@@ -55,11 +55,10 @@ describe('ScriptsButton', () => {
       />
     )
 
-    expect(screen.getByRole('button', { name: 'Scripts' })).toHaveClass(
-      'border-border/50',
-      'bg-muted/50',
-      'text-muted-foreground'
-    )
+    const trigger = screen.getByRole('button', { name: 'Scripts' })
+    expect(trigger).toHaveClass('h-6', 'w-6', 'text-muted-foreground')
+    expect(trigger).not.toHaveClass('border-border/50', 'bg-muted/50')
+    expect(trigger).not.toHaveTextContent('Scripts')
   })
 
   it('is hidden when package.json has no scripts', () => {
