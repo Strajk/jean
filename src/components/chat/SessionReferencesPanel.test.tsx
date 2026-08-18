@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen } from '@testing-library/react'
 import { chatQueryKeys, useSessionTranscript } from '@/services/chat'
+import type * as ChatService from '@/services/chat'
 import { useChatStore } from '@/store/chat-store'
 import { useUIStore } from '@/store/ui-store'
 import type { ChatMessage, Session } from '@/types/chat'
@@ -16,7 +17,7 @@ vi.mock('@/lib/clipboard', () => ({
 }))
 
 vi.mock('@/services/chat', async importOriginal => {
-  const actual = await importOriginal()
+  const actual = await importOriginal<typeof ChatService>()
   return {
     ...actual,
     useSessionTranscript: vi.fn(() => ({

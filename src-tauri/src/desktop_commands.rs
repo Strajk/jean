@@ -196,7 +196,7 @@ pub async fn open_worktree_in_finder(
     worktree_path: String,
     reveal: Option<bool>,
 ) -> Result<(), String> {
-    jean_core::projects::open_path_in_finder(worktree_path, reveal.unwrap_or(false)).await
+    jean_core::open_path_in_finder(worktree_path, reveal.unwrap_or(false)).await
 }
 
 #[tauri::command]
@@ -207,7 +207,7 @@ pub async fn open_log_directory(app: AppHandle) -> Result<(), String> {
         .map_err(|error| error.to_string())?
         .to_string_lossy()
         .into_owned();
-    jean_core::projects::open_path_in_finder(path, false).await
+    jean_core::open_path_in_finder(path, false).await
 }
 
 #[tauri::command]
@@ -216,7 +216,7 @@ pub async fn open_project_worktrees_folder(
     project_id: String,
 ) -> Result<(), String> {
     let path = jean_core::get_project_worktrees_folder(&runtime.0, &project_id)?;
-    jean_core::projects::open_path_in_finder(path.to_string_lossy().into_owned(), false).await
+    jean_core::open_path_in_finder(path.to_string_lossy().into_owned(), false).await
 }
 
 #[tauri::command]
