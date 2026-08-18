@@ -10,8 +10,8 @@ use serde_json::{json, Value};
 use tauri::AppHandle;
 
 use crate::jean_mcp_core::{
-    next_depth, JEAN_MCP_DEPTH_ENV, JEAN_MCP_SESSION_ENV, JEAN_MCP_SOCKET_ENV, JEAN_MCP_STDIO_ARG,
-    JEAN_MCP_TOKEN_ENV,
+    linear_tools_env_value, next_depth, JEAN_MCP_DEPTH_ENV, JEAN_MCP_LINEAR_TOOLS_ENV,
+    JEAN_MCP_SESSION_ENV, JEAN_MCP_SOCKET_ENV, JEAN_MCP_STDIO_ARG, JEAN_MCP_TOKEN_ENV,
 };
 
 /// Build the `{"jean": {...}}` MCP server entry for injection.
@@ -45,6 +45,7 @@ pub async fn build_jean_mcp_entry(app: &AppHandle, session_id: &str) -> Option<V
                 JEAN_MCP_TOKEN_ENV: token,
                 JEAN_MCP_SESSION_ENV: session_id,
                 JEAN_MCP_DEPTH_ENV: depth,
+                JEAN_MCP_LINEAR_TOOLS_ENV: linear_tools_env_value(prefs.jean_mcp_linear_tools_enabled),
             }
         }
     }))

@@ -6,8 +6,8 @@
 //! - Every write is backed up, validated, and committed via same-directory rename.
 
 use crate::jean_mcp_core::{
-    JEAN_MCP_DEPTH_ENV, JEAN_MCP_SESSION_ENV, JEAN_MCP_SOCKET_ENV, JEAN_MCP_STDIO_ARG,
-    JEAN_MCP_TOKEN_ENV,
+    linear_tools_env_value, JEAN_MCP_DEPTH_ENV, JEAN_MCP_LINEAR_TOOLS_ENV, JEAN_MCP_SESSION_ENV,
+    JEAN_MCP_SOCKET_ENV, JEAN_MCP_STDIO_ARG, JEAN_MCP_TOKEN_ENV,
 };
 use once_cell::sync::Lazy;
 use serde::Serialize;
@@ -77,6 +77,7 @@ pub struct JeanMcpEntry {
     pub command: String,
     pub socket: String,
     pub token: String,
+    pub linear_tools: bool,
 }
 
 impl JeanMcpEntry {
@@ -90,6 +91,10 @@ impl JeanMcpEntry {
         );
         env.insert(JEAN_MCP_DEPTH_ENV.into(), "0".into());
         env.insert(JEAN_MCP_MODE_ENV.into(), self.mode.as_str().into());
+        env.insert(
+            JEAN_MCP_LINEAR_TOOLS_ENV.into(),
+            linear_tools_env_value(self.linear_tools).into(),
+        );
         env
     }
 
@@ -153,6 +158,10 @@ impl JeanMcpEntry {
         env.insert(JEAN_MCP_SESSION_ENV, self.mode.session_label().into());
         env.insert(JEAN_MCP_DEPTH_ENV, "0".into());
         env.insert(JEAN_MCP_MODE_ENV, self.mode.as_str().into());
+        env.insert(
+            JEAN_MCP_LINEAR_TOOLS_ENV,
+            linear_tools_env_value(self.linear_tools).into(),
+        );
         table["env"] = toml_edit::value(env);
         table["enabled"] = toml_edit::value(true);
         toml_edit::Item::Table(table)
@@ -160,7 +169,7 @@ impl JeanMcpEntry {
 
     pub fn codex_snippet(&self) -> String {
         format!(
-            "[mcp_servers.{}]\ncommand = \"{}\"\nargs = [\"{}\"]\nenv = {{ {} = \"{}\", {} = \"{}\", {} = \"{}\", {} = \"0\", {} = \"{}\" }}\nenabled = true\n",
+            "[mcp_servers.{}]\ncommand = \"{}\"\nargs = [\"{}\"]\nenv = {{ {} = \"{}\", {} = \"{}\", {} = \"{}\", {} = \"0\", {} = \"{}\", {} = \"{}\" }}\nenabled = true\n",
             self.server_name,
             escape_toml_string(&self.command),
             JEAN_MCP_STDIO_ARG,
@@ -173,6 +182,8 @@ impl JeanMcpEntry {
             JEAN_MCP_DEPTH_ENV,
             JEAN_MCP_MODE_ENV,
             self.mode.as_str(),
+            JEAN_MCP_LINEAR_TOOLS_ENV,
+            linear_tools_env_value(self.linear_tools),
         )
     }
 
@@ -241,6 +252,10 @@ pub async fn build_current_entry(
     app: AppHandle,
     mode: JeanMcpInstallMode,
 ) -> Result<JeanMcpEntry, String> {
+    let prefs = crate::load_preferences(app.clone()).await.ok();
+    let linear_tools = prefs
+        .map(|prefs| prefs.jean_mcp_linear_tools_enabled)
+        .unwrap_or(false);
     let (running, socket_path, token) = crate::jean_mcp_socket::get_socket_status(app).await;
     if !running {
         return Err("Jean MCP socket is not running".to_string());
@@ -255,6 +270,7 @@ pub async fn build_current_entry(
         command,
         socket,
         token,
+        linear_tools,
     })
 }
 
@@ -494,6 +510,7 @@ mod antigravity_tests {
             command: "/Applications/Jean.app/jean".to_string(),
             socket: "/tmp/jean.sock".to_string(),
             token: "secret".to_string(),
+            linear_tools: false,
         };
 
         install_antigravity_at(path.clone(), &entry).expect("install");
@@ -1058,6 +1075,7 @@ mod tests {
             command: "/tmp/Jean Dev.app/Contents/MacOS/jean".to_string(),
             socket: "/tmp/jean.sock".to_string(),
             token: "tok".to_string(),
+            linear_tools: false,
         }
     }
 
@@ -1195,6 +1213,10 @@ mod tests {
             .and_then(|servers| servers.get("jean"))
             .is_some());
         assert!(parsed.get("mcp").is_none());
+        assert_eq!(
+            parsed["mcpServers"]["jean"]["env"][JEAN_MCP_LINEAR_TOOLS_ENV],
+            "0"
+        );
     }
 
     #[test]

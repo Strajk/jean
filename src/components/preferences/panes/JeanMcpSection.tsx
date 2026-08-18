@@ -337,6 +337,32 @@ export const JeanMcpSection: React.FC = () => {
         </div>
 
         {enabled && (
+          <div className="flex flex-col gap-1 rounded-md border px-4 py-3">
+            <div className="flex items-center gap-3">
+              <Switch
+                id="jean-mcp-linear-tools"
+                checked={preferences?.jean_mcp_linear_tools_enabled ?? false}
+                onCheckedChange={checked =>
+                  patchPreferences.mutate({
+                    jean_mcp_linear_tools_enabled: checked,
+                  })
+                }
+              />
+              <Label
+                htmlFor="jean-mcp-linear-tools"
+                className="cursor-pointer"
+              >
+                Expose Linear tools
+              </Label>
+            </div>
+            <p className="pl-11 text-xs text-muted-foreground">
+              Advertise Jean&apos;s project-scoped Linear API-key tools. Leave
+              off if you use Claude.ai Linear or another Linear MCP.
+            </p>
+          </div>
+        )}
+
+        {enabled && (
           <>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">

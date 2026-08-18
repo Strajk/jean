@@ -1,5 +1,12 @@
 # Lessons
 
+## Jean MCP must not isolate Claude onto --strict-mcp-config
+
+- `--strict-mcp-config` makes `--mcp-config` exclusive and drops Claude.ai connectors, plugin MCPs, and `~/.claude.json` servers.
+- Jean-spawned Claude should add Jean MCP on top of Claude's native set.
+- `list_linear_issues` is Jean's API-key GraphQL wrapper scoped by a Jean project id, not Linear's OAuth connector. Do not advertise it unless `jean_mcp_linear_tools_enabled` is on.
+
+
 ## User-prompt DOM: bubble first, copy/actions last
 
 - User messages wrap `data-message-id` around the prompt bubble **and** the labeled-actions row (Copy, Restore) underneath it.

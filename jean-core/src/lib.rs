@@ -440,6 +440,8 @@ pub struct AppPreferences {
     pub auto_update_ai_backends: bool, // Automatically update AI backend CLIs when a new version is detected
     #[serde(default = "default_jean_mcp_enabled")]
     pub jean_mcp_enabled: bool, // Expose Jean MCP server to spawned CLIs through explicit CLI config entries
+    #[serde(default)]
+    pub jean_mcp_linear_tools_enabled: bool, // Advertise Jean's Linear API-key tools over MCP (default off; not Claude.ai Linear)
     #[serde(default = "default_jean_mcp_max_depth")]
     pub jean_mcp_max_depth: u32, // Max recursive spawn depth via Jean MCP (default 3)
     #[serde(default = "default_jean_mcp_rate_limit")]
@@ -1385,6 +1387,32 @@ mod tests {
 
         let prefs: AppPreferences = serde_json::from_value(prefs_json).unwrap();
         assert!(!prefs.jean_mcp_enabled);
+    }
+
+    #[test]
+    fn app_preferences_default_jean_mcp_linear_tools_disabled() {
+        assert!(!AppPreferences::default().jean_mcp_linear_tools_enabled);
+
+        let mut prefs_json = serde_json::to_value(AppPreferences::default()).unwrap();
+        prefs_json
+            .as_object_mut()
+            .unwrap()
+            .remove("jean_mcp_linear_tools_enabled");
+
+        let prefs: AppPreferences = serde_json::from_value(prefs_json).unwrap();
+        assert!(!prefs.jean_mcp_linear_tools_enabled);
+    }
+
+    #[test]
+    fn app_preferences_preserves_explicit_jean_mcp_linear_tools_enabled() {
+        let mut prefs_json = serde_json::to_value(AppPreferences::default()).unwrap();
+        prefs_json
+            .as_object_mut()
+            .unwrap()
+            .insert("jean_mcp_linear_tools_enabled".to_string(), json!(true));
+
+        let prefs: AppPreferences = serde_json::from_value(prefs_json).unwrap();
+        assert!(prefs.jean_mcp_linear_tools_enabled);
     }
 
     #[test]
@@ -2929,6 +2957,7 @@ impl Default for AppPreferences {
             terminal_background_custom: None,
             auto_update_ai_backends: default_auto_update_ai_backends(),
             jean_mcp_enabled: default_jean_mcp_enabled(),
+            jean_mcp_linear_tools_enabled: false,
             jean_mcp_max_depth: default_jean_mcp_max_depth(),
             jean_mcp_rate_limit_per_minute: default_jean_mcp_rate_limit(),
             sidebar_group_by_status: default_sidebar_group_by_status(),
@@ -4221,6 +4250,7 @@ async fn get_jean_mcp_config_snippet(app: AppHandle) -> Result<JeanMcpSnippet, S
             command,
             socket: socket.clone(),
             token: token.clone(),
+            linear_tools: prefs.jean_mcp_linear_tools_enabled,
         }),
         _ => None,
     };

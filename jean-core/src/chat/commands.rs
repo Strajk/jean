@@ -3749,8 +3749,9 @@ pub async fn send_chat_message(
     let thread_parallel_prompt = parallel_execution_prompt.clone();
     let thread_ai_language = ai_language.clone();
     // Always inject Jean MCP for backends that honor runtime mcp_config.
-    // Claude uses --mcp-config/--strict-mcp-config; Grok/Cursor use the same
-    // JSON to decide which servers (including jean) stay enabled for the turn.
+    // Claude uses additive --mcp-config (no --strict-mcp-config) so Claude.ai
+    // connectors and plugin MCPs stay loaded; Grok/Cursor use the same JSON
+    // to decide which servers (including jean) stay enabled for the turn.
     // Without this, fire-and-forget magic sends that omit frontend mcpConfig
     // would leave Jean MCP disabled (especially Grok, which disables all
     // discovered servers when the enabled set is empty).

@@ -1138,12 +1138,15 @@ fn append_mcp_config_args(args: &mut Vec<String>, mcp_config: Option<&str>) {
 
     args.push("--mcp-config".to_string());
     args.push(config.to_string());
-    args.push("--strict-mcp-config".to_string());
+    // Do not pass --strict-mcp-config. That flag makes --mcp-config exclusive
+    // and drops Claude.ai connectors, plugin MCPs, and ~/.claude.json servers
+    // (https://code.claude.com/docs/en/cli-reference). Jean should add its
+    // own server on top of Claude's native MCP set.
 
-    // Auto-allow all tools from configured MCP servers. Claude CLI has accepted
-    // both the server-level form and the wildcard form across releases; include
-    // both so non-interactive `--print` runs can actually execute MCP calls
-    // instead of stopping after emitting a tool_use that Jean cannot approve.
+    // Auto-allow MCP tools in non-interactive `--print` so Jean cannot get
+    // stuck on a prompt it cannot answer. Allow the servers named in this
+    // JSON plus a wildcard for Claude-native servers that were not copied
+    // into --mcp-config (claude.ai Linear, plugins, user-scope servers).
     if let Ok(parsed) = serde_json::from_str::<serde_json::Value>(config) {
         if let Some(servers) = parsed.get("mcpServers").and_then(|v| v.as_object()) {
             for server_name in servers.keys() {
@@ -1154,6 +1157,8 @@ fn append_mcp_config_args(args: &mut Vec<String>, mcp_config: Option<&str>) {
             }
         }
     }
+    args.push("--allowedTools".to_string());
+    args.push("mcp__*".to_string());
 }
 
 /// Execute Claude CLI in detached mode.
@@ -2961,10 +2966,17 @@ mod tests {
         append_mcp_config_args(&mut args, Some(config));
 
         assert!(args.contains(&"--mcp-config".to_string()));
-        assert!(args.contains(&"--strict-mcp-config".to_string()));
+        assert!(
+            !args.contains(&"--strict-mcp-config".to_string()),
+            "Jean must not isolate Claude onto --mcp-config; Claude.ai connectors and plugin MCPs have to stay loaded"
+        );
         assert!(args.contains(&"mcp__jean-dev".to_string()));
         assert!(args.contains(&"mcp__jean-dev__*".to_string()));
         assert!(args.contains(&"mcp__github".to_string()));
         assert!(args.contains(&"mcp__github__*".to_string()));
+        assert!(
+            args.contains(&"mcp__*".to_string()),
+            "Claude-native MCP servers not copied into --mcp-config still need --print auto-allow"
+        );
     }
 }

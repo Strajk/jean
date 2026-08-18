@@ -19,6 +19,7 @@ pub const JEAN_MCP_SOCKET_ENV: &str = "JEAN_MCP_SOCKET";
 pub const JEAN_MCP_TOKEN_ENV: &str = "JEAN_MCP_TOKEN";
 pub const JEAN_MCP_SESSION_ENV: &str = "JEAN_MCP_SESSION";
 pub const JEAN_MCP_DEPTH_ENV: &str = "JEAN_MCP_DEPTH";
+pub const JEAN_MCP_LINEAR_TOOLS_ENV: &str = "JEAN_MCP_LINEAR_TOOLS";
 
 const RATE_LIMIT_WINDOW: Duration = Duration::from_secs(60);
 const RATE_LIMITED_TOOLS: &[&str] = &[
@@ -94,6 +95,39 @@ pub fn initialize_result() -> Value {
 
 pub fn tools_list_result() -> Value {
     json!({ "tools": tool_registry() })
+}
+
+pub fn linear_tools_enabled_from_env() -> bool {
+    matches!(
+        std::env::var(JEAN_MCP_LINEAR_TOOLS_ENV)
+            .unwrap_or_default()
+            .to_ascii_lowercase()
+            .as_str(),
+        "1" | "true" | "yes"
+    )
+}
+
+pub fn linear_tools_env_value(enabled: bool) -> &'static str {
+    if enabled {
+        "1"
+    } else {
+        "0"
+    }
+}
+
+fn linear_tools_disabled_error() -> ToolError {
+    ToolError::invalid_params(
+        "Jean Linear MCP tools are disabled. Enable them in Preferences → MCP Servers → Jean MCP, or use your Claude Linear connector.",
+    )
+}
+
+fn arguments_request_linear_identifier(arguments: &Value) -> bool {
+    arguments
+        .get("linearIssueIdentifier")
+        .or_else(|| arguments.get("linear_issue_identifier"))
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .is_some_and(|s| !s.is_empty())
 }
 
 #[derive(Debug)]
@@ -198,6 +232,10 @@ pub fn handle_protocol_message(
 }
 
 pub fn tool_registry() -> Value {
+    tool_registry_with_linear(linear_tools_enabled_from_env())
+}
+
+pub fn tool_registry_with_linear(include_linear: bool) -> Value {
     // Split into multiple json! arrays so the macro does not hit recursion_limit.
     let mut tools = tool_registry_core().as_array().cloned().unwrap_or_default();
     if let Some(session) = tool_registry_session().as_array() {
@@ -206,7 +244,42 @@ pub fn tool_registry() -> Value {
     if let Some(ship) = tool_registry_ship_loop().as_array() {
         tools.extend(ship.iter().cloned());
     }
+    if !include_linear {
+        strip_linear_mcp_tools(&mut tools);
+    }
     Value::Array(tools)
+}
+
+fn strip_linear_mcp_tools(tools: &mut Vec<Value>) {
+    tools.retain(|tool| {
+        tool.get("name").and_then(|name| name.as_str()) != Some("list_linear_issues")
+    });
+    if let Some(create_worktree) = tools
+        .iter_mut()
+        .find(|tool| tool.get("name").and_then(|name| name.as_str()) == Some("create_worktree"))
+    {
+        if let Some(properties) = create_worktree
+            .pointer_mut("/inputSchema/properties")
+            .and_then(|value| value.as_object_mut())
+        {
+            properties.remove("linearIssueIdentifier");
+        }
+        if let Some(description) = create_worktree
+            .get("description")
+            .and_then(|value| value.as_str())
+        {
+            let without_linear = description
+                .replace(
+                    ", linearIssueIdentifier (e.g. \"PLA-215\") for a Linear issue, or ghsaId",
+                    ", or ghsaId",
+                )
+                .replace(
+                    "issue/PR/Linear issue/security advisory",
+                    "issue/PR/security advisory",
+                );
+            create_worktree["description"] = Value::String(without_linear);
+        }
+    }
 }
 
 fn tool_registry_core() -> Value {
@@ -281,6 +354,12 @@ pub async fn call_tool(
         return Err(ToolError::internal(
             "Jean MCP is disabled. Enable it in Preferences > MCP Servers.",
         ));
+    }
+    if !prefs.jean_mcp_linear_tools_enabled
+        && (name == "list_linear_issues"
+            || (name == "create_worktree" && arguments_request_linear_identifier(&arguments)))
+    {
+        return Err(linear_tools_disabled_error());
     }
 
     if RATE_LIMITED_TOOLS.contains(&name) {
@@ -2564,11 +2643,42 @@ mod tests {
 
     #[test]
     fn create_worktree_schema_exposes_linear_identifier() {
-        let tools = tool_registry();
+        let tools = tool_registry_with_linear(true);
         let create_worktree = find_tool(&tools, "create_worktree");
         assert_eq!(
             create_worktree["inputSchema"]["properties"]["linearIssueIdentifier"]["type"], "string",
             "create_worktree must expose a linearIssueIdentifier input"
+        );
+    }
+
+    #[test]
+    fn tool_registry_omits_linear_tools_by_default() {
+        let tools = tool_registry_with_linear(false);
+        let names: std::collections::HashSet<&str> = tools
+            .as_array()
+            .expect("tools array")
+            .iter()
+            .filter_map(|item| item.get("name").and_then(|name| name.as_str()))
+            .collect();
+        assert!(
+            !names.contains("list_linear_issues"),
+            "list_linear_issues must stay hidden unless Linear MCP tools are enabled"
+        );
+        let create_worktree = find_tool(&tools, "create_worktree");
+        assert!(
+            create_worktree["inputSchema"]["properties"]
+                .get("linearIssueIdentifier")
+                .is_none(),
+            "create_worktree must not advertise Linear identifiers when Linear MCP tools are off"
+        );
+        let description = create_worktree["description"].as_str().unwrap_or_default();
+        assert!(
+            !description.contains("linearIssueIdentifier"),
+            "create_worktree description must not mention Linear when the tools are off"
+        );
+        assert!(
+            !description.contains("Linear issue"),
+            "create_worktree description must not mention Linear when the tools are off"
         );
     }
 
@@ -2590,6 +2700,22 @@ mod tests {
                 || description.contains("security advisories"),
             "create_worktree description must mention security advisories"
         );
+    }
+
+    #[test]
+    fn arguments_request_linear_identifier_detects_camel_and_snake() {
+        assert!(arguments_request_linear_identifier(&json!({
+            "linearIssueIdentifier": "PLA-215"
+        })));
+        assert!(arguments_request_linear_identifier(&json!({
+            "linear_issue_identifier": " PLA-215 "
+        })));
+        assert!(!arguments_request_linear_identifier(&json!({
+            "linearIssueIdentifier": "  "
+        })));
+        assert!(!arguments_request_linear_identifier(
+            &json!({ "projectId": "abc" })
+        ));
     }
 
     #[test]
@@ -3196,7 +3322,7 @@ mod tests {
 
     #[test]
     fn tool_registry_includes_security_and_linear_issue_tools() {
-        let tools = tool_registry();
+        let tools = tool_registry_with_linear(true);
         let names: std::collections::HashSet<&str> = tools
             .as_array()
             .expect("tools array")
@@ -3232,7 +3358,7 @@ mod tests {
 
     #[test]
     fn security_advisory_and_linear_schemas_require_project_id() {
-        let tools = tool_registry();
+        let tools = tool_registry_with_linear(true);
         let list_security_advisories = find_tool(&tools, "list_security_advisories");
         let list_linear_issues = find_tool(&tools, "list_linear_issues");
 

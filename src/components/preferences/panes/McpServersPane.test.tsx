@@ -35,6 +35,7 @@ vi.mock('@/services/preferences', () => ({
       http_server_enabled: true,
       jean_mcp_max_depth: 3,
       jean_mcp_rate_limit_per_minute: 20,
+      jean_mcp_linear_tools_enabled: false,
       default_enabled_mcp_servers: [],
       known_mcp_servers: [],
     },
@@ -197,5 +198,21 @@ describe('McpServersPane Jean MCP install', () => {
     expect(
       screen.getByRole('button', { name: /add automatically/i })
     ).toBeInTheDocument()
+  })
+
+  it('toggles Jean Linear MCP tools independently of the master switch', async () => {
+    const user = userEvent.setup()
+    renderPane()
+
+    const linearSwitch = await screen.findByRole('switch', {
+      name: /expose linear tools/i,
+    })
+    expect(linearSwitch).not.toBeChecked()
+
+    await user.click(linearSwitch)
+
+    expect(mocks.patchPreferencesMutate).toHaveBeenCalledWith({
+      jean_mcp_linear_tools_enabled: true,
+    })
   })
 })
