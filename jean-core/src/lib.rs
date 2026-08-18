@@ -450,16 +450,6 @@ pub struct AppPreferences {
     pub terminal_word_wrap: bool, // Terminal word wrap (default: true, false = horizontal scroll with wide cols)
     #[serde(default)]
     pub invert_user_messages: bool, // Invert user message color in light theme for higher contrast (default: false)
-    // [strajk-fork] Linear backend selector — "pat" (default, personal API key) or "mcporter"
-    // (shell out to the user's authed mcporter Linear MCP). See xx-linear-mcporter.md.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub linear_backend: Option<String>,
-    // [strajk-fork] Team key/name passed to mcporter's `list_issues` (mcporter doesn't accept team UUIDs).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub linear_mcporter_team: Option<String>,
-    // [strajk-fork] Optional absolute path to `mcporter` binary. None = lookup on PATH.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub linear_mcporter_binary: Option<String>,
     #[serde(default = "default_highlight_thread_backend")]
     pub highlight_thread_backend: String, // Backend for "Ask about this" + Steward (when steward_backend is unset)
     #[serde(default = "default_simplify_shell_tool_commands")]
@@ -2944,9 +2934,6 @@ impl Default for AppPreferences {
             sidebar_group_by_status: default_sidebar_group_by_status(),
             terminal_word_wrap: default_terminal_word_wrap(),
             invert_user_messages: false,
-            linear_backend: None,
-            linear_mcporter_team: None,
-            linear_mcporter_binary: None,
             highlight_thread_backend: default_highlight_thread_backend(),
             simplify_shell_tool_commands: default_simplify_shell_tool_commands(),
             group_tool_calls_enabled: default_group_tool_calls_enabled(),
