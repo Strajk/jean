@@ -20,13 +20,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
+import { DockedRightPanel } from '@/components/layout/DockedRightPanel'
 import { invoke } from '@/lib/transport'
-import { useUIStore } from '@/store/ui-store'
-import { useChatStore } from '@/store/chat-store'
-import { useProjectsStore } from '@/store/projects-store'
 import { logger } from '@/lib/logger'
 import { cn } from '@/lib/utils'
 import { scratchpadQueryKeys } from '@/services/scratchpads'
+import { useChatStore } from '@/store/chat-store'
+import { useProjectsStore } from '@/store/projects-store'
+import { useUIStore } from '@/store/ui-store'
 
 const AUTOSAVE_DEBOUNCE_MS = 400
 
@@ -205,15 +206,7 @@ export function Scratchpad() {
           visible — a scratchpad is meant to sit alongside the conversation,
           not replace it. */}
       <div className="fixed inset-0 z-40" onClick={close} aria-hidden="true" />
-      <div
-        role="dialog"
-        aria-label={heading}
-        className={cn(
-          'fixed right-4 bottom-4 top-16 z-50 flex w-[min(560px,calc(100vw-2rem))] flex-col',
-          'rounded-lg border border-border bg-popover text-popover-foreground shadow-2xl'
-        )}
-        onClick={e => e.stopPropagation()}
-      >
+      <DockedRightPanel aria-label={heading} onClick={e => e.stopPropagation()}>
         <header className="flex items-center justify-between gap-2 border-b border-border px-3 py-2">
           <div className="flex flex-col">
             <span className="text-sm font-medium">{heading}</span>
@@ -262,7 +255,7 @@ export function Scratchpad() {
             </footer>
           </>
         )}
-      </div>
+      </DockedRightPanel>
     </>
   )
 }

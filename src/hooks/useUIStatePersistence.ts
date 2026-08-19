@@ -1,4 +1,5 @@
 import { useEffect, useRef, useCallback, useState } from 'react'
+import { clampDockedRightPanelWidth } from '@/components/layout/docked-right-panel'
 import { useUIState, useSaveUIState } from '@/services/ui-state'
 import { useProjects } from '@/services/projects'
 import { useProjectsStore } from '@/store/projects-store'
@@ -150,6 +151,7 @@ export function useUIStatePersistence() {
       leftSidebarVisible,
       fileBrowserSize,
       fileBrowserVisible,
+      dockedRightPanelWidth,
       zenMode,
       sessionTerminalIds,
       sessionPrimarySurface,
@@ -206,6 +208,7 @@ export function useUIStatePersistence() {
       left_sidebar_visible: leftSidebarVisible,
       file_browser_size: fileBrowserSize,
       file_browser_visible: fileBrowserVisible,
+      docked_right_panel_width: dockedRightPanelWidth,
       zen_mode: zenMode,
       active_session_ids: activeSessionIds,
       input_drafts: inputDrafts,
@@ -359,6 +362,14 @@ export function useUIStatePersistence() {
         visible: uiState.file_browser_visible,
       })
       useUIStore.getState().setFileBrowserVisible(uiState.file_browser_visible)
+    }
+
+    if (uiState.docked_right_panel_width != null) {
+      useUIStore
+        .getState()
+        .setDockedRightPanelWidth(
+          clampDockedRightPanelWidth(uiState.docked_right_panel_width)
+        )
     }
 
     if (uiState.zen_mode !== undefined) {
@@ -1073,6 +1084,7 @@ export function useUIStatePersistence() {
     let prevLeftSidebarVisible = useUIStore.getState().leftSidebarVisible
     let prevFileBrowserSize = useUIStore.getState().fileBrowserSize
     let prevFileBrowserVisible = useUIStore.getState().fileBrowserVisible
+    let prevDockedRightPanelWidth = useUIStore.getState().dockedRightPanelWidth
     let prevZenMode = useUIStore.getState().zenMode
     let prevSessionTerminalIds = useUIStore.getState().sessionTerminalIds
     let prevSessionPrimarySurface = useUIStore.getState().sessionPrimarySurface
@@ -1164,6 +1176,8 @@ export function useUIStatePersistence() {
         state.fileBrowserSize !== prevFileBrowserSize
       const fileBrowserVisibilityChanged =
         state.fileBrowserVisible !== prevFileBrowserVisible
+      const dockedRightPanelWidthChanged =
+        state.dockedRightPanelWidth !== prevDockedRightPanelWidth
       const zenModeChanged = state.zenMode !== prevZenMode
       const sessionTerminalIdsChanged =
         state.sessionTerminalIds !== prevSessionTerminalIds
@@ -1177,6 +1191,7 @@ export function useUIStatePersistence() {
         visibilityChanged ||
         fileBrowserSizeChanged ||
         fileBrowserVisibilityChanged ||
+        dockedRightPanelWidthChanged ||
         zenModeChanged ||
         sessionTerminalIdsChanged ||
         sessionPrimarySurfaceChanged ||
@@ -1186,6 +1201,7 @@ export function useUIStatePersistence() {
         prevLeftSidebarVisible = state.leftSidebarVisible
         prevFileBrowserSize = state.fileBrowserSize
         prevFileBrowserVisible = state.fileBrowserVisible
+        prevDockedRightPanelWidth = state.dockedRightPanelWidth
         prevZenMode = state.zenMode
         prevSessionTerminalIds = state.sessionTerminalIds
         prevSessionPrimarySurface = state.sessionPrimarySurface

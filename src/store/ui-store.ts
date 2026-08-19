@@ -93,6 +93,11 @@ interface UIState {
   fileBrowserVisible: boolean
   /** File browser width in pixels, persisted across sessions */
   fileBrowserSize: number
+  /**
+   * Shared width for docked right-edge overlays (scratchpad, ephemeral,
+   * session references). Drag the left handle to resize.
+   */
+  dockedRightPanelWidth: number
   /** Absolute path of file open in the global FileContentModal (null = closed) */
   viewingFilePath: string | null
   rightSidebarVisible: boolean
@@ -220,6 +225,7 @@ interface UIState {
   toggleFileBrowser: () => void
   setFileBrowserVisible: (visible: boolean) => void
   setFileBrowserSize: (size: number) => void
+  setDockedRightPanelWidth: (width: number) => void
   setViewingFilePath: (path: string | null) => void
   toggleRightSidebar: () => void
   setRightSidebarVisible: (visible: boolean) => void
@@ -384,6 +390,7 @@ export const useUIStore = create<UIState>()(
       leftSidebarSize: 250, // Default width in pixels
       fileBrowserVisible: false,
       fileBrowserSize: 280,
+      dockedRightPanelWidth: 480, // Shared overlay width; see DockedRightPanel
       viewingFilePath: null,
       rightSidebarVisible: false,
       commandPaletteOpen: false,
@@ -546,6 +553,16 @@ export const useUIStore = create<UIState>()(
             state.fileBrowserSize === size ? state : { fileBrowserSize: size },
           undefined,
           'setFileBrowserSize'
+        ),
+
+      setDockedRightPanelWidth: width =>
+        set(
+          state =>
+            state.dockedRightPanelWidth === width
+              ? state
+              : { dockedRightPanelWidth: width },
+          undefined,
+          'setDockedRightPanelWidth'
         ),
 
       setViewingFilePath: path =>

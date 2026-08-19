@@ -7,9 +7,9 @@
 // visible text (not a notes pad). Click opens the URL; the jump icon (or
 // Alt/Opt-click) scrolls to the first message that mentioned it.
 //
-// Styled like the session scratchpad / ephemeral panel: docked right edge,
-// pinned below the titlebar. Non-modal (no click-outside backdrop) so you can
-// jump to a message and keep reading.
+// Styled like the session scratchpad / ephemeral panel: docked flush to the
+// right edge, horizontally resizable. Non-modal (no click-outside backdrop)
+// so you can jump to a message and keep reading.
 
 import {
   useCallback,
@@ -21,10 +21,10 @@ import {
 import { hashKey, useQueryClient } from '@tanstack/react-query'
 import { Copy, Link2, Loader2, Locate, X } from 'lucide-react'
 import { toast } from 'sonner'
+import { DockedRightPanel } from '@/components/layout/DockedRightPanel'
 import { chatQueryKeys, useSessionTranscript } from '@/services/chat'
 import { copyToClipboard } from '@/lib/clipboard'
 import { isNativeApp } from '@/lib/environment'
-import { cn } from '@/lib/utils'
 import { useChatStore } from '@/store/chat-store'
 import { useUIStore } from '@/store/ui-store'
 import type { Session } from '@/types/chat'
@@ -188,14 +188,7 @@ export function SessionReferencesPanel() {
   if (!open) return null
 
   return (
-    <div
-      role="dialog"
-      aria-label="Session references"
-      className={cn(
-        'fixed right-4 bottom-4 top-16 z-50 flex w-[min(480px,calc(100vw-2rem))] flex-col',
-        'rounded-lg border border-border bg-popover text-popover-foreground shadow-2xl'
-      )}
-    >
+    <DockedRightPanel aria-label="Session references">
       <header className="flex items-center justify-between gap-2 border-b border-border px-3 py-2">
         <div className="flex min-w-0 flex-col">
           <span className="flex items-center gap-1.5 text-sm font-medium">
@@ -267,6 +260,6 @@ export function SessionReferencesPanel() {
           jump icon or Opt-click → source message
         </footer>
       )}
-    </div>
+    </DockedRightPanel>
   )
 }

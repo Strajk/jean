@@ -25,6 +25,7 @@ describe('UIStore', () => {
       rightSidebarVisible: false,
       commandPaletteOpen: false,
       preferencesOpen: false,
+      dockedRightPanelWidth: 480,
       autoOpenSessionWorktreeIds: new Set(),
       pendingAutoOpenSessionIds: {},
     })
@@ -37,6 +38,17 @@ describe('UIStore', () => {
     expect(state.commandPaletteOpen).toBe(false)
     expect(state.preferencesOpen).toBe(false)
     expect(state.seenFailedWorkflowRunIds).toEqual([])
+    expect(state.dockedRightPanelWidth).toBe(480)
+  })
+
+  it('does not churn subscribers on a no-op docked panel width', () => {
+    useUIStore.setState({ dockedRightPanelWidth: 480 })
+    const before = useUIStore.getState()
+    useUIStore.getState().setDockedRightPanelWidth(480)
+    expect(useUIStore.getState()).toBe(before)
+
+    useUIStore.getState().setDockedRightPanelWidth(640)
+    expect(useUIStore.getState().dockedRightPanelWidth).toBe(640)
   })
 
   it('marks failed workflow runs as seen without no-op churn', () => {

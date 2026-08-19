@@ -3018,6 +3018,10 @@ pub struct UIState {
     #[serde(default)]
     pub file_browser_visible: Option<bool>,
 
+    /// Shared width for docked right-edge overlays (scratchpad, ephemeral, references)
+    #[serde(default)]
+    pub docked_right_panel_width: Option<f64>,
+
     /// Whether the session chat is using the reduced-chrome zen layout
     #[serde(default)]
     pub zen_mode: Option<bool>,
@@ -3243,6 +3247,7 @@ impl Default for UIState {
             left_sidebar_visible: None,
             file_browser_size: None,
             file_browser_visible: None,
+            docked_right_panel_width: None,
             zen_mode: None,
             active_session_ids: std::collections::HashMap::new(),
             input_drafts: std::collections::HashMap::new(),

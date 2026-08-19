@@ -7,9 +7,10 @@
 // the run keeps going in the background and is waiting when you return).
 //
 // Styled to match the Session scratchpad: a docked, right-edge panel (not a
-// floating/draggable card), pinned below the titlebar. Unlike the scratchpad it
-// is NON-modal (no click-outside backdrop) so you can keep reading the original
-// conversation while Grok works. Cmd+D toggles it / fires a new run.
+// floating/draggable card), flush to the window edge and horizontally
+// resizable. Unlike the scratchpad it is NON-modal (no click-outside backdrop)
+// so you can keep reading the original conversation while Grok works. Cmd+D
+// toggles it / fires a new run.
 //
 // Three states: loading (prompt + elapsed time), done (markdown + Discard),
 // error (message). Close (X) hides for this session but keeps the result;
@@ -20,7 +21,7 @@ import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Loader2, X, Trash2, Zap } from 'lucide-react'
 import { Markdown } from '@/components/ui/markdown'
-import { cn } from '@/lib/utils'
+import { DockedRightPanel } from '@/components/layout/DockedRightPanel'
 import { isNativeApp } from '@/lib/environment'
 import { useEphemeralStore } from '@/store/ephemeral-store'
 
@@ -63,14 +64,7 @@ export function EphemeralPanel({ activeSessionId }: EphemeralPanelProps) {
   return createPortal(
     // Docked right-edge panel (matches the Session scratchpad). z-50 sits above
     // chat content; non-modal (no backdrop) so the conversation stays readable.
-    <div
-      role="dialog"
-      aria-label="Ephemeral prompt result"
-      className={cn(
-        'fixed right-4 bottom-4 top-16 z-50 flex w-[min(480px,calc(100vw-2rem))] flex-col',
-        'rounded-lg border border-border bg-popover text-popover-foreground shadow-2xl'
-      )}
-    >
+    <DockedRightPanel aria-label="Ephemeral prompt result">
       <header className="flex items-center justify-between gap-2 border-b border-border px-3 py-2">
         <div className="flex flex-col min-w-0">
           <span className="flex items-center gap-1.5 text-sm font-medium">
@@ -135,7 +129,7 @@ export function EphemeralPanel({ activeSessionId }: EphemeralPanelProps) {
           </div>
         )}
       </div>
-    </div>,
+    </DockedRightPanel>,
     document.body
   )
 }
