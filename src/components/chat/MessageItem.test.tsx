@@ -109,7 +109,7 @@ describe('MessageItem', () => {
     expect(screen.queryByText('Prompt sent')).not.toBeInTheDocument()
   })
 
-  it('makes http(s) URLs in user prompts clickable without markdown-formatting the rest', () => {
+  it('renders markdown in user prompts, including clickable http(s) URLs', () => {
     render(
       <MessageItem
         {...baseProps}
@@ -118,7 +118,7 @@ describe('MessageItem', () => {
           session_id: 'session-1',
           role: 'user',
           content:
-            'Look at https://github.com/org/repo/issues/12 and *keep stars*',
+            'Look at https://github.com/org/repo/issues/12 and **keep stars**',
           timestamp: 1,
           tool_calls: [],
         }}
@@ -132,7 +132,30 @@ describe('MessageItem', () => {
       'href',
       'https://github.com/org/repo/issues/12'
     )
-    expect(screen.getByText(/and \*keep stars\*/)).toBeVisible()
+    const strong = screen.getByText('keep stars')
+    expect(strong.tagName).toBe('STRONG')
+  })
+
+  it('renders lists and preserves single newlines in user prompts', () => {
+    const { container } = render(
+      <MessageItem
+        {...baseProps}
+        message={{
+          id: 'user-1',
+          session_id: 'session-1',
+          role: 'user',
+          content: 'please fix foo\nand also bar\n\n- one\n- two',
+          timestamp: 1,
+          tool_calls: [],
+        }}
+      />
+    )
+
+    expect(container.querySelector('br')).not.toBeNull()
+    const items = container.querySelectorAll('li')
+    expect(items).toHaveLength(2)
+    expect(items[0]).toHaveTextContent('one')
+    expect(items[1]).toHaveTextContent('two')
   })
 
   it('hides prompt metadata and message actions in zen mode', () => {
@@ -679,10 +702,10 @@ describe('MessageItem', () => {
     expect(bubble).toBeTruthy()
     expect(bubble?.className).toContain('min-w-0')
 
-    const text = screen.getByText(/Investigate the failed GitHub Actions/)
-    expect(text.className).toContain('overflow-wrap:anywhere')
-    expect(text.className).toContain('break-words')
-    expect(text.className).toContain('min-w-0')
+    const markdown = bubble?.querySelector('.markdown')
+    expect(markdown?.className).toContain('overflow-wrap:anywhere')
+    expect(markdown?.className).toContain('break-words')
+    expect(markdown?.className).toContain('min-w-0')
     expect(screen.getByText(new RegExp(longUrl))).toBeInTheDocument()
   })
 

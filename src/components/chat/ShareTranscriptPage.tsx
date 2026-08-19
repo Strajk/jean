@@ -2,7 +2,6 @@
 // See xx-session-share.md.
 import { useEffect, useRef, useState } from 'react'
 import { Markdown } from '@/components/ui/markdown'
-import { cn } from '@/lib/utils'
 
 interface SharedTool {
   name: string
@@ -153,12 +152,10 @@ export function ShareTranscriptPage({ token }: { token: string }) {
                   {entry.text}
                 </Markdown>
               ) : (
-                <div
-                  className={cn(
-                    'whitespace-pre-wrap rounded-lg bg-muted/70 px-3 py-2 text-sm'
-                  )}
-                >
-                  {entry.text}
+                <div className="rounded-lg bg-muted/70 px-3 py-2 text-sm">
+                  <Markdown readonly variant="user" breaks>
+                    {entry.text}
+                  </Markdown>
                 </div>
               ))}
           </article>

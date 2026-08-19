@@ -7,7 +7,6 @@ import { useForkSessionAtMessage } from '@/services/chat'
 import { normalizePath } from '@/lib/path-utils'
 import { copyToClipboard } from '@/lib/clipboard'
 import { Markdown } from '@/components/ui/markdown'
-import { LinkifiedText } from './linkified-text'
 import { MessageThreadContextMenu } from './message-thread-context-menu'
 import { MessageEditOverlay } from './MessageEditOverlay'
 import { overlayAfterSave } from '@/lib/message-edit-overlay'
@@ -1042,9 +1041,15 @@ export const MessageItem = memo(function MessageItem({
                   {!fallbackPrePlanText && durationBadge}
                 </>
               ) : message.role === 'user' ? (
-                <div className="min-w-0 whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
-                  <LinkifiedText text={displayedProse} />
-                </div>
+                <Markdown
+                  variant="user"
+                  breaks
+                  messageId={message.id}
+                  sessionId={sessionId}
+                  className="min-w-0 break-words [overflow-wrap:anywhere]"
+                >
+                  {displayedProse}
+                </Markdown>
               ) : (
                 <>
                   <Markdown

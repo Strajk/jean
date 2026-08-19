@@ -18,6 +18,7 @@ import rehypeRaw from 'rehype-raw'
 import remarkGfm from 'remark-gfm'
 import remend from 'remend'
 import { remarkFixInterruptedLists } from '@/lib/remark-fix-interrupted-lists'
+import { remarkSoftBreaks } from '@/lib/remark-soft-breaks'
 import { Copy, Check, Table, ListChecks } from 'lucide-react'
 import { toast } from 'sonner'
 import { copyToClipboard } from '@/lib/clipboard'
@@ -159,13 +160,25 @@ function linkifyFileRefs(text: string): ReactNode {
 
 // Memoize the (potentially large) tokenization per code block so streaming
 // re-renders of a message don't re-scan unchanged blocks.
-function InlineCode({ children }: { children: ReactNode }) {
+function InlineCode({
+  children,
+  subtle = false,
+}: {
+  children: ReactNode
+  /** User bubbles: tint from the bubble text so invert stays readable. */
+  subtle?: boolean
+}) {
   const readonly = useContext(MarkdownReadonlyContext)
   return (
     <code
       className={cn(
-        'rounded-md bg-muted px-1.5 py-0.5 text-[0.875em]',
-        !readonly && 'cursor-pointer hover:bg-muted/70'
+        subtle
+          ? 'rounded px-1 py-px font-mono text-[0.9em] bg-current/10'
+          : 'rounded-md bg-muted px-1.5 py-0.5 text-[0.875em]',
+        !readonly &&
+          (subtle
+            ? 'cursor-pointer hover:bg-current/15'
+            : 'cursor-pointer hover:bg-muted/70')
       )}
       onClick={
         readonly
@@ -211,13 +224,18 @@ interface MarkdownProps {
   streaming?: boolean
   className?: string
   /** Rendering context (tool-call keeps the same ordered-list gutter as chat). */
-  variant?: 'chat' | 'tool-call'
+  variant?: 'chat' | 'tool-call' | 'user'
   /** Chat message ID — enables per-table checklist persistence when set */
   messageId?: string
   /** Owning session ID — required alongside messageId for checklist persistence */
   sessionId?: string
   /** Smaller mobile heading + spacing for narrow modal contexts */
   compact?: boolean
+  /**
+   * Treat leftover single newlines as hard breaks. User prompts used to
+   * render with pre-wrap, so casual line breaks should still show.
+   */
+  breaks?: boolean
   /**
    * Public/read-only render: same markdown, but no Jean file-open / diff
    * clicks. Used by the shared transcript page.
@@ -813,10 +831,92 @@ const compactComponents: Components = {
   ),
 }
 
+// User bubbles are narrow and may invert colors in light theme. Inherit the
+// bubble text color (no text-foreground) so invert keeps working, and keep
+// headings small so `# Title` does not explode the bubble.
+const userComponents: Components = {
+  ...components,
+  h1: ({ children }) => (
+    <div className="mt-3 mb-2 text-base font-bold first:mt-0">{children}</div>
+  ),
+  h2: ({ children }) => (
+    <div className="mt-3 mb-1.5 text-sm font-semibold first:mt-0">
+      {children}
+    </div>
+  ),
+  h3: ({ children }) => (
+    <div className="mt-2.5 mb-1 text-sm font-semibold first:mt-0">
+      {children}
+    </div>
+  ),
+  h4: ({ children }) => (
+    <div className="mt-2 mb-1 text-sm font-medium first:mt-0">{children}</div>
+  ),
+  h5: ({ children }) => (
+    <div className="mt-2 mb-0.5 text-sm font-medium first:mt-0">{children}</div>
+  ),
+  h6: ({ children }) => (
+    <div className="mt-2 mb-0.5 text-xs font-medium first:mt-0 opacity-80">
+      {children}
+    </div>
+  ),
+  p: ({ children }) => (
+    <p className="my-1.5 leading-relaxed first:mt-0 last:mb-0 whitespace-pre-wrap [font-variant-ligatures:none]">
+      {children}
+    </p>
+  ),
+  ul: ({ children, className, ...props }) => (
+    <ul
+      {...props}
+      className={cn('my-2 pl-5 list-disc list-outside space-y-1', className)}
+    >
+      {children}
+    </ul>
+  ),
+  ol: ({ children, className, ...props }) => (
+    <ol
+      {...props}
+      className={cn('my-2 pl-6 list-decimal list-outside space-y-1', className)}
+    >
+      {children}
+    </ol>
+  ),
+  blockquote: ({ children }) => (
+    <blockquote className="my-2 border-l-2 border-current/30 pl-3 py-0.5 italic">
+      {children}
+    </blockquote>
+  ),
+  a: ({ href, children }) => (
+    <a
+      href={href}
+      className="underline underline-offset-2 hover:opacity-80"
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      {children}
+    </a>
+  ),
+  // `bg-muted` chips wash out on inverted (dark) user bubbles. Tint from
+  // currentColor so light and inverted bubbles stay readable.
+  code: ({ children, className }) => {
+    const text = extractText(children)
+    const isBlock = className?.startsWith('language-') || text.includes('\n')
+    if (isBlock) {
+      return <CodeBlockContent text={text} className={className} />
+    }
+    return <InlineCode subtle>{children}</InlineCode>
+  },
+}
+
 // Module-level plugin arrays keep references stable across renders.
 // remarkFixInterruptedLists runs after GFM so task lists are already parsed,
 // then nests orphan sibling ULs under the preceding OL item (issue #200).
 const remarkPlugins = [remarkGfm, remarkFixInterruptedLists]
+const remarkPluginsWithBreaks = [
+  remarkGfm,
+  remarkFixInterruptedLists,
+  remarkSoftBreaks,
+]
 // rehype-raw re-parses the full accumulated text as HTML on every render —
 // the dominant per-frame cost while streaming — so streaming mode skips it
 // and only completed (non-streaming) renders apply it.
@@ -835,6 +935,7 @@ const Markdown = memo(function Markdown({
   sessionId,
   compact = false,
   readonly = false,
+  breaks = false,
 }: MarkdownProps) {
   // Apply remend preprocessing for streaming content to auto-close incomplete
   // markdown. remend strips a single trailing space (incomplete-markdown
@@ -860,11 +961,13 @@ const Markdown = memo(function Markdown({
     ? variant === 'tool-call'
       ? toolCallStreamingComponents
       : streamingComponents
-    : compact
-      ? compactComponents
-      : variant === 'tool-call'
-        ? toolCallComponents
-        : components
+    : variant === 'user'
+      ? userComponents
+      : compact
+        ? compactComponents
+        : variant === 'tool-call'
+          ? toolCallComponents
+          : components
 
   return (
     <div className={cn('markdown leading-relaxed break-words', className)}>
@@ -872,7 +975,7 @@ const Markdown = memo(function Markdown({
         <MarkdownTableContext.Provider value={contextValue}>
           <ReactMarkdown
             components={componentsToUse}
-            remarkPlugins={remarkPlugins}
+            remarkPlugins={breaks ? remarkPluginsWithBreaks : remarkPlugins}
             rehypePlugins={streaming ? undefined : rehypePlugins}
           >
             {content}

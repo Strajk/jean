@@ -1,8 +1,8 @@
 import { useMemo, type ReactNode } from 'react'
 
 /**
- * User prompts stay plain text (no markdown headings/lists), but http(s) URLs
- * and `[label](url)` links should still be clickable like assistant replies.
+ * Lightweight URL / `[label](url)` linker for surfaces that are not
+ * markdown (search snippets, etc.). Sent user prompts use `<Markdown>`.
  * External clicks are handled by `useExternalLinkInterceptor`.
  */
 const MARKDOWN_LINK_RE = /\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/gi

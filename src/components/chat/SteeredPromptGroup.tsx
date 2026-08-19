@@ -18,7 +18,7 @@ import {
   extractSkillPaths,
   stripAllMarkers,
 } from './message-content-utils'
-import { LinkifiedText } from './linkified-text'
+import { Markdown } from '@/components/ui/markdown'
 
 /**
  * Right-aligned card grouping one or more user prompts that were steered
@@ -142,9 +142,13 @@ export const SteeredPromptGroup = memo(function SteeredPromptGroup({
               )}
 
               {displayText && (
-                <div className="min-w-0 whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
-                  <LinkifiedText text={displayText} />
-                </div>
+                <Markdown
+                  variant="user"
+                  breaks
+                  className="min-w-0 break-words [overflow-wrap:anywhere]"
+                >
+                  {displayText}
+                </Markdown>
               )}
             </div>
           )

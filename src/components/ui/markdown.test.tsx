@@ -416,7 +416,9 @@ describe('Markdown', () => {
     it('opens an http(s) token in the browser on Cmd/Ctrl+click', () => {
       render(
         <Markdown>
-          {'```bash\ncurl https://github.com/org/repo/blob/main/src/foo.ts\n```'}
+          {
+            '```bash\ncurl https://github.com/org/repo/blob/main/src/foo.ts\n```'
+          }
         </Markdown>
       )
 
@@ -445,7 +447,9 @@ describe('Markdown', () => {
     })
 
     it('does not open an http(s) token on a plain click', () => {
-      render(<Markdown>{'```bash\ncurl https://example.com/path\n```'}</Markdown>)
+      render(
+        <Markdown>{'```bash\ncurl https://example.com/path\n```'}</Markdown>
+      )
 
       fireEvent.click(screen.getByText('https://example.com/path'))
 
@@ -595,6 +599,43 @@ describe('Markdown', () => {
 
       expect(screen.getByLabelText('Copy code')).toBeInTheDocument()
       expect(screen.queryByLabelText('Copy diagram source')).toBeNull()
+    })
+  })
+
+  describe('user prompts', () => {
+    it('renders emphasis, lists, and hard line breaks', () => {
+      const { container } = render(
+        <Markdown variant="user" breaks>
+          {'please fix **foo**\nand also bar\n\n- one\n- two'}
+        </Markdown>
+      )
+
+      expect(screen.getByText('foo').tagName).toBe('STRONG')
+      expect(container.querySelector('br')).not.toBeNull()
+      const items = container.querySelectorAll('li')
+      expect(items).toHaveLength(2)
+      expect(items[0]).toHaveTextContent('one')
+      expect(items[1]).toHaveTextContent('two')
+    })
+
+    it('does not turn single newlines into breaks unless breaks is set', () => {
+      const { container } = render(
+        <Markdown variant="user">{'please fix foo\nand also bar'}</Markdown>
+      )
+
+      expect(container.querySelector('br')).toBeNull()
+      expect(container.textContent).toMatch(/please fix foo\s+and also bar/)
+    })
+
+    it('styles inline code with a currentColor tint instead of muted chips', () => {
+      const { container } = render(
+        <Markdown variant="user">{'see `dispatchTripUpdate` please'}</Markdown>
+      )
+
+      const code = container.querySelector('code')
+      expect(code).toHaveTextContent('dispatchTripUpdate')
+      expect(code?.className).toContain('bg-current/10')
+      expect(code?.className).not.toContain('bg-muted')
     })
   })
 })
