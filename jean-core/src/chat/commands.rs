@@ -544,12 +544,10 @@ fn build_kimi_system_prompt(
             }
         }
     }
-    let gh_binary = crate::gh_cli::config::resolve_gh_binary(app);
-    if gh_binary != std::path::PathBuf::from("gh") {
-        parts.push(format!(
-            "When running GitHub CLI commands, use this binary: {}. Do not use bare `gh`.",
-            gh_binary.display()
-        ));
+    if let Some(instruction) =
+        super::context_instructions::github_cli_path_instruction(app, worktree_id)
+    {
+        parts.push(instruction);
     }
     if super::should_include_recap_instruction(app, include_recap) {
         parts.push(super::RECAP_INSTRUCTION.to_string());
@@ -4097,13 +4095,13 @@ pub async fn send_chat_message(
                     }
 
                     // Embedded binary path hints
-                    let gh_binary = crate::gh_cli::config::resolve_gh_binary(&thread_app);
-                    if gh_binary != std::path::PathBuf::from("gh") {
-                        system_prompt_parts.push(format!(
-                            "When running GitHub CLI commands, use the full path to the embedded binary: {}\n\
-                             Do NOT use bare `gh` — always use the full path above.",
-                            gh_binary.display()
-                        ));
+                    if let Some(instruction) =
+                        super::context_instructions::github_cli_path_instruction(
+                            &thread_app,
+                            &thread_worktree_id,
+                        )
+                    {
+                        system_prompt_parts.push(instruction);
                     }
                     if let Ok(claude_binary) = crate::claude_cli::get_cli_binary_path(&thread_app) {
                         if claude_binary.exists() {
@@ -4512,13 +4510,13 @@ pub async fn send_chat_message(
                     }
 
                     // Embedded binary path hints
-                    let gh_binary = crate::gh_cli::config::resolve_gh_binary(&thread_app);
-                    if gh_binary != std::path::PathBuf::from("gh") {
-                        system_prompt_parts.push(format!(
-                            "When running GitHub CLI commands, use the full path to the embedded binary: {}\n\
-                             Do NOT use bare `gh` — always use the full path above.",
-                            gh_binary.display()
-                        ));
+                    if let Some(instruction) =
+                        super::context_instructions::github_cli_path_instruction(
+                            &thread_app,
+                            &thread_worktree_id,
+                        )
+                    {
+                        system_prompt_parts.push(instruction);
                     }
                     if let Ok(claude_binary) = crate::claude_cli::get_cli_binary_path(&thread_app) {
                         if claude_binary.exists() {
@@ -4864,13 +4862,13 @@ pub async fn send_chat_message(
                         }
                     }
 
-                    let gh_binary = crate::gh_cli::config::resolve_gh_binary(&thread_app);
-                    if gh_binary != std::path::PathBuf::from("gh") {
-                        parts.push(format!(
-                            "When running GitHub CLI commands, use the full path to the embedded binary: {}\n\
-                             Do NOT use bare `gh` — always use the full path above.",
-                            gh_binary.display()
-                        ));
+                    if let Some(instruction) =
+                        super::context_instructions::github_cli_path_instruction(
+                            &thread_app,
+                            &thread_worktree_id,
+                        )
+                    {
+                        parts.push(instruction);
                     }
                     if let Ok(claude_binary) = crate::claude_cli::get_cli_binary_path(&thread_app) {
                         if claude_binary.exists() {
@@ -5051,13 +5049,13 @@ pub async fn send_chat_message(
                         }
                     }
 
-                    let gh_binary = crate::gh_cli::config::resolve_gh_binary(&thread_app);
-                    if gh_binary != std::path::PathBuf::from("gh") {
-                        parts.push(format!(
-                            "When running GitHub CLI commands, use the full path to the embedded binary: {}\n\
-                             Do NOT use bare `gh` — always use the full path above.",
-                            gh_binary.display()
-                        ));
+                    if let Some(instruction) =
+                        super::context_instructions::github_cli_path_instruction(
+                            &thread_app,
+                            &thread_worktree_id,
+                        )
+                    {
+                        parts.push(instruction);
                     }
                     if let Ok(claude_binary) = crate::claude_cli::get_cli_binary_path(&thread_app) {
                         if claude_binary.exists() {
@@ -5195,13 +5193,13 @@ pub async fn send_chat_message(
                         }
                     }
 
-                    let gh_binary = crate::gh_cli::config::resolve_gh_binary(&thread_app);
-                    if gh_binary != std::path::PathBuf::from("gh") {
-                        parts.push(format!(
-                            "When running GitHub CLI commands, use the full path to the embedded binary: {}\n\
-                             Do NOT use bare `gh` — always use the full path above.",
-                            gh_binary.display()
-                        ));
+                    if let Some(instruction) =
+                        super::context_instructions::github_cli_path_instruction(
+                            &thread_app,
+                            &thread_worktree_id,
+                        )
+                    {
+                        parts.push(instruction);
                     }
                     if let Ok(claude_binary) = crate::claude_cli::get_cli_binary_path(&thread_app) {
                         if claude_binary.exists() {

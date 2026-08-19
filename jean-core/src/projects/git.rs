@@ -382,6 +382,16 @@ fn normalize_github_url(remote_url: &str) -> Option<String> {
     }
 }
 
+/// True when `remote_url` points at github.com (HTTPS or SSH).
+pub fn is_github_remote_url(remote_url: &str) -> bool {
+    normalize_github_url(remote_url.trim()).is_some()
+}
+
+/// True when the repository's `origin` remote is GitHub.
+pub fn repo_has_github_origin(repo_path: &str) -> bool {
+    get_github_url(repo_path).is_ok()
+}
+
 /// Get the GitHub URL for a specific remote
 pub fn get_github_url_for_remote(repo_path: &str, remote: &str) -> Result<String, String> {
     let output = wsl_aware_command("git", Some(Path::new(repo_path)))
@@ -3010,6 +3020,48 @@ mod tests {
     // ========================================================================
     // get_repo_name tests
     // ========================================================================
+
+    #[test]
+    fn github_remote_url_accepts_github_rejects_gitlab() {
+        assert!(is_github_remote_url("https://github.com/owner/repo.git"));
+        assert!(is_github_remote_url("git@github.com:owner/repo.git"));
+        assert!(!is_github_remote_url("https://gitlab.com/owner/repo.git"));
+        assert!(!is_github_remote_url("git@gitlab.com:owner/repo.git"));
+        assert!(!is_github_remote_url(
+            "https://gitlab.example.com/group/repo.git"
+        ));
+    }
+
+    #[test]
+    fn repo_has_github_origin_follows_origin_remote() {
+        let github = tempfile::tempdir().unwrap();
+        let github_path = github.path();
+        run_git(github_path, &["init", "--initial-branch", "main"]);
+        run_git(
+            github_path,
+            &[
+                "remote",
+                "add",
+                "origin",
+                "https://github.com/owner/repo.git",
+            ],
+        );
+        assert!(repo_has_github_origin(github_path.to_str().unwrap()));
+
+        let gitlab = tempfile::tempdir().unwrap();
+        let gitlab_path = gitlab.path();
+        run_git(gitlab_path, &["init", "--initial-branch", "main"]);
+        run_git(
+            gitlab_path,
+            &[
+                "remote",
+                "add",
+                "origin",
+                "https://gitlab.com/owner/repo.git",
+            ],
+        );
+        assert!(!repo_has_github_origin(gitlab_path.to_str().unwrap()));
+    }
 
     #[test]
     fn test_get_repo_name() {

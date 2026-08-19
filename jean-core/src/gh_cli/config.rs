@@ -48,25 +48,47 @@ pub fn get_gh_cli_binary_path(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(get_gh_cli_dir(app)?.join(GH_CLI_BINARY_NAME))
 }
 
+/// True when the user chose system PATH `gh` over Jean's managed binary.
+pub fn gh_cli_source_is_path(app: &AppHandle) -> bool {
+    match crate::get_preferences_path(app) {
+        Ok(prefs_path) => {
+            if let Ok(contents) = std::fs::read_to_string(&prefs_path) {
+                if let Ok(prefs) = serde_json::from_str::<crate::AppPreferences>(&contents) {
+                    return prefs.gh_cli_source == "path";
+                }
+            }
+            false
+        }
+        Err(_) => false,
+    }
+}
+
+/// Prompt hint is only for Jean-managed `gh` on a GitHub origin remote.
+///
+/// PATH `gh` is already `gh` on the agent's PATH. GitLab / other forges
+/// should not be told to prefer GitHub CLI.
+pub fn should_inject_github_cli_path_hint(
+    source_is_path: bool,
+    jean_managed_exists: bool,
+    origin_is_github: bool,
+) -> bool {
+    !source_is_path && jean_managed_exists && origin_is_github
+}
+
+pub fn format_github_cli_path_instruction(binary: &std::path::Path) -> String {
+    format!(
+        "When running GitHub CLI commands, use the full path to the embedded binary: {}\n\
+         Do NOT use bare `gh` — always use the full path above.",
+        binary.display()
+    )
+}
+
 /// Resolve GitHub CLI binary path based on the user's preference.
 ///
 /// If `gh_cli_source` preference is `"path"`, look up `gh` in system PATH.
 /// Otherwise (default `"jean"`), use the Jean-managed binary.
 pub fn resolve_gh_binary(app: &AppHandle) -> PathBuf {
-    let use_path = match crate::get_preferences_path(app) {
-        Ok(prefs_path) => {
-            if let Ok(contents) = std::fs::read_to_string(&prefs_path) {
-                if let Ok(prefs) = serde_json::from_str::<crate::AppPreferences>(&contents) {
-                    prefs.gh_cli_source == "path"
-                } else {
-                    false
-                }
-            } else {
-                false
-            }
-        }
-        Err(_) => false,
-    };
+    let use_path = gh_cli_source_is_path(app);
 
     if use_path {
         let wsl = get_wsl_config();
@@ -120,5 +142,22 @@ mod tests {
 
         assert!(resolved.ends_with(GH_CLI_BINARY_NAME));
         assert!(resolved.to_string_lossy().contains(GH_CLI_DIR_NAME));
+    }
+
+    #[test]
+    fn injects_hint_only_for_jean_managed_github_origin() {
+        assert!(should_inject_github_cli_path_hint(false, true, true));
+        assert!(!should_inject_github_cli_path_hint(true, true, true));
+        assert!(!should_inject_github_cli_path_hint(false, false, true));
+        assert!(!should_inject_github_cli_path_hint(false, true, false));
+        assert!(!should_inject_github_cli_path_hint(true, true, false));
+    }
+
+    #[test]
+    fn path_instruction_names_the_jean_managed_binary() {
+        let binary = PathBuf::from("/tmp/jean/gh-cli/gh");
+        let instruction = format_github_cli_path_instruction(&binary);
+        assert!(instruction.contains("/tmp/jean/gh-cli/gh"));
+        assert!(instruction.contains("Do NOT use bare `gh`"));
     }
 }

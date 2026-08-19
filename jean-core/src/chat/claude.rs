@@ -730,14 +730,11 @@ fn build_claude_args(
         }
     }
 
-    // Embedded gh CLI path - tell Claude to use the app's bundled binary
-    let gh_binary = crate::gh_cli::config::resolve_gh_binary(app);
-    if gh_binary != std::path::PathBuf::from("gh") {
-        system_prompt_parts.push(format!(
-            "When running GitHub CLI commands, use the full path to the embedded binary: {}\n\
-             Do NOT use bare `gh` — always use the full path above.",
-            gh_binary.display()
-        ));
+    // Jean-managed gh path — GitHub origin remotes only, never PATH gh
+    if let Some(instruction) =
+        super::context_instructions::github_cli_path_instruction(app, worktree_id)
+    {
+        system_prompt_parts.push(instruction);
     }
 
     // Embedded Claude CLI path - tell Claude to use the app's bundled binary

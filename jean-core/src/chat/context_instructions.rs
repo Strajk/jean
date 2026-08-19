@@ -45,6 +45,40 @@ fn trimmed_non_empty(value: Option<&str>) -> Option<String> {
         .map(ToOwned::to_owned)
 }
 
+/// Jean-managed `gh` path hint for GitHub origin remotes only.
+///
+/// PATH `gh` is already invocable as `gh`. GitLab / other forges should not
+/// be told to prefer GitHub CLI.
+/// [strajk-fork] See `.strajk/customizations/xx-gh-path-hint-gate.md`.
+pub(crate) fn github_cli_path_instruction(
+    app: &tauri::AppHandle,
+    worktree_id: &str,
+) -> Option<String> {
+    let source_is_path = crate::gh_cli::config::gh_cli_source_is_path(app);
+    let jean_binary = crate::gh_cli::config::get_gh_cli_binary_path(app).ok();
+    let jean_managed_exists = jean_binary.as_ref().is_some_and(|path| path.exists());
+    if source_is_path || !jean_managed_exists {
+        return None;
+    }
+
+    let origin_is_github = load_projects_data(app)
+        .ok()
+        .and_then(|data| {
+            data.find_worktree(worktree_id)
+                .map(|worktree| crate::projects::git::repo_has_github_origin(&worktree.path))
+        })
+        .unwrap_or(false);
+    if !crate::gh_cli::config::should_inject_github_cli_path_hint(
+        source_is_path,
+        jean_managed_exists,
+        origin_is_github,
+    ) {
+        return None;
+    }
+
+    jean_binary.map(|path| crate::gh_cli::config::format_github_cli_path_instruction(&path))
+}
+
 fn load_preferences(app: &tauri::AppHandle) -> Option<crate::AppPreferences> {
     let prefs_path = crate::get_preferences_path(app).ok()?;
     let contents = std::fs::read_to_string(prefs_path).ok()?;
@@ -113,13 +147,8 @@ fn build_system_prompt_parts(
         }
     }
 
-    let gh_binary = crate::gh_cli::config::resolve_gh_binary(app);
-    if gh_binary != std::path::PathBuf::from("gh") {
-        parts.push(format!(
-            "When running GitHub CLI commands, use the full path to the embedded binary: {}\n\
-             Do NOT use bare `gh` — always use the full path above.",
-            gh_binary.display()
-        ));
+    if let Some(instruction) = github_cli_path_instruction(app, worktree_id) {
+        parts.push(instruction);
     }
     if let Ok(claude_binary) = crate::claude_cli::get_cli_binary_path(app) {
         if claude_binary.exists() {
