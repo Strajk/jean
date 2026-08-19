@@ -1,7 +1,7 @@
 import type React from 'react'
 import { useState, useEffect, useCallback } from 'react'
 import { cn } from '@/lib/utils'
-import { isClientLinux, isClientMacOS, openExternal } from '@/lib/platform'
+import { isClientLinux, isClientMacOS } from '@/lib/platform'
 import { Button } from '@/components/ui/button'
 import {
   Tooltip,
@@ -14,8 +14,6 @@ import {
   ArrowUpCircle,
   Download,
   FolderTree,
-  Github,
-  Heart,
   History,
   Minimize2,
   PanelLeft,
@@ -38,9 +36,7 @@ import { isNativeApp } from '@/lib/environment'
 import { UnreadBell } from '@/components/unread/UnreadBell'
 import { FloatingDock } from '@/components/ui/floating-dock'
 import { useIsMobile } from '@/hooks/use-mobile'
-import { FALLBACK_APP_VERSION } from '@/lib/app-version'
 import { applyServerUpdate } from '@/hooks/useServerUpdateCheck'
-import { CLIENT_BUILD_INFO } from '@/lib/build-info'
 import { LinuxWindowControls } from './LinuxWindowControls'
 import { RemoteConnectionsDialog } from '@/components/remote/RemoteConnectionsDialog'
 
@@ -48,12 +44,18 @@ interface TitleBarProps {
   className?: string
   title?: string
   hideTitle?: boolean
+  /**
+   * When set (desktop sidebar open), the bar only covers this left width so
+   * the main column can occupy the former titlebar band.
+   */
+  overlayWidth?: number
 }
 
 export function TitleBar({
   className,
   title = 'Jean',
   hideTitle = false,
+  overlayWidth,
 }: TitleBarProps) {
   const leftSidebarVisible = useUIStore(state => state.leftSidebarVisible)
   const toggleLeftSidebar = useUIStore(state => state.toggleLeftSidebar)
@@ -76,26 +78,30 @@ export function TitleBar({
       DEFAULT_KEYBINDINGS.toggle_file_browser) as string
   )
   const native = isNativeApp()
+  const confineToSidebar =
+    overlayWidth != null && overlayWidth > 0 && !isMobile
 
-  const [appVersion, setAppVersion] = useState<string>(FALLBACK_APP_VERSION)
-  useEffect(() => {
-    if (!native) return
-
-    import('@tauri-apps/api/app')
-      .then(({ getVersion }) => getVersion())
-      .then(setAppVersion)
-      .catch(() => setAppVersion(FALLBACK_APP_VERSION))
-  }, [native])
+  const updateIndicators = !zenMode && (
+    <>
+      <CliUpdatesIndicator />
+      <ServerUpdateIndicator />
+      <UpdateIndicator />
+    </>
+  )
 
   return (
+    <>
     <div
       {...(native ? { 'data-tauri-drag-region': true } : {})}
       className={cn(
-        'relative flex h-8 w-full shrink-0 items-center justify-between',
-        'bg-background/80 md:px-2',
+        'absolute top-0 left-0 flex h-8 shrink-0 items-center',
+        confineToSidebar
+          ? 'bg-sidebar'
+          : 'right-0 justify-between bg-background/80 md:px-2',
         native ? 'z-[60]' : 'z-50',
         className
       )}
+      style={confineToSidebar ? { width: overlayWidth } : undefined}
     >
       {/* Left side - Window Controls + Left Actions (hidden in zen mode) */}
       <div
@@ -185,45 +191,12 @@ export function TitleBar({
                 </kbd>
               </TooltipContent>
             </Tooltip>
-            {!isMobile && (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    onClick={() =>
-                      openExternal('https://github.com/coollabsio/jean')
-                    }
-                    variant="ghost"
-                    size="icon"
-                    className="h-6 w-6 rounded-none text-foreground/70 hover:text-foreground"
-                  >
-                    <Github className="size-3.5" />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>GitHub</TooltipContent>
-              </Tooltip>
-            )}
             {native && <RemoteConnectionsDialog />}
-            {/* Heart/Sponsor hidden on mobile — space is premium there */}
-            {!isMobile && (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    onClick={() =>
-                      openExternal('https://jean.build/sponsorships/')
-                    }
-                    variant="ghost"
-                    size="icon"
-                    className="h-6 w-6 rounded-none text-pink-500 hover:text-pink-400"
-                  >
-                    <Heart className="size-3.5" />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>Sponsor</TooltipContent>
-              </Tooltip>
-            )}
-            {/* Separator between upstream links and dock actions */}
+            <UnreadBell />
+            {/* Separator between window chrome and dock actions */}
             <div className="mx-1 h-3.5 w-px bg-border/50" />
             <FloatingDock />
+            {confineToSidebar && updateIndicators}
           </div>
         )}
       </div>
@@ -238,16 +211,9 @@ export function TitleBar({
             {hideTitle ? '' : title}
           </span>
         </div>
-      ) : (
-        <div
-          className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 max-w-[50%] px-2"
-          style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
-        >
-          <UnreadBell title={title} hideTitle={hideTitle} />
-        </div>
-      )}
+      ) : null}
 
-      {/* Right side - Version + Windows/Linux window controls (hidden in zen) */}
+      {/* Right side - update indicators + Windows/Linux window controls */}
       <div
         className={cn('flex items-center pt-1', isMobile && 'pr-2')}
         style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
@@ -315,20 +281,21 @@ export function TitleBar({
             <TooltipContent>Search sessions</TooltipContent>
           </Tooltip>
         )}
-        {!zenMode && (
-          <>
-            <CliUpdatesIndicator />
-            <ServerUpdateIndicator />
-            {appVersion && <UpdateIndicator />}
-            {/* Version label hidden on mobile — space is premium there */}
-            {appVersion && !isMobile && (
-              <VersionIndicator appVersion={appVersion} />
-            )}
-          </>
+        {!confineToSidebar && updateIndicators}
+        {!confineToSidebar && native && isClientLinux && (
+          <LinuxWindowControls />
         )}
-        {native && isClientLinux && <LinuxWindowControls />}
       </div>
     </div>
+    {confineToSidebar && native && isClientLinux && (
+      <div
+        className="absolute top-0 right-0 z-[60] flex h-8 items-center"
+        style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
+      >
+        <LinuxWindowControls />
+      </div>
+    )}
+    </>
   )
 }
 
@@ -511,52 +478,6 @@ function UpdateIndicator() {
       </TooltipTrigger>
       <TooltipContent side="bottom">{tooltip}</TooltipContent>
     </Tooltip>
-  )
-}
-
-// Local rebuilds share the same package version, so `v0.1.56` can't tell whether
-// a running window reflects the latest build. For local (non-CI) builds, show the
-// build datetime instead of the release-tag link (which doesn't exist locally).
-function VersionIndicator({ appVersion }: { appVersion: string }) {
-  const { isLocal, builtAt, gitSha } = CLIENT_BUILD_INFO
-
-  if (isLocal && builtAt) {
-    const built = new Date(builtAt)
-    const label = built.toLocaleString(undefined, {
-      month: 'short',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false,
-    })
-    return (
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <span className="px-1.5 text-[0.625rem] text-foreground/40 cursor-default">
-            {label}
-          </span>
-        </TooltipTrigger>
-        <TooltipContent side="bottom">
-          Local build · v{appVersion}
-          {gitSha && gitSha !== 'unknown' ? ` · ${gitSha.slice(0, 7)}` : ''}
-          <br />
-          {built.toLocaleString()}
-        </TooltipContent>
-      </Tooltip>
-    )
-  }
-
-  return (
-    <button
-      onClick={() =>
-        openExternal(
-          `https://github.com/coollabsio/jean/releases/tag/v${appVersion}`
-        )
-      }
-      className="px-1.5 text-[0.625rem] text-foreground/40 transition-colors cursor-pointer hover:text-foreground/60"
-    >
-      v{appVersion}
-    </button>
   )
 }
 

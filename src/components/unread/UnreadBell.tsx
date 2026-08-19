@@ -1,9 +1,11 @@
 import { useMemo, useCallback } from 'react'
-import { BellDot } from 'lucide-react'
-import { cn } from '@/lib/utils'
 import { Kbd } from '@/components/ui/kbd'
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@/components/ui/tooltip'
 import { useAllSessions } from '@/services/chat'
-import { usePreferences } from '@/services/preferences'
 import { useUIStore } from '@/store/ui-store'
 import { useUnreadCount } from './useUnreadCount'
 import { formatShortcutDisplay } from '@/types/keybindings'
@@ -15,25 +17,15 @@ import {
   navigateToSession,
 } from '@/lib/session-utils'
 
-interface UnreadBellProps {
-  title: string
-  hideTitle?: boolean
-}
-
 /**
- * [STRAJK FORK] Titlebar "N finished sessions" badge. This is now a pure trigger:
- * the actual list lives in the unified session picker (Finished tab). Clicking the
- * badge (or Cmd+Shift+F) opens that dialog; the single-unread fast-path jumps
- * straight to the one session so a lone notification is one click away.
+ * Titlebar finished-session count. Pure trigger: the list lives in the unified
+ * session picker (Finished tab). Click (or Cmd+Shift+F) opens that dialog; a
+ * single unread jumps straight to that session.
  */
-export function UnreadBell({ title, hideTitle }: UnreadBellProps) {
+export function UnreadBell() {
   const isMobile = useIsMobile()
   const showDesktopKeyboardAffordances = isNativeApp() && !isMobile
   const unreadCount = useUnreadCount()
-  // Finished-session badge animation is user-toggleable (issue #521/#607).
-  const { data: preferences } = usePreferences()
-  const animationEnabled =
-    preferences?.finished_session_animation_enabled ?? true
   // Shared cache with useUnreadCount — already warm, so this is cheap.
   const { data: allSessions } = useAllSessions(true)
 
@@ -68,48 +60,30 @@ export function UnreadBell({ title, hideTitle }: UnreadBellProps) {
     useUIStore.getState().setSessionHistoryOpen(true)
   }, [unreadItems])
 
-  if (unreadCount > 0) {
-    return (
-      <div className={animationEnabled ? 'card-border-spin' : undefined}>
+  if (unreadCount <= 0) return null
+
+  const label = `${unreadCount} finished ${unreadCount === 1 ? 'session' : 'sessions'}`
+
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
         <button
           type="button"
           onClick={handleClick}
-          className="relative z-[1] flex items-center gap-1.5 truncate rounded-md bg-background px-1.5 text-sm font-medium text-yellow-400 cursor-pointer"
+          aria-label={label}
+          className="flex h-6 min-w-6 items-center justify-center rounded-none px-1 text-xs font-medium text-yellow-400 cursor-pointer"
         >
-          <BellDot
-            className={cn(
-              'h-3.5 w-3.5 shrink-0',
-              animationEnabled && 'animate-[bell-ring_2s_ease-in-out_infinite]'
-            )}
-          />
-          {/* On mobile, space is premium: show just the count. */}
-          {isMobile ? (
-            unreadCount
-          ) : (
-            <>
-              {unreadCount} finished{' '}
-              {unreadCount === 1 ? 'session' : 'sessions'}
-            </>
-          )}
-          {showDesktopKeyboardAffordances && (
-            <Kbd className="ml-1 h-4 px-1 text-[10px] opacity-60">
-              {formatShortcutDisplay('mod+shift+f')}
-            </Kbd>
-          )}
+          {unreadCount}
         </button>
-      </div>
-    )
-  }
-
-  if (hideTitle) return <span className="sr-only" />
-
-  return (
-    <button
-      type="button"
-      onClick={handleClick}
-      className="block truncate text-sm font-medium text-foreground/80 cursor-pointer"
-    >
-      {title}
-    </button>
+      </TooltipTrigger>
+      <TooltipContent>
+        {label}
+        {showDesktopKeyboardAffordances && (
+          <Kbd className="ml-1 h-4 px-1 text-[10px] opacity-60">
+            {formatShortcutDisplay('mod+shift+f')}
+          </Kbd>
+        )}
+      </TooltipContent>
+    </Tooltip>
   )
 }

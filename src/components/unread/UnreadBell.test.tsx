@@ -135,20 +135,20 @@ describe('UnreadBell', () => {
     allSessions = twoUnread()
   })
 
-  it('renders the finished-sessions badge with the shortcut hint on native desktop', () => {
-    renderWithQueryClient(<UnreadBell title="Jean" />)
+  it('renders a count-only badge labeled as finished sessions', () => {
+    renderWithQueryClient(<UnreadBell />)
 
+    const trigger = screen.getByRole('button', { name: /2 finished sessions/i })
+    expect(trigger).toHaveTextContent('2')
+    expect(trigger).not.toHaveTextContent(/finished/i)
     expect(
-      screen.getByRole('button', { name: /2 finished sessions/i })
-    ).toBeInTheDocument()
-    expect(
-      screen.getByText(/(?:⌘|⌃|Ctrl) \+ (?:⇧|Shift) \+ F/i)
-    ).toBeInTheDocument()
+      screen.queryByText(/(?:⌘|⌃|Ctrl) \+ (?:⇧|Shift) \+ F/i)
+    ).not.toBeInTheDocument()
   })
 
   it('opens the unified picker on the Finished tab when there are multiple unread', async () => {
     const user = userEvent.setup()
-    renderWithQueryClient(<UnreadBell title="Jean" />)
+    renderWithQueryClient(<UnreadBell />)
 
     await user.click(
       screen.getByRole('button', { name: /2 finished sessions/i })
@@ -181,7 +181,7 @@ describe('UnreadBell', () => {
       ],
     }
     const user = userEvent.setup()
-    renderWithQueryClient(<UnreadBell title="Jean" />)
+    renderWithQueryClient(<UnreadBell />)
 
     await user.click(
       screen.getByRole('button', { name: /1 finished session/i })
@@ -192,16 +192,19 @@ describe('UnreadBell', () => {
     expect(setSessionHistoryOpenMock).not.toHaveBeenCalled()
   })
 
-  it('hides the shortcut hint in web access', () => {
+  it('hides the shortcut hint from the visible badge in web access', () => {
     ;(
       globalThis as typeof globalThis & { __JEAN_TEST_IS_NATIVE__?: boolean }
     ).__JEAN_TEST_IS_NATIVE__ = false
 
-    renderWithQueryClient(<UnreadBell title="Jean" />)
+    renderWithQueryClient(<UnreadBell />)
 
     expect(
       screen.queryByText(/(?:⌘|⌃|Ctrl) \+ (?:⇧|Shift) \+ F/i)
     ).not.toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: /2 finished sessions/i })
+    ).toHaveTextContent('2')
   })
 
   it('shows only the count (no "finished sessions" label) on mobile', () => {
@@ -209,17 +212,18 @@ describe('UnreadBell', () => {
       globalThis as typeof globalThis & { __JEAN_TEST_IS_MOBILE__?: boolean }
     ).__JEAN_TEST_IS_MOBILE__ = true
 
-    renderWithQueryClient(<UnreadBell title="Jean" />)
+    renderWithQueryClient(<UnreadBell />)
 
     expect(screen.queryByText(/finished session/i)).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '2' })).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: /2 finished sessions/i })
+    ).toHaveTextContent('2')
   })
 
-  it('shows the title (not a badge) when there are no unread sessions', () => {
+  it('renders nothing when there are no unread sessions', () => {
     unreadCount = 0
-    renderWithQueryClient(<UnreadBell title="Jean" />)
+    renderWithQueryClient(<UnreadBell />)
 
-    expect(screen.queryByText(/finished session/i)).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Jean' })).toBeInTheDocument()
+    expect(screen.queryByRole('button')).toBeNull()
   })
 })

@@ -589,7 +589,7 @@ export function MainWindow() {
     <div
       ref={isTouch ? swipeDown.containerRef : undefined}
       className={cn(
-        'flex h-dvh w-full flex-col overflow-hidden bg-background',
+        'relative flex h-dvh w-full flex-col overflow-hidden bg-background',
         roundedClass
       )}
     >
@@ -612,20 +612,29 @@ export function MainWindow() {
         </div>
       )}
 
-      {/* Title Bar - semi-transparent overlay */}
-      <TitleBar title={windowTitle} className="absolute top-0 left-0 right-0" />
+      {/* Title Bar — overlays the sidebar (or the full width when the
+          sidebar is closed) so the main column can sit in the top band. */}
+      <TitleBar
+        title={windowTitle}
+        overlayWidth={
+          !isMobile && leftSidebarVisible && isInitialized
+            ? leftSidebarSize +
+              (fileBrowserVisible ? fileBrowserSize + 1 : 0)
+            : undefined
+        }
+      />
 
       {/* Dev Mode Banner */}
       <DevModeBanner />
 
       {/* Main Content Area */}
-      <div className="flex flex-1 overflow-hidden pt-8">
+      <div className="flex flex-1 overflow-hidden">
         {/* Desktop: in-flow left sidebar (shifts layout). Only after UI state init. */}
         {!isMobile && leftSidebarVisible && isInitialized && (
           <SidebarWidthProvider value={leftSidebarSize}>
             <div
               ref={sidebarRef}
-              className="h-full overflow-hidden"
+              className="h-full overflow-hidden bg-sidebar pt-8"
               style={{ width: leftSidebarSize }}
             >
               <Suspense fallback={null}>
@@ -654,7 +663,7 @@ export function MainWindow() {
         {!isMobile && fileBrowserVisible && isInitialized && (
           <div
             ref={fileBrowserRef}
-            className="h-full overflow-hidden"
+            className="h-full overflow-hidden pt-8"
             style={{ width: fileBrowserSize }}
           >
             <Suspense fallback={null}>
@@ -700,8 +709,15 @@ export function MainWindow() {
           </Suspense>
         )}
 
-        {/* Main Content + bottom browser panel stacked vertically */}
-        <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        {/* Main Content + bottom browser panel stacked vertically.
+            No top inset while the sidebar is open — the session header
+            occupies the former titlebar band. */}
+        <div
+          className={cn(
+            'flex min-w-0 flex-1 flex-col overflow-hidden',
+            (isMobile || !leftSidebarVisible || !isInitialized) && 'pt-8'
+          )}
+        >
           <div className="relative min-w-0 flex-1 overflow-hidden">
             <MainWindowContent
               sidebarSwipeContainerRef={

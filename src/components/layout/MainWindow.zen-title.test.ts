@@ -12,4 +12,20 @@ describe('MainWindow zen title', () => {
     expect(source).toContain('if (isMobile) return project.name')
     expect(source).not.toContain('if (isMobile || zenMode)')
   })
+
+  it('lifts the main column into the titlebar band while the sidebar is open', () => {
+    const source = readFileSync(
+      join(process.cwd(), 'src/components/layout/MainWindow.tsx'),
+      'utf8'
+    )
+
+    expect(source).toContain('overlayWidth={')
+    expect(source).toContain('bg-sidebar pt-8')
+    expect(source).toContain(
+      '(isMobile || !leftSidebarVisible || !isInitialized) && \'pt-8\''
+    )
+    expect(source).not.toContain(
+      'className="flex flex-1 overflow-hidden pt-8"'
+    )
+  })
 })

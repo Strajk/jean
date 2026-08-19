@@ -12,7 +12,7 @@ describe('web connection header', () => {
     expect(source).not.toContain('Reconnecting…')
     expect(source).not.toContain('Loader2')
     expect(source).toContain(
-      '<UnreadBell title={title} hideTitle={hideTitle} />'
+      '<UnreadBell />'
     )
   })
 
@@ -27,5 +27,19 @@ describe('web connection header', () => {
     expect(source).toContain('ServerUpdateIndicator')
     expect(source).toContain('pendingServerUpdate')
     expect(source).toContain('Server update')
+  })
+
+  it('keeps the finished-session count in the left chrome without version or promo icons', () => {
+    expect(source).toContain('<UnreadBell />')
+    expect(source).not.toContain('VersionIndicator')
+    expect(source).not.toContain('coollabsio/jean')
+    expect(source).not.toContain('jean.build/sponsorships')
+    expect(source).not.toContain('Github')
+    expect(source).not.toContain('Heart')
+  })
+
+  it('can confine the bar to a sidebar overlay width', () => {
+    expect(source).toContain('overlayWidth')
+    expect(source).toContain('confineToSidebar')
   })
 })

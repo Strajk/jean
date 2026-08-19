@@ -1024,7 +1024,7 @@ export function SessionChatModal({
         key={worktreeId}
         ref={setSwipeContainerRef}
         className={cn(
-          'absolute inset-0 z-10 flex min-w-0 overflow-hidden bg-background pt-[3px]',
+          'absolute inset-0 z-10 flex min-w-0 overflow-hidden bg-background',
           !isMobile && 'pb-2',
           hasBottomDock ? 'flex-col' : 'flex-row'
         )}
@@ -1082,7 +1082,7 @@ export function SessionChatModal({
         <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
           {!zenMode && (
             <div className="shrink-0 border-b sm:text-left">
-              <div className="flex items-center justify-between gap-2 px-2 pb-1">
+              <div className="flex items-center justify-between gap-2 px-2 pt-1 pb-1">
                 <div className="flex items-center gap-2 min-w-0">
                   <h2 className="text-sm font-medium min-w-0 flex-1 truncate">
                     {project && !isMobile && (

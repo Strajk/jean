@@ -1399,7 +1399,7 @@ export interface AppPreferences {
   group_tool_calls_enabled: boolean // Collapse consecutive tool calls/thinking into a single stacked group (default: true)
   simplify_shell_tool_commands: boolean // Hide shell wrapper prefixes like /bin/zsh -lc in Bash tool calls
   window_vibrancy: boolean // macOS window vibrancy effect (high GPU cost, default false)
-  /** Bell ring animation on the finished-sessions titlebar badge (default true) */
+  /** Unused; kept so older prefs files still deserialize. */
   finished_session_animation_enabled?: boolean
   terminal_background: TerminalBackgroundMode // Override the terminal background independently of the app theme
   terminal_background_custom: string | null // Hex color used when terminal_background === 'custom'
@@ -2541,7 +2541,7 @@ export const defaultPreferences: AppPreferences = {
   group_tool_calls_enabled: true, // Default: group consecutive tool calls (upstream behavior)
   simplify_shell_tool_commands: true, // Default: show the script, not Codex shell wrapper
   window_vibrancy: false, // Default: disabled (high GPU cost)
-  finished_session_animation_enabled: true, // Default: bell ring on finished-sessions badge
+  finished_session_animation_enabled: true, // Unused; kept so older prefs still deserialize
   terminal_background: 'auto',
   terminal_background_custom: null,
   auto_update_ai_backends: true, // Default: auto-update AI backends in the background
