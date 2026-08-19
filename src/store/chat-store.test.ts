@@ -46,6 +46,7 @@ describe('ChatStore', () => {
       streamingReplayContentBlocks: {},
       streamingThinkingContent: {},
       inputDrafts: {},
+      editedMessages: {},
       executionModes: {},
       thinkingLevels: {},
       selectedModels: {},
@@ -1258,6 +1259,32 @@ describe('ChatStore', () => {
 
       clearInputDraft('session-1')
       expect(useChatStore.getState().inputDrafts['session-1']).toBeUndefined()
+    })
+  })
+
+  describe('edited message overlays', () => {
+    it('sets and clears a display-only overlay', () => {
+      const { setEditedMessage, clearEditedMessage } = useChatStore.getState()
+
+      setEditedMessage('session-1', 'msg-1', 'shorter answer')
+      expect(
+        useChatStore.getState().editedMessages['session-1']?.['msg-1']
+      ).toBe('shorter answer')
+
+      setEditedMessage('session-1', 'msg-1', 'shorter answer')
+      setEditedMessage('session-1', 'msg-2', 'other')
+      clearEditedMessage('session-1', 'msg-1')
+      expect(
+        useChatStore.getState().editedMessages['session-1']?.['msg-1']
+      ).toBeUndefined()
+      expect(
+        useChatStore.getState().editedMessages['session-1']?.['msg-2']
+      ).toBe('other')
+
+      clearEditedMessage('session-1', 'msg-2')
+      expect(
+        useChatStore.getState().editedMessages['session-1']
+      ).toBeUndefined()
     })
   })
 

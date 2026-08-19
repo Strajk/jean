@@ -105,6 +105,7 @@ describe('useUIStatePersistence — terminal restore on web refresh', () => {
       activeSessionIds: {},
       sessionWorktreeMap: {},
       inputDrafts: {},
+      editedMessages: {},
       pendingImages: {},
       pendingTextFiles: {},
       dismissedSetupScripts: {},
@@ -136,6 +137,33 @@ describe('useUIStatePersistence — terminal restore on web refresh', () => {
       expect(useChatStore.getState().inputDrafts).toEqual({
         'session-1': 'first unsent message',
         'session-2': 'second unsent message',
+      })
+    })
+  })
+
+  it('restores display-only message edits', async () => {
+    mockUseUIState.mockReturnValue({
+      data: buildUiState({
+        edited_messages: {
+          'session-1': { 'msg-1': 'shorter answer' },
+        },
+      }),
+      isSuccess: true,
+    })
+
+    const queryClient = new QueryClient({
+      defaultOptions: {
+        queries: { retry: false },
+        mutations: { retry: false },
+      },
+    })
+    renderHook(() => useUIStatePersistence(), {
+      wrapper: createWrapper(queryClient),
+    })
+
+    await waitFor(() => {
+      expect(useChatStore.getState().editedMessages).toEqual({
+        'session-1': { 'msg-1': 'shorter answer' },
       })
     })
   })
@@ -649,7 +677,9 @@ describe('useUIStatePersistence — terminal restore on web refresh', () => {
     expect(terminalState.activeTerminalIds['worktree-1']).toBe('fallback-panel')
     expect(terminalState.runningTerminals.has('fallback-panel')).toBe(true)
     expect(terminalState.runningTerminals.has('fallback-session')).toBe(true)
-    expect(terminalState.terminals['worktree-1']?.[0]?.sessionId).toBeUndefined()
+    expect(
+      terminalState.terminals['worktree-1']?.[0]?.sessionId
+    ).toBeUndefined()
     expect(terminalState.terminals['worktree-1']?.[1]?.sessionId).toBe(
       'session-1'
     )

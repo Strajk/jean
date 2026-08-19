@@ -171,6 +171,10 @@ interface ChatUIState {
   // Draft input per session (preserves text when switching tabs)
   inputDrafts: Record<string, string>
 
+  // [STRAJK FORK] Display-only message edits. sessionId → messageId → markdown.
+  // See xx-edit-message-overlay.md. Not the underlying session transcript.
+  editedMessages: Record<string, Record<string, string>>
+
   // Execution mode per session (defaults to 'plan' for new sessions)
   executionModes: Record<string, ExecutionMode>
 
@@ -538,6 +542,10 @@ interface ChatUIState {
   setInputDraft: (sessionId: string, value: string) => void
   clearInputDraft: (sessionId: string) => void
 
+  // Actions - Display-only message edits [strajk-fork]
+  setEditedMessage: (sessionId: string, messageId: string, text: string) => void
+  clearEditedMessage: (sessionId: string, messageId: string) => void
+
   // Actions - Execution mode (session-based)
   cycleExecutionMode: (sessionId: string) => void
   setExecutionMode: (sessionId: string, mode: ExecutionMode) => void
@@ -829,6 +837,7 @@ export const useChatStore = create<ChatUIState>()(
       streamingReplayContentBlocks: {},
       streamingThinkingContent: {},
       inputDrafts: {},
+      editedMessages: {},
       executionModes: {},
       thinkingLevels: {},
       effortLevels: {},
@@ -2404,6 +2413,47 @@ export const useChatStore = create<ChatUIState>()(
           },
           undefined,
           'clearInputDraft'
+        ),
+
+      setEditedMessage: (sessionId, messageId, text) =>
+        set(
+          state => {
+            if (state.editedMessages[sessionId]?.[messageId] === text) {
+              return state
+            }
+            return {
+              editedMessages: {
+                ...state.editedMessages,
+                [sessionId]: {
+                  ...state.editedMessages[sessionId],
+                  [messageId]: text,
+                },
+              },
+            }
+          },
+          undefined,
+          'setEditedMessage'
+        ),
+
+      clearEditedMessage: (sessionId, messageId) =>
+        set(
+          state => {
+            const sessionMap = state.editedMessages[sessionId]
+            if (!sessionMap || !(messageId in sessionMap)) return state
+            const { [messageId]: _, ...rest } = sessionMap
+            if (Object.keys(rest).length === 0) {
+              const { [sessionId]: __, ...otherSessions } = state.editedMessages
+              return { editedMessages: otherSessions }
+            }
+            return {
+              editedMessages: {
+                ...state.editedMessages,
+                [sessionId]: rest,
+              },
+            }
+          },
+          undefined,
+          'clearEditedMessage'
         ),
 
       // Execution mode (session-based)

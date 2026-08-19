@@ -3030,6 +3030,12 @@ pub struct UIState {
     #[serde(default)]
     pub input_drafts: std::collections::HashMap<String, String>,
 
+    /// Display-only message edits: session_id → message_id → markdown.
+    /// Never written back to the underlying session / run log.
+    #[serde(default)]
+    pub edited_messages:
+        std::collections::HashMap<String, std::collections::HashMap<String, String>>,
+
     /// Unsent image attachments per session (files already on disk)
     #[serde(default)]
     pub pending_images: std::collections::HashMap<String, Vec<PendingImageDraft>>,
@@ -3240,6 +3246,7 @@ impl Default for UIState {
             zen_mode: None,
             active_session_ids: std::collections::HashMap::new(),
             input_drafts: std::collections::HashMap::new(),
+            edited_messages: std::collections::HashMap::new(),
             pending_images: std::collections::HashMap::new(),
             pending_text_files: std::collections::HashMap::new(),
             dismissed_setup_scripts: Vec::new(),

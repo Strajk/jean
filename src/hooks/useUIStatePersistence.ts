@@ -129,6 +129,7 @@ export function useUIStatePersistence() {
       lastActiveWorktreeId,
       activeSessionIds,
       inputDrafts,
+      editedMessages,
       pendingImages,
       pendingTextFiles,
       dismissedSetupScripts,
@@ -208,6 +209,7 @@ export function useUIStatePersistence() {
       zen_mode: zenMode,
       active_session_ids: activeSessionIds,
       input_drafts: inputDrafts,
+      edited_messages: editedMessages,
       pending_images: serializePendingImages(pendingImages),
       pending_text_files: serializePendingTextFiles(pendingTextFiles),
       dismissed_setup_scripts: Object.keys(dismissedSetupScripts),
@@ -441,6 +443,14 @@ export function useUIStatePersistence() {
     )
     if (Object.keys(dismissedSetupScripts).length > 0) {
       useChatStore.setState({ dismissedSetupScripts })
+    }
+
+    const editedMessages = uiState.edited_messages ?? {}
+    if (Object.keys(editedMessages).length > 0) {
+      logger.debug('Restoring edited message overlays', {
+        sessions: Object.keys(editedMessages).length,
+      })
+      useChatStore.setState({ editedMessages })
     }
 
     // Restore unsent image attachments (files already on disk)
@@ -1073,6 +1083,7 @@ export function useUIStatePersistence() {
     let prevLastActiveWorktreeId = useChatStore.getState().lastActiveWorktreeId
     let prevActiveSessionIds = useChatStore.getState().activeSessionIds
     let prevInputDrafts = useChatStore.getState().inputDrafts
+    let prevEditedMessages = useChatStore.getState().editedMessages
     let prevPendingImages = useChatStore.getState().pendingImages
     let prevPendingTextFiles = useChatStore.getState().pendingTextFiles
     let prevDismissedSetupScripts =
@@ -1195,6 +1206,7 @@ export function useUIStatePersistence() {
         state.lastActiveWorktreeId !== prevLastActiveWorktreeId
       const sessionsChanged = state.activeSessionIds !== prevActiveSessionIds
       const inputDraftsChanged = state.inputDrafts !== prevInputDrafts
+      const editedMessagesChanged = state.editedMessages !== prevEditedMessages
       const pendingImagesChanged = state.pendingImages !== prevPendingImages
       const pendingTextFilesChanged =
         state.pendingTextFiles !== prevPendingTextFiles
@@ -1209,6 +1221,7 @@ export function useUIStatePersistence() {
         worktreeChanged ||
         sessionsChanged ||
         inputDraftsChanged ||
+        editedMessagesChanged ||
         pendingImagesChanged ||
         pendingTextFilesChanged ||
         dismissedSetupScriptsChanged ||
@@ -1220,6 +1233,7 @@ export function useUIStatePersistence() {
         prevLastActiveWorktreeId = state.lastActiveWorktreeId
         prevActiveSessionIds = state.activeSessionIds
         prevInputDrafts = state.inputDrafts
+        prevEditedMessages = state.editedMessages
         prevPendingImages = state.pendingImages
         prevPendingTextFiles = state.pendingTextFiles
         prevDismissedSetupScripts = state.dismissedSetupScripts

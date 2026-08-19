@@ -79,6 +79,11 @@ export interface UIState {
   /** Unsent chat textarea content per session */
   input_drafts?: Record<string, string>
   /**
+   * Display-only message edits: sessionId → messageId → markdown.
+   * Never written back to the underlying session / run log.
+   */
+  edited_messages?: Record<string, Record<string, string>>
+  /**
    * Unsent image attachments per session (files already on disk).
    * Only fully-saved images are persisted — loading placeholders are omitted.
    */
@@ -171,6 +176,7 @@ export const defaultUIState: UIState = {
   zen_mode: false,
   active_session_ids: {},
   input_drafts: {},
+  edited_messages: {},
   pending_images: {},
   pending_text_files: {},
   dismissed_setup_scripts: [],

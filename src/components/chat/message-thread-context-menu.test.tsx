@@ -186,6 +186,39 @@ describe('MessageThreadContextMenu', () => {
     window.getSelection = original
   })
 
+  it('shows Edit and Copy original when those handlers are provided', async () => {
+    const user = userEvent.setup()
+    const onEditMessage = vi.fn()
+    const onCopyOriginal = vi.fn()
+    const original = window.getSelection
+    window.getSelection = () =>
+      ({
+        toString: () => '',
+      }) as Selection
+
+    render(
+      <MessageThreadContextMenu
+        messageText="Edited text"
+        onEditMessage={onEditMessage}
+        onCopyOriginal={onCopyOriginal}
+      >
+        <div>message body</div>
+      </MessageThreadContextMenu>
+    )
+
+    fireEvent.contextMenu(screen.getByText('message body'))
+    await user.click(await screen.findByRole('menuitem', { name: /^edit$/i }))
+    expect(onEditMessage).toHaveBeenCalledTimes(1)
+
+    fireEvent.contextMenu(screen.getByText('message body'))
+    await user.click(
+      await screen.findByRole('menuitem', { name: /copy original/i })
+    )
+    expect(onCopyOriginal).toHaveBeenCalledTimes(1)
+
+    window.getSelection = original
+  })
+
   it('shows a disabled placeholder when there is nothing to copy', async () => {
     const original = window.getSelection
     window.getSelection = () =>

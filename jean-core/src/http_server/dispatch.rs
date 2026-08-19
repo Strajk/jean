@@ -1398,6 +1398,13 @@ pub async fn dispatch_command(
             let result = crate::chat::load_highlight_threads(app.clone()).await?;
             to_value(result)
         }
+        // [STRAJK FORK] Display-only message rewrite. See xx-edit-message-overlay.md.
+        "rewrite_message_text" => {
+            let text: String = from_field(&args, "text")?;
+            let instruction: String = from_field(&args, "instruction")?;
+            let result = crate::chat::rewrite_message_text(app.clone(), text, instruction).await?;
+            to_value(result)
+        }
 
         // [STRAJK FORK] Ephemeral sessions — disposable read-only one-shot Grok
         // prompts run against the full current-session transcript.

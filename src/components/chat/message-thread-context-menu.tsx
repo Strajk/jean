@@ -1,5 +1,5 @@
 import { useCallback, useState, type ReactElement } from 'react'
-import { Copy } from 'lucide-react'
+import { Copy, Pencil } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   ContextMenu,
@@ -40,6 +40,10 @@ interface MessageThreadContextMenuProps {
    * attachment metadata). Falls back to copying `messageText`.
    */
   onCopyMessage?: () => void | Promise<void>
+  /** Enter display-only edit for this message. */
+  onEditMessage?: () => void
+  /** Copy the original (unedited) message text. */
+  onCopyOriginal?: () => void
 }
 
 /**
@@ -52,6 +56,8 @@ export function MessageThreadContextMenu({
   messageText = '',
   copyMessageLabel = 'Copy message',
   onCopyMessage,
+  onEditMessage,
+  onCopyOriginal,
 }: MessageThreadContextMenuProps) {
   const [selection, setSelection] = useState('')
   const [linkUrl, setLinkUrl] = useState('')
@@ -125,7 +131,19 @@ export function MessageThreadContextMenu({
             {copyMessageLabel}
           </ContextMenuItem>
         )}
-        {!canCopySelection && !canCopyMessage && (
+        {onCopyOriginal && (
+          <ContextMenuItem onSelect={onCopyOriginal}>
+            <Copy className="h-4 w-4" />
+            Copy original
+          </ContextMenuItem>
+        )}
+        {onEditMessage && (
+          <ContextMenuItem onSelect={onEditMessage}>
+            <Pencil className="h-4 w-4" />
+            Edit
+          </ContextMenuItem>
+        )}
+        {!canCopySelection && !canCopyMessage && !onEditMessage && (
           <ContextMenuItem disabled>No text to copy</ContextMenuItem>
         )}
       </ContextMenuContent>

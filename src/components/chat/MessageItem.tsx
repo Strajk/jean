@@ -1,5 +1,5 @@
-import { memo, useCallback, useMemo } from 'react'
-import { Copy, GitBranch } from 'lucide-react'
+import { memo, useCallback, useMemo, useState } from 'react'
+import { Copy, GitBranch, Pencil } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 import { useChatStore } from '@/store/chat-store'
@@ -9,6 +9,8 @@ import { copyToClipboard } from '@/lib/clipboard'
 import { Markdown } from '@/components/ui/markdown'
 import { LinkifiedText } from './linkified-text'
 import { MessageThreadContextMenu } from './message-thread-context-menu'
+import { MessageEditOverlay } from './MessageEditOverlay'
+import { overlayAfterSave } from '@/lib/message-edit-overlay'
 import type {
   Backend,
   ChatMessage,
@@ -229,6 +231,11 @@ export const MessageItem = memo(function MessageItem({
   const zenMode = useUIStore(state => state.zenMode)
   const { data: preferences } = usePreferences()
   const invertUserMessages = preferences?.invert_user_messages ?? false
+  const [isEditing, setIsEditing] = useState(false)
+  // Display-only overlay — original transcript stays the source of truth.
+  const editedOverlay = useChatStore(
+    state => state.editedMessages?.[sessionId]?.[messageProp.id]
+  )
 
   // [STRAJK FORK] Parse out the `## Follow-ups` bullet list (and the spoken
   // `<notification-recap>` block) so they render as clickable chips / stay
@@ -272,8 +279,14 @@ export const MessageItem = memo(function MessageItem({
           .join('\n')
           .trim()
       : ''
+  const originalProse =
+    message.role === 'user'
+      ? displayContent
+      : assistantResponse || displayContent
+  const displayedProse = editedOverlay ?? originalProse
+  const isEdited = Boolean(editedOverlay)
   // Show content if it's not empty
-  const showContent = displayContent.trim()
+  const showContent = displayedProse.trim() || displayContent.trim()
 
   // Skip tool calls for the last assistant message if we're streaming
   // (the streaming section handles rendering those)
@@ -331,8 +344,14 @@ export const MessageItem = memo(function MessageItem({
 
   // Stable callback for copying message to input
   const handleCopyToInput = useCallback(() => {
+    if (editedOverlay) {
+      void copyToClipboard(editedOverlay)
+        .then(() => toast.success('Copied to clipboard'))
+        .catch(() => toast.error('Failed to copy'))
+      return
+    }
     onCopyToInput?.(message)
-  }, [onCopyToInput, message])
+  }, [onCopyToInput, message, editedOverlay])
 
   const userTurnHasFileEdits = useMemo(() => {
     if (message.role !== 'user' || !getMessages) return false
@@ -346,12 +365,51 @@ export const MessageItem = memo(function MessageItem({
   }, [userTurnHasFileEdits, getMessages, messageIndex, isSending])
 
   const handleCopyAssistantResponse = useCallback(() => {
-    if (!assistantResponse) return
+    const text = displayedProse.trim()
+    if (!text) return
 
-    void copyToClipboard(assistantResponse)
+    void copyToClipboard(text)
       .then(() => toast.success('Response copied to clipboard'))
       .catch(() => toast.error('Failed to copy response'))
-  }, [assistantResponse])
+  }, [displayedProse])
+
+  const handleCopyOriginal = useCallback(() => {
+    const text = originalProse.trim()
+    if (!text) return
+    void copyToClipboard(text)
+      .then(() => toast.success('Original copied to clipboard'))
+      .catch(() => toast.error('Failed to copy'))
+  }, [originalProse])
+
+  const canEdit = Boolean(originalProse.trim()) && !(isSending && isLastMessage)
+
+  const handleStartEdit = useCallback(() => {
+    if (!canEdit) return
+    setIsEditing(true)
+  }, [canEdit])
+
+  const handleSaveEdit = useCallback(
+    (text: string) => {
+      const next = overlayAfterSave(originalProse, text)
+      const { setEditedMessage, clearEditedMessage } = useChatStore.getState()
+      if (next == null) {
+        clearEditedMessage(sessionId, message.id)
+      } else {
+        setEditedMessage(sessionId, message.id, next)
+      }
+      setIsEditing(false)
+    },
+    [originalProse, sessionId, message.id]
+  )
+
+  const handleCancelEdit = useCallback(() => {
+    setIsEditing(false)
+  }, [])
+
+  const handleRevertEdit = useCallback(() => {
+    useChatStore.getState().clearEditedMessage(sessionId, message.id)
+    setIsEditing(false)
+  }, [sessionId, message.id])
 
   const handleCopySteeredText = useCallback(
     (text: string) => {
@@ -560,6 +618,9 @@ export const MessageItem = memo(function MessageItem({
                   </div>
                 )
               }
+              // Overlay / editor replaces every text slot with one prose block.
+              const replaceProse = isEditing || isEdited
+              let proseSlotUsed = false
               const hasRenderedPlanItem = timeline.some(
                 item => item.type === 'exitPlanMode'
               )
@@ -595,7 +656,26 @@ export const MessageItem = memo(function MessageItem({
               })?.key
               return (
                 <>
-                  {fallbackAssistantIntro && (
+                  {replaceProse &&
+                    !timeline.some(item => item.type === 'text') &&
+                    (isEditing ? (
+                      <MessageEditOverlay
+                        initialText={displayedProse}
+                        hasSavedOverlay={isEdited}
+                        onSave={handleSaveEdit}
+                        onCancel={handleCancelEdit}
+                        onRevert={handleRevertEdit}
+                      />
+                    ) : (
+                      <Markdown
+                        streaming={message.cancelled ?? false}
+                        messageId={message.id}
+                        sessionId={sessionId}
+                      >
+                        {displayedProse}
+                      </Markdown>
+                    ))}
+                  {fallbackAssistantIntro && !replaceProse && (
                     <>
                       <Markdown
                         streaming={message.cancelled ?? false}
@@ -626,6 +706,34 @@ export const MessageItem = memo(function MessageItem({
                               />
                             )
                           case 'text': {
+                            if (replaceProse) {
+                              if (proseSlotUsed) return null
+                              proseSlotUsed = true
+                              if (isEditing) {
+                                return (
+                                  <MessageEditOverlay
+                                    initialText={displayedProse}
+                                    hasSavedOverlay={isEdited}
+                                    onSave={handleSaveEdit}
+                                    onCancel={handleCancelEdit}
+                                    onRevert={handleRevertEdit}
+                                  />
+                                )
+                              }
+                              return (
+                                <>
+                                  <Markdown
+                                    streaming={message.cancelled ?? false}
+                                    messageId={message.id}
+                                    sessionId={sessionId}
+                                  >
+                                    {displayedProse}
+                                  </Markdown>
+                                  {item.key === lastVisibleTextKey &&
+                                    durationBadge}
+                                </>
+                              )
+                            }
                             const textBlockIndex =
                               message.content_blocks?.findIndex(
                                 block =>
@@ -862,18 +970,21 @@ export const MessageItem = memo(function MessageItem({
         </>
       ) : (
         <>
-          {message.role === 'assistant' && fallbackPrePlanText && (
-            <>
-              <Markdown
-                streaming={message.cancelled ?? false}
-                messageId={message.id}
-                sessionId={sessionId}
-              >
-                {fallbackPrePlanText}
-              </Markdown>
-              {durationBadge}
-            </>
-          )}
+          {message.role === 'assistant' &&
+            fallbackPrePlanText &&
+            !isEditing &&
+            !isEdited && (
+              <>
+                <Markdown
+                  streaming={message.cancelled ?? false}
+                  messageId={message.id}
+                  sessionId={sessionId}
+                >
+                  {fallbackPrePlanText}
+                </Markdown>
+                {durationBadge}
+              </>
+            )}
           {/* Fallback: Show tool calls first for assistant messages (old format) */}
           {message.role === 'assistant' &&
             (message.tool_calls?.length ?? 0) > 0 &&
@@ -899,10 +1010,19 @@ export const MessageItem = memo(function MessageItem({
               />
             )}
           {/* Show content after tool calls */}
-          {shouldRenderDisplayContent && (
+          {(shouldRenderDisplayContent || isEditing || isEdited) && (
             <div>
-              {message.role === 'assistant' &&
-              hasReviewFindings(displayContent) ? (
+              {isEditing ? (
+                <MessageEditOverlay
+                  initialText={displayedProse}
+                  hasSavedOverlay={isEdited}
+                  onSave={handleSaveEdit}
+                  onCancel={handleCancelEdit}
+                  onRevert={handleRevertEdit}
+                />
+              ) : message.role === 'assistant' &&
+                !isEdited &&
+                hasReviewFindings(displayContent) ? (
                 <>
                   <Markdown
                     streaming={message.cancelled ?? false}
@@ -923,7 +1043,7 @@ export const MessageItem = memo(function MessageItem({
                 </>
               ) : message.role === 'user' ? (
                 <div className="min-w-0 whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
-                  <LinkifiedText text={displayContent} />
+                  <LinkifiedText text={displayedProse} />
                 </div>
               ) : (
                 <>
@@ -932,7 +1052,7 @@ export const MessageItem = memo(function MessageItem({
                     messageId={message.id}
                     sessionId={sessionId}
                   >
-                    {displayContent}
+                    {isEdited ? displayedProse : displayContent}
                   </Markdown>
                   {!fallbackPrePlanText && durationBadge}
                 </>
@@ -1034,6 +1154,27 @@ export const MessageItem = memo(function MessageItem({
                 <TooltipContent>Copy response</TooltipContent>
               </Tooltip>
             )}
+            {!zenMode && canEdit && !isEditing && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    aria-label="Edit response"
+                    onClick={handleStartEdit}
+                    className={ASSISTANT_FOOTER_BUTTON_CLASS}
+                  >
+                    <Pencil className="h-3.5 w-3.5 shrink-0" />
+                    <span>Edit</span>
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent>Edit response (display only)</TooltipContent>
+              </Tooltip>
+            )}
+            {isEdited && !isEditing && (
+              <span className="px-0.5 text-[11px] leading-4 text-muted-foreground/50">
+                Edited
+              </span>
+            )}
           </div>
         )}
 
@@ -1091,35 +1232,57 @@ export const MessageItem = memo(function MessageItem({
             )}
           </div>
           {/* Actions under the prompt (restore only after finished turns with file edits) */}
-          {!zenMode && (showTurnRestore || onCopyToInput) && (
-            <div className="flex shrink-0 items-center gap-1 pr-0.5">
-              {showTurnRestore && (
-                <CheckpointTurnRestoreButton
-                  userMessageId={message.id}
-                  worktreeId={worktreeId}
-                  hasFileEdits
-                  variant="userBubble"
-                  className="mt-0"
-                />
-              )}
-              {onCopyToInput && (
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <button
-                      type="button"
-                      aria-label="Copy message to input"
-                      onClick={handleCopyToInput}
-                      className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-1 text-[11px] cursor-pointer transition-colors text-muted-foreground/80 hover:bg-muted/50 hover:text-foreground focus-visible:text-foreground [@media(pointer:fine)]:text-muted-foreground/0 [@media(pointer:fine)]:group-hover:text-muted-foreground/70"
-                    >
-                      <Copy className="h-3.5 w-3.5 shrink-0" />
-                      <span>Copy</span>
-                    </button>
-                  </TooltipTrigger>
-                  <TooltipContent>Copy to clipboard</TooltipContent>
-                </Tooltip>
-              )}
-            </div>
-          )}
+          {!zenMode &&
+            (showTurnRestore || onCopyToInput || canEdit || isEdited) && (
+              <div className="flex shrink-0 items-center gap-1 pr-0.5">
+                {showTurnRestore && (
+                  <CheckpointTurnRestoreButton
+                    userMessageId={message.id}
+                    worktreeId={worktreeId}
+                    hasFileEdits
+                    variant="userBubble"
+                    className="mt-0"
+                  />
+                )}
+                {onCopyToInput && (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <button
+                        type="button"
+                        aria-label="Copy message to input"
+                        onClick={handleCopyToInput}
+                        className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-1 text-[11px] cursor-pointer transition-colors text-muted-foreground/80 hover:bg-muted/50 hover:text-foreground focus-visible:text-foreground [@media(pointer:fine)]:text-muted-foreground/0 [@media(pointer:fine)]:group-hover:text-muted-foreground/70"
+                      >
+                        <Copy className="h-3.5 w-3.5 shrink-0" />
+                        <span>Copy</span>
+                      </button>
+                    </TooltipTrigger>
+                    <TooltipContent>Copy to clipboard</TooltipContent>
+                  </Tooltip>
+                )}
+                {canEdit && !isEditing && (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <button
+                        type="button"
+                        aria-label="Edit message"
+                        onClick={handleStartEdit}
+                        className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-1 text-[11px] cursor-pointer transition-colors text-muted-foreground/80 hover:bg-muted/50 hover:text-foreground focus-visible:text-foreground [@media(pointer:fine)]:text-muted-foreground/0 [@media(pointer:fine)]:group-hover:text-muted-foreground/70"
+                      >
+                        <Pencil className="h-3.5 w-3.5 shrink-0" />
+                        <span>Edit</span>
+                      </button>
+                    </TooltipTrigger>
+                    <TooltipContent>Edit message (display only)</TooltipContent>
+                  </Tooltip>
+                )}
+                {isEdited && !isEditing && (
+                  <span className="px-0.5 text-[11px] leading-4 text-muted-foreground/50">
+                    Edited
+                  </span>
+                )}
+              </div>
+            )}
         </div>
       ) : (
         <div
@@ -1139,9 +1302,11 @@ export const MessageItem = memo(function MessageItem({
   if (message.role === 'user') {
     return (
       <MessageThreadContextMenu
-        messageText={displayContent}
+        messageText={displayedProse}
         copyMessageLabel="Copy message"
         onCopyMessage={onCopyToInput ? handleCopyToInput : undefined}
+        onEditMessage={canEdit && !isEditing ? handleStartEdit : undefined}
+        onCopyOriginal={isEdited ? handleCopyOriginal : undefined}
       >
         {messageRow}
       </MessageThreadContextMenu>
@@ -1150,11 +1315,13 @@ export const MessageItem = memo(function MessageItem({
 
   return (
     <MessageThreadContextMenu
-      messageText={assistantResponse}
+      messageText={displayedProse}
       copyMessageLabel="Copy response"
       onCopyMessage={
-        assistantResponse ? handleCopyAssistantResponse : undefined
+        displayedProse.trim() ? handleCopyAssistantResponse : undefined
       }
+      onEditMessage={canEdit && !isEditing ? handleStartEdit : undefined}
+      onCopyOriginal={isEdited ? handleCopyOriginal : undefined}
     >
       {messageRow}
     </MessageThreadContextMenu>

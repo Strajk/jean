@@ -1,8 +1,14 @@
 // [strajk-fork] Full-text search across session transcripts.
 // See .strajk/customizations/xx-transcript-search.md.
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { useMemo } from 'react'
 import { invoke } from '@/lib/transport'
 import { logger } from '@/lib/logger'
+import { useChatStore } from '@/store/chat-store'
+import {
+  mergeOverlayHitsIntoSearch,
+  overlaySearchHits,
+} from '@/lib/message-edit-overlay'
 
 /** One matched excerpt from a session's transcript. */
 export interface TranscriptSearchMatch {
@@ -37,7 +43,8 @@ export function useTranscriptSearch(
   enabled: boolean,
   includeArchived = false
 ) {
-  return useQuery({
+  const editedMessages = useChatStore(state => state.editedMessages)
+  const result = useQuery({
     queryKey: ['transcript-search', query, includeArchived],
     queryFn: async (): Promise<TranscriptSearchSessionResult[]> => {
       try {
@@ -55,4 +62,15 @@ export function useTranscriptSearch(
     staleTime: 1000 * 30,
     gcTime: 1000 * 60,
   })
+
+  const data = useMemo(
+    () =>
+      mergeOverlayHitsIntoSearch(
+        result.data ?? [],
+        overlaySearchHits(editedMessages, query)
+      ),
+    [result.data, editedMessages, query]
+  )
+
+  return { ...result, data }
 }

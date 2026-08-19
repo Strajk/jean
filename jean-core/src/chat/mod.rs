@@ -28,6 +28,9 @@ pub mod wakeup;
 // See `.strajk/customizations/xx-highlight-ask.md` for intent.
 pub mod highlight_thread;
 
+// [STRAJK FORK] Display-only message rewrite. See xx-edit-message-overlay.md.
+pub mod message_rewrite;
+
 // [STRAJK FORK] Ephemeral sessions — disposable read-only one-shot prompts.
 // See `.strajk/customizations/xx-ephemeral-sessions.md`.
 pub mod ephemeral;
@@ -41,6 +44,7 @@ pub use ephemeral::{load_ephemeral_runs, run_ephemeral_grok, save_ephemeral_runs
 pub use highlight_thread::{
     cancel_highlight_thread, load_highlight_threads, save_highlight_threads, start_highlight_thread,
 };
+pub use message_rewrite::rewrite_message_text;
 pub use native_history::*;
 pub use storage::{preserve_base_sessions, restore_base_sessions, with_sessions_mut};
 pub use transcript_search::search_session_transcripts;

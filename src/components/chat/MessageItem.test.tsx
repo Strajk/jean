@@ -9,6 +9,7 @@ import type {
   Question,
 } from '@/types/chat'
 import { useUIStore } from '@/store/ui-store'
+import { useChatStore } from '@/store/chat-store'
 
 const mocks = vi.hoisted(() => ({
   copyToClipboard: vi.fn(),
@@ -30,6 +31,7 @@ vi.mock('sonner', () => ({
 describe('MessageItem', () => {
   beforeEach(() => {
     useUIStore.setState({ zenMode: false })
+    useChatStore.setState({ editedMessages: {} })
   })
   const noopQuestionAnswer = (
     _toolCallId: string,
@@ -749,7 +751,7 @@ describe('MessageItem', () => {
       screen.getByRole('button', { name: /Deploy to staging/ })
     ).toBeVisible()
     // The raw `## Follow-ups` heading and notification tag are stripped
-    expect(screen.queryByText('Follow-ups')).toBeInTheDocument() // chip label
+    expect(screen.queryByText('Follow-ups')).not.toBeInTheDocument()
     expect(screen.queryByText(/Fixed it and shipped/)).not.toBeInTheDocument()
   })
 
@@ -792,5 +794,55 @@ describe('MessageItem', () => {
       sessionId: 'session-1',
       send: false,
     })
+  })
+
+  it('shows an Edit button and renders a saved overlay instead of the original prose', async () => {
+    useChatStore
+      .getState()
+      .setEditedMessage('session-1', 'assistant-1', 'Shorter overlay text')
+
+    render(
+      <MessageItem
+        {...baseProps}
+        message={{
+          ...baseMessage,
+          content: 'Original long response',
+          tool_calls: [],
+          content_blocks: [{ type: 'text', text: 'Original long response' }],
+        }}
+      />
+    )
+
+    expect(screen.getByText('Shorter overlay text')).toBeVisible()
+    expect(screen.queryByText('Original long response')).not.toBeInTheDocument()
+    expect(screen.getByText('Edited')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Edit response' })).toBeVisible()
+
+    screen.getByRole('button', { name: 'Copy response to clipboard' }).click()
+    await waitFor(() => {
+      expect(mocks.copyToClipboard).toHaveBeenCalledWith('Shorter overlay text')
+    })
+  })
+
+  it('opens the display-only editor from the Edit button', async () => {
+    const user = userEvent.setup()
+    render(
+      <MessageItem
+        {...baseProps}
+        message={{
+          ...baseMessage,
+          content: 'Original long response',
+          tool_calls: [],
+          content_blocks: [{ type: 'text', text: 'Original long response' }],
+        }}
+      />
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Edit response' }))
+    expect(screen.getByLabelText('Edit message')).toHaveValue(
+      'Original long response'
+    )
+    expect(screen.getByRole('button', { name: 'Save' })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Shorter' })).toBeVisible()
   })
 })
