@@ -14,6 +14,7 @@ import { SidebarSessionContextMenu } from './SidebarSessionContextMenu'
 
 const invokeMock = vi.fn()
 const setSessionReviewingMock = vi.fn()
+const setActiveSessionMock = vi.fn()
 
 vi.mock('@/lib/transport', () => ({
   invoke: (...args: unknown[]) => invokeMock(...args),
@@ -28,7 +29,8 @@ vi.mock('@/store/chat-store', () => ({
     getState: () => ({
       reviewingSessions: {},
       setSessionReviewing: setSessionReviewingMock,
-      setActiveSession: vi.fn(),
+      setActiveSession: setActiveSessionMock,
+      setSessionStatusOverride: vi.fn(),
     }),
   },
 }))
@@ -59,7 +61,9 @@ vi.mock('@/components/ui/context-menu', () => ({
     </button>
   ),
   ContextMenuSeparator: () => <hr />,
-  ContextMenuSub: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+  ContextMenuSub: ({ children }: { children: ReactNode }) => (
+    <div>{children}</div>
+  ),
   ContextMenuSubTrigger: ({ children }: { children: ReactNode }) => (
     <div>{children}</div>
   ),
@@ -108,15 +112,16 @@ function card(sessionData: Session): SessionCardData {
   }
 }
 
-function renderMenu(sessionData: Session) {
+function renderMenu(sessionData: Session, extras: Session[] = []) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
+  const listed = [sessionData, ...extras]
   const worktreeSessions: WorktreeSessions = {
     worktree_id: 'worktree-1',
     active_session_id: null,
     version: 2,
-    sessions: [sessionData],
+    sessions: listed,
   }
   const allSessions: AllSessionsResponse = {
     entries: [
@@ -126,7 +131,7 @@ function renderMenu(sessionData: Session) {
         worktree_id: 'worktree-1',
         worktree_name: 'Worktree',
         worktree_path: '/repo',
-        sessions: [sessionData],
+        sessions: listed,
       },
     ],
   }
@@ -142,6 +147,7 @@ function renderMenu(sessionData: Session) {
       <SidebarSessionContextMenu
         card={card(sessionData)}
         worktreeId="worktree-1"
+        worktreePath="/repo"
         onArchive={vi.fn()}
         onDelete={vi.fn()}
         onLabelOpen={vi.fn()}
@@ -195,5 +201,93 @@ describe('SidebarSessionContextMenu unread actions', () => {
       chatQueryKeys.sessions('worktree-1')
     )
     expect(cached?.sessions[0]?.last_opened_at).toBeGreaterThan(0)
+  })
+})
+
+describe('SidebarSessionContextMenu open original', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    invokeMock.mockResolvedValue(undefined)
+  })
+
+  it('hides Open original session on a root session', () => {
+    renderMenu(session())
+    expect(
+      screen.queryByRole('button', { name: /open original session/i })
+    ).not.toBeInTheDocument()
+  })
+
+  it('opens the parent when the fork is next to it', async () => {
+    const parent = session({ id: 'parent-1', name: 'Camilla Verza check-in' })
+    const fork = session({
+      id: 'fork-1',
+      name: 'Camilla Verza check-in (fork)',
+      forked_from_session_id: 'parent-1',
+    })
+    renderMenu(fork, [parent])
+
+    await userEvent.click(
+      screen.getByRole('button', { name: /open original session/i })
+    )
+
+    expect(setActiveSessionMock).toHaveBeenCalledWith('worktree-1', 'parent-1')
+    expect(invokeMock).not.toHaveBeenCalledWith(
+      'unarchive_session',
+      expect.anything()
+    )
+  })
+
+  it('restores an archived parent into the live cache before switching', async () => {
+    const parent = session({
+      id: 'parent-1',
+      name: 'Camilla Verza check-in',
+    })
+    const fork = session({
+      id: 'fork-1',
+      name: 'Camilla Verza check-in (fork)',
+      forked_from_session_id: 'parent-1',
+    })
+    invokeMock.mockResolvedValue(parent)
+    const queryClient = renderMenu(fork)
+
+    await userEvent.click(
+      screen.getByRole('button', { name: /open original session/i })
+    )
+
+    await waitFor(() => {
+      expect(invokeMock).toHaveBeenCalledWith('unarchive_session', {
+        worktreeId: 'worktree-1',
+        worktreePath: '/repo',
+        sessionId: 'parent-1',
+      })
+    })
+    const cached = queryClient.getQueryData<WorktreeSessions>(
+      chatQueryKeys.sessions('worktree-1')
+    )
+    expect(cached?.sessions.map(s => s.id)).toEqual(['parent-1', 'fork-1'])
+    expect(setActiveSessionMock).toHaveBeenCalledWith('worktree-1', 'parent-1')
+  })
+
+  it('stays on the fork when restoring the original fails', async () => {
+    const fork = session({
+      id: 'fork-1',
+      name: 'Camilla Verza check-in (fork)',
+      forked_from_session_id: 'parent-1',
+    })
+    invokeMock.mockRejectedValue(new Error('not found'))
+    renderMenu(fork)
+
+    await userEvent.click(
+      screen.getByRole('button', { name: /open original session/i })
+    )
+
+    await waitFor(() => {
+      expect(invokeMock).toHaveBeenCalledWith('unarchive_session', {
+        worktreeId: 'worktree-1',
+        worktreePath: '/repo',
+        sessionId: 'parent-1',
+      })
+    })
+    expect(setActiveSessionMock).not.toHaveBeenCalled()
   })
 })

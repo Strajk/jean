@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { TextHighlight } from '@/types/chat'
 import {
   ASK_HIGHLIGHT_NAME,
+  FORK_HIGHLIGHT_NAME,
   USER_HIGHLIGHT_NAME,
   highlightRegistryName,
   isAskHighlight,
@@ -44,5 +45,11 @@ describe('ask vs highlight paint', () => {
     expect(highlightRegistryName(mark, { other: 't1' })).toBe(
       USER_HIGHLIGHT_NAME
     )
+  })
+
+  it('paints kind=fork into the teal registry, not ask', () => {
+    const fork = hl({ kind: 'fork' })
+    expect(isAskHighlight(fork)).toBe(false)
+    expect(highlightRegistryName(fork)).toBe(FORK_HIGHLIGHT_NAME)
   })
 })

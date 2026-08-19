@@ -10,6 +10,7 @@ import {
   Compass,
   Copy,
   FileText,
+  GitBranch,
   Link,
   PanelTopOpen,
   Pencil,
@@ -23,6 +24,8 @@ import { toast } from 'sonner'
 import { copyToClipboard } from '@/lib/clipboard'
 import { isNativeApp } from '@/lib/environment'
 import { isClientMacOS } from '@/lib/platform'
+import { logger } from '@/lib/logger'
+import { invoke } from '@/lib/transport'
 import { openDetachedSessionWindow } from '@/lib/detached-session-window'
 import { isActionable, isSaved, isUnread } from '@/lib/session-utils'
 import { setSessionUnreadState } from '@/services/session-read-state'
@@ -30,9 +33,11 @@ import { setSessionSavedState } from '@/services/session-saved-state'
 import { resolveBackendCliPath } from '@/services/cli-binary'
 import {
   canReconnectSession,
+  chatQueryKeys,
   reconnectNativeCliSession,
   useCreateSession,
 } from '@/services/chat'
+import type { Session, WorktreeSessions } from '@/types/chat'
 import { useChatStore } from '@/store/chat-store'
 import { useSessionBookmarksStore } from '@/store/session-bookmarks-store'
 import {
@@ -49,6 +54,7 @@ import {
   getSessionDeepLink,
   type SessionCardData,
 } from '@/components/chat/session-card-utils'
+import { insertRestoredParentSession } from '@/components/chat/session-fork-order'
 
 interface SessionContextMenuItemsProps {
   card: SessionCardData
@@ -194,6 +200,59 @@ export function SessionContextMenuItems({
       window.dispatchEvent(new CustomEvent('open-plan'))
     })
   }, [worktreeId, session.id])
+
+  const handleOpenOriginal = useCallback(() => {
+    const parentId = session.forked_from_session_id
+    if (!parentId) return
+
+    const cached = queryClient.getQueryData<WorktreeSessions>(
+      chatQueryKeys.sessions(worktreeId)
+    )
+    const parentVisible = cached?.sessions.some(s => s.id === parentId) ?? false
+
+    const activate = () => {
+      useChatStore.getState().setActiveSession(worktreeId, parentId)
+    }
+
+    if (parentVisible || !worktreePath) {
+      activate()
+      return
+    }
+
+    // Restore first and put the parent in the live cache *before* activating.
+    // Otherwise resolveModalSessionId falls back to sessions[0] and the modal
+    // writes that fallback into the store.
+    void invoke<Session>('unarchive_session', {
+      worktreeId,
+      worktreePath,
+      sessionId: parentId,
+    })
+      .then(restored => {
+        const live: Session = { ...restored, archived_at: undefined }
+        queryClient.setQueryData<WorktreeSessions>(
+          chatQueryKeys.sessions(worktreeId),
+          old =>
+            old
+              ? {
+                  ...old,
+                  sessions: insertRestoredParentSession(old.sessions, live),
+                }
+              : old
+        )
+        activate()
+        queryClient.invalidateQueries({
+          queryKey: chatQueryKeys.sessions(worktreeId),
+        })
+        queryClient.invalidateQueries({ queryKey: ['all-archived-sessions'] })
+        queryClient.invalidateQueries({ queryKey: ['all-sessions'] })
+      })
+      .catch((error: unknown) => {
+        logger.warn('Failed to restore original session', { error, parentId })
+        toast.error('Could not restore original session', {
+          description: error instanceof Error ? error.message : String(error),
+        })
+      })
+  }, [queryClient, session.forked_from_session_id, worktreeId, worktreePath])
 
   // Which bookmark slot (if any) this session currently occupies. Subscribing
   // keeps the menu's checkmark / "Remove" state live. Primitive return value =
@@ -385,6 +444,12 @@ export function SessionContextMenuItems({
         <FileText className="mr-2 h-4 w-4" />
         Plan
       </ContextMenuItem>
+      {session.forked_from_session_id && (
+        <ContextMenuItem onSelect={handleOpenOriginal}>
+          <GitBranch className="mr-2 h-4 w-4" />
+          Open original session
+        </ContextMenuItem>
+      )}
       <ContextMenuItem onSelect={onArchive}>
         <Archive className="mr-2 h-4 w-4" />
         Archive Session

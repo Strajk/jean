@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  forkOriginHighlight,
   resolveForkAssistantMessageId,
   toMarkdownQuote,
 } from './HighlightActionPopover'
@@ -76,5 +77,37 @@ describe('resolveForkAssistantMessageId', () => {
     expect(resolveForkAssistantMessageId(el, container, 'mystery')).toBe(
       'mystery'
     )
+  })
+})
+
+describe('forkOriginHighlight', () => {
+  it('returns a teal mark when the selection is the fork cut point', () => {
+    expect(
+      forkOriginHighlight({
+        id: 'h1',
+        selectedMessageId: 'a1',
+        forkMessageId: 'a1',
+        text: 'gimme link',
+        startOffset: 4,
+      })
+    ).toEqual({
+      id: 'h1',
+      message_id: 'a1',
+      text: 'gimme link',
+      start_offset: 4,
+      kind: 'fork',
+    })
+  })
+
+  it('skips the mark when the selection is a user bubble walked back to an assistant', () => {
+    expect(
+      forkOriginHighlight({
+        id: 'h1',
+        selectedMessageId: 'u2',
+        forkMessageId: 'a1',
+        text: 'gimme link',
+        startOffset: 0,
+      })
+    ).toBeNull()
   })
 })

@@ -4,10 +4,13 @@ import type { TextHighlight } from '@/types/chat'
 export const USER_HIGHLIGHT_NAME = 'user-highlight'
 /** CSS Custom Highlight registry name for ask-thread (blue) anchors. */
 export const ASK_HIGHLIGHT_NAME = 'user-highlight-ask'
+/** CSS Custom Highlight registry name for fork-with-selected (teal) origins. */
+export const FORK_HIGHLIGHT_NAME = 'user-highlight-fork'
 
 export const USER_HIGHLIGHT_REGISTRIES = [
   USER_HIGHLIGHT_NAME,
   ASK_HIGHLIGHT_NAME,
+  FORK_HIGHLIGHT_NAME,
 ] as const
 
 /**
@@ -26,12 +29,13 @@ export function highlightRegistryName(
   highlight: TextHighlight,
   threadByHighlight: Record<string, string> = {}
 ): (typeof USER_HIGHLIGHT_REGISTRIES)[number] {
+  if (highlight.kind === 'fork') return FORK_HIGHLIGHT_NAME
   return isAskHighlight(highlight, threadByHighlight)
     ? ASK_HIGHLIGHT_NAME
     : USER_HIGHLIGHT_NAME
 }
 
-/** Walk every painted user-highlight range (yellow + blue). */
+/** Walk every painted user-highlight range (yellow + blue + teal). */
 export function forEachPaintedHighlightRange(
   fn: (range: Range) => boolean | undefined
 ): void {

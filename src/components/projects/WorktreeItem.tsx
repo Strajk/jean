@@ -52,6 +52,10 @@ import {
   type SessionStatus,
 } from '@/components/chat/session-card-utils'
 import { sortSessionCardsByCreatedAtWithForks } from '@/components/chat/session-fork-order'
+import {
+  collapsedForkDisplayName,
+  parentNameInList,
+} from '@/components/chat/session-fork-title'
 import { isUnread } from '@/lib/session-utils'
 import { useCanvasStoreState } from '@/components/chat/hooks/useCanvasStoreState'
 import {
@@ -1060,6 +1064,13 @@ export function WorktreeItem({
                         </div>
                         {group.cards.map(card => {
                           const config = statusConfig[card.status]
+                          const forkTitle = collapsedForkDisplayName(
+                            card.session.name,
+                            parentNameInList(
+                              card.session.forked_from_session_id,
+                              sessionsData?.sessions ?? []
+                            )
+                          )
                           // "Finished" = same signal that drives the unread bell in the
                           // top navbar (isActionable + not yet opened since last
                           // update). Tint clears as soon as the session is opened.
@@ -1124,9 +1135,9 @@ export function WorktreeItem({
                                 />
                                 <span
                                   className="truncate text-xs"
-                                  title={`${config.label}: ${card.session.name || 'Untitled'}`}
+                                  title={`${config.label}: ${forkTitle.fullName}`}
                                 >
-                                  {card.session.name || 'Untitled'}
+                                  {forkTitle.label}
                                 </span>
                                 {isDetached && (
                                   <PanelTopOpen
@@ -1167,6 +1178,13 @@ export function WorktreeItem({
                   })
                 : flatCards.map(card => {
                     const config = statusConfig[card.status]
+                    const forkTitle = collapsedForkDisplayName(
+                      card.session.name,
+                      parentNameInList(
+                        card.session.forked_from_session_id,
+                        sessionsData?.sessions ?? []
+                      )
+                    )
                     const isFinished = isUnread(card.session)
                     const isActive = activeSessionId === card.session.id
                     const isActiveSelected = isActive && isSelected
@@ -1224,9 +1242,9 @@ export function WorktreeItem({
                           />
                           <span
                             className="truncate text-xs"
-                            title={`${config.label}: ${card.session.name || 'Untitled'}`}
+                            title={`${config.label}: ${forkTitle.fullName}`}
                           >
-                            {card.session.name || 'Untitled'}
+                            {forkTitle.label}
                           </span>
                           {isDetached && (
                             <PanelTopOpen

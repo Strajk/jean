@@ -97,6 +97,10 @@ import {
   sortSessionCardsForTabs,
 } from './session-tab-order'
 import { sortSessionCardsByCreatedAtWithForks } from './session-fork-order'
+import {
+  collapsedForkDisplayName,
+  parentNameInList,
+} from './session-fork-title'
 import { useCanvasStoreState } from './hooks/useCanvasStoreState'
 import {
   ContextMenu,
@@ -1392,6 +1396,13 @@ export function SessionChatModal({
                     const isActive = session.id === currentSessionId
                     const status = card.status
                     const config = statusConfig[status]
+                    const forkTitle = collapsedForkDisplayName(
+                      session.name,
+                      parentNameInList(
+                        session.forked_from_session_id,
+                        sessions
+                      )
+                    )
                     return (
                       <ContextMenu key={session.id}>
                         <ContextMenuTrigger asChild>
@@ -1445,11 +1456,11 @@ export function SessionChatModal({
                               <Tooltip>
                                 <TooltipTrigger asChild>
                                   <span className="truncate max-w-48">
-                                    {session.name}
+                                    {forkTitle.label}
                                   </span>
                                 </TooltipTrigger>
                                 <TooltipContent side="bottom">
-                                  {session.name}
+                                  {forkTitle.fullName}
                                 </TooltipContent>
                               </Tooltip>
                             )}

@@ -166,7 +166,7 @@ export function HighlightActionPopover({
         useChatStore.getState().sessionHighlights[sessionId] ?? []
       if (highlights.length === 0) return
 
-      // Check each painted range (yellow annotations + blue ask anchors)
+      // Check each painted range (yellow / blue ask / teal fork)
       let matched = false
       forEachPaintedHighlightRange(abstractRange => {
         const rects = abstractRange.getClientRects()
@@ -365,6 +365,8 @@ export function HighlightActionPopover({
     if (popover?.type !== 'add' || !popover.messageId || !popover.text) return
 
     const selectedText = popover.text
+    const selectedMessageId = popover.messageId
+    const selectedStartOffset = popover.startOffset ?? 0
     const quote = toMarkdownQuote(selectedText)
 
     const messageEl = containerRef.current?.querySelector(
@@ -390,6 +392,7 @@ export function HighlightActionPopover({
       worktreePaths,
       setActiveSession,
       setInputDraft,
+      addHighlight,
     } = useChatStore.getState()
     const resolvedWorktreeId = sessionWorktreeMap[sessionId] ?? activeWorktreeId
     const resolvedWorktreePath = resolvedWorktreeId
@@ -423,6 +426,17 @@ export function HighlightActionPopover({
           // Prefill the draft *before* activating so ChatInput's session-change
           // effect restores a non-empty value rather than racing an empty draft.
           setInputDraft(forked.id, quote)
+          // Only paint when the selected bubble is in the kept history.
+          // User-bubble selections fork at the prior assistant, so that user
+          // message is not copied.
+          const origin = forkOriginHighlight({
+            id: generateId(),
+            selectedMessageId,
+            forkMessageId,
+            text: selectedText,
+            startOffset: selectedStartOffset,
+          })
+          if (origin) addHighlight(forked.id, origin)
           setActiveSession(resolvedWorktreeId, forked.id)
           logger.info('[fork-with-selected] success', { forkedId: forked.id })
           toast.success('Session forked', {
@@ -692,6 +706,30 @@ function findMessageElement(node: Node): Element | null {
  * trailing newline so the caret lands on a blank line ready for the user's
  * question. Multi-line selections get `> ` on every line (standard MD quote).
  */
+/** Teal origin mark only when the selected message is the fork cut point. */
+export function forkOriginHighlight({
+  id,
+  selectedMessageId,
+  forkMessageId,
+  text,
+  startOffset,
+}: {
+  id: string
+  selectedMessageId: string
+  forkMessageId: string
+  text: string
+  startOffset: number
+}): TextHighlight | null {
+  if (selectedMessageId !== forkMessageId) return null
+  return {
+    id,
+    message_id: selectedMessageId,
+    text,
+    start_offset: startOffset,
+    kind: 'fork',
+  }
+}
+
 export function toMarkdownQuote(text: string): string {
   const normalized = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n').trimEnd()
   // Whitespace-only selections still produce a quote scaffold + trailing newline

@@ -668,6 +668,14 @@ body:not(.native-app) kbd {
   background-color: rgba(56, 189, 248, 0.36);
 }
 
+/* Fork-with-selected origin — teal, distinct from yellow marks and blue asks. */
+::highlight(user-highlight-fork) {
+  background-color: rgba(45, 212, 191, 0.3);
+}
+.dark ::highlight(user-highlight-fork) {
+  background-color: rgba(45, 212, 191, 0.4);
+}
+
 /* Global custom scrollbar — applies to every scrollable element so Windows
    WebView2 doesn't render its native gray scrollbar. */
 *::-webkit-scrollbar {

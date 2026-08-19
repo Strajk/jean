@@ -4,6 +4,7 @@ import { useHighlightThreadsStore } from '@/store/highlight-threads-store'
 import type { TextHighlight } from '@/types/chat'
 import {
   ASK_HIGHLIGHT_NAME,
+  FORK_HIGHLIGHT_NAME,
   USER_HIGHLIGHT_NAME,
   USER_HIGHLIGHT_REGISTRIES,
   highlightRegistryName,
@@ -31,8 +32,8 @@ export function useTextHighlights(
     const threadByHighlight =
       useHighlightThreadsStore.getState().threadByHighlight
 
-    // Always clear both registries first so a kind-switch or empty list
-    // doesn't leave a stale yellow/blue mark behind.
+    // Always clear every registry first so a kind-switch or empty list
+    // doesn't leave a stale yellow/blue/teal mark behind.
     for (const name of USER_HIGHLIGHT_REGISTRIES) {
       CSS.highlights.delete(name)
     }
@@ -42,6 +43,7 @@ export function useTextHighlights(
     const rangesByRegistry: Record<string, Range[]> = {
       [USER_HIGHLIGHT_NAME]: [],
       [ASK_HIGHLIGHT_NAME]: [],
+      [FORK_HIGHLIGHT_NAME]: [],
     }
 
     // Group highlights by message_id for efficient DOM traversal

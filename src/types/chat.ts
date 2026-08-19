@@ -202,8 +202,8 @@ export interface DeniedMessageContext {
   thinking_level: string
 }
 
-/** Why a text highlight exists. Regular marks stay yellow; ask-thread anchors are blue. */
-export type TextHighlightKind = 'highlight' | 'ask'
+/** Why a text highlight exists. Yellow = annotation, blue = ask, teal = fork origin. */
+export type TextHighlightKind = 'highlight' | 'ask' | 'fork'
 
 /**
  * A persistent text highlight within a chat message.

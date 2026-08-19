@@ -67,13 +67,15 @@ pub struct StewardSuggestions {
 }
 
 /// Why a text highlight exists. Regular annotations stay yellow; ask-thread
-/// anchors paint blue so the two actions stay visually distinct.
+/// anchors paint blue so the two actions stay visually distinct. Fork-with-selected
+/// origin marks paint teal so the branch point is distinct from both.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum TextHighlightKind {
     #[default]
     Highlight,
     Ask,
+    Fork,
 }
 
 fn is_default_highlight_kind(kind: &TextHighlightKind) -> bool {
@@ -2211,6 +2213,18 @@ mod tests {
         };
         let yellow_value = serde_json::to_value(&yellow).unwrap();
         assert!(yellow_value.get("kind").is_none());
+
+        let fork = TextHighlight {
+            id: "h4".into(),
+            message_id: "m1".into(),
+            text: "qux".into(),
+            start_offset: 1,
+            kind: TextHighlightKind::Fork,
+        };
+        let fork_value = serde_json::to_value(&fork).unwrap();
+        assert_eq!(fork_value["kind"], "fork");
+        let parsed_fork: TextHighlight = serde_json::from_value(fork_value).unwrap();
+        assert_eq!(parsed_fork.kind, TextHighlightKind::Fork);
     }
 
     #[test]

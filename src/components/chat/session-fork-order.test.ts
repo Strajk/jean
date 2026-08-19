@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Session } from '@/types/chat'
 import {
+  insertRestoredParentSession,
   insertSessionAfterForkParent,
   sortSessionsByCreatedAtWithForks,
   sortSessionCardsByCreatedAtWithForks,
@@ -42,12 +43,7 @@ describe('sortWithForkAdjacency', () => {
       session('b', 2),
       session('fork-early', 3, 'a'),
     ])
-    expect(sorted.map(s => s.id)).toEqual([
-      'a',
-      'fork-early',
-      'fork-late',
-      'b',
-    ])
+    expect(sorted.map(s => s.id)).toEqual(['a', 'fork-early', 'fork-late', 'b'])
   })
 
   it('nests fork-of-fork under its immediate parent', () => {
@@ -79,9 +75,9 @@ describe('sortWithForkAdjacency', () => {
 
   it('is a no-op for empty and single-item lists', () => {
     expect(sortSessionsByCreatedAtWithForks([])).toEqual([])
-    expect(sortSessionsByCreatedAtWithForks([session('a', 1)]).map(s => s.id)).toEqual(
-      ['a']
-    )
+    expect(
+      sortSessionsByCreatedAtWithForks([session('a', 1)]).map(s => s.id)
+    ).toEqual(['a'])
   })
 })
 
@@ -100,7 +96,11 @@ describe('sortSessionCardsByCreatedAtWithForks', () => {
 
 describe('insertSessionAfterForkParent', () => {
   it('inserts after the parent and existing sibling forks', () => {
-    const existing = [session('a', 1), session('fork1', 2, 'a'), session('b', 3)]
+    const existing = [
+      session('a', 1),
+      session('fork1', 2, 'a'),
+      session('b', 3),
+    ]
     const next = insertSessionAfterForkParent(
       existing,
       session('fork2', 4, 'a')
@@ -115,6 +115,26 @@ describe('insertSessionAfterForkParent', () => {
       session('fork', 2, 'gone')
     )
     expect(next.map(s => s.id)).toEqual(['a', 'fork'])
+  })
+})
+
+describe('insertRestoredParentSession', () => {
+  it('inserts the parent immediately before its first child', () => {
+    const existing = [session('other', 1), session('fork', 2, 'parent')]
+    const next = insertRestoredParentSession(existing, session('parent', 0))
+    expect(next.map(s => s.id)).toEqual(['other', 'parent', 'fork'])
+  })
+
+  it('is a no-op when the parent is already in the list', () => {
+    const existing = [session('parent', 0), session('fork', 2, 'parent')]
+    const next = insertRestoredParentSession(existing, session('parent', 0))
+    expect(next.map(s => s.id)).toEqual(['parent', 'fork'])
+  })
+
+  it('prepends when no child is in the list', () => {
+    const existing = [session('other', 1)]
+    const next = insertRestoredParentSession(existing, session('parent', 0))
+    expect(next.map(s => s.id)).toEqual(['parent', 'other'])
   })
 })
 

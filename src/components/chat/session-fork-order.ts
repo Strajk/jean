@@ -194,3 +194,22 @@ export function insertSessionAfterForkParent(
   next.splice(insertAt, 0, newSession)
   return next
 }
+
+/**
+ * Put a restored parent back into a live session list immediately before its
+ * first child. Used by "Open original session" so `resolveModalSessionId`
+ * sees the parent id before we activate it.
+ */
+export function insertRestoredParentSession(
+  sessions: readonly Session[],
+  restored: Session
+): Session[] {
+  if (sessions.some(s => s.id === restored.id)) return [...sessions]
+  const firstChild = sessions.findIndex(
+    s => s.forked_from_session_id === restored.id
+  )
+  if (firstChild === -1) return [restored, ...sessions]
+  const next = [...sessions]
+  next.splice(firstChild, 0, restored)
+  return next
+}
