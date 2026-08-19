@@ -24,6 +24,7 @@ import {
   Play,
   Plug,
   Settings,
+  Share2,
   Shield,
   ShieldAlert,
   Sparkles,
@@ -888,6 +889,18 @@ export function MobileSettingsMenu({
             <DropdownMenuItem onSelect={handleCopyDeepLink}>
               <Link className="h-4 w-4" />
               Copy Deep Link
+            </DropdownMenuItem>
+          )}
+          {deepLinkSessionId && (
+            <DropdownMenuItem
+              onSelect={() =>
+                useUIStore
+                  .getState()
+                  .setShareTranscriptSessionId(deepLinkSessionId)
+              }
+            >
+              <Share2 className="h-4 w-4" />
+              Share Transcript…
             </DropdownMenuItem>
           )}
           {resumeCommand && (

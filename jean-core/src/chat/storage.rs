@@ -359,6 +359,9 @@ where
 
 /// Delete a session's metadata and all data files (with locking)
 pub fn delete_session_data(app: &AppHandle, session_id: &str) -> Result<(), String> {
+    if let Err(error) = crate::session_share::storage::revoke_session(app, session_id) {
+        log::warn!("Failed to revoke session share for {session_id}: {error}");
+    }
     let lock = get_metadata_lock(session_id);
     let _guard = lock.lock().unwrap();
     let _pasted_files_guard = PASTED_FILES_LOCK.lock().unwrap();

@@ -1,10 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useEffectEvent,
-  useRef,
-  useState,
-} from 'react'
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import {
   connectTransport,
@@ -122,6 +116,8 @@ import {
   type DetachedSessionParams,
 } from './lib/detached-session-window'
 import { startDetachedSessionWindowEventSync } from './lib/detached-session-state'
+import { parsePublicShareToken } from './lib/public-share-path'
+import { ShareTranscriptPage } from './components/chat/ShareTranscriptPage'
 
 // Fork customization: disable the automatic startup + 30-min polling update check.
 // Our local builds never consume upstream coollabsio release artifacts (see the
@@ -1033,10 +1029,12 @@ function MainApp() {
   })
   const { data: commandcodeStatus, isLoading: isCommandcodeStatusLoading } =
     useCommandCodeCliStatus({ enabled: nativeCli })
-  const { data: grokStatus, isLoading: isGrokStatusLoading } =
-    useGrokCliStatus({ enabled: nativeCli })
-  const { data: kimiStatus, isLoading: isKimiStatusLoading } =
-    useKimiCliStatus({ enabled: nativeCli })
+  const { data: grokStatus, isLoading: isGrokStatusLoading } = useGrokCliStatus(
+    { enabled: nativeCli }
+  )
+  const { data: kimiStatus, isLoading: isKimiStatusLoading } = useKimiCliStatus(
+    { enabled: nativeCli }
+  )
   const { data: ghStatus, isLoading: isGhStatusLoading } = useGhCliStatus({
     enabled: nativeCli,
   })
@@ -1052,10 +1050,11 @@ function MainApp() {
     useOpencodeCliAuth({
       enabled: nativeCli && !!opencodeStatus?.installed,
     })
-  const { data: cursorAuth, isLoading: isCursorAuthLoading } =
-    useCursorCliAuth({
+  const { data: cursorAuth, isLoading: isCursorAuthLoading } = useCursorCliAuth(
+    {
       enabled: nativeCli && !!cursorStatus?.installed,
-    })
+    }
+  )
   const { data: piAuth, isLoading: isPiAuthLoading } = usePiCliAuth({
     enabled: nativeCli && !!piStatus?.installed,
   })
@@ -1256,8 +1255,7 @@ function MainApp() {
 
     const ghReady = !!ghStatus?.installed && !!ghAuth?.authenticated
     const hasAiBackendReady = aiStatuses.some(
-      (status, index) =>
-        !!status?.installed && !!aiAuth[index]?.authenticated
+      (status, index) => !!status?.installed && !!aiAuth[index]?.authenticated
     )
 
     // If setup is incomplete, onboarding owns the startup surface.
@@ -1455,16 +1453,15 @@ function MainApp() {
       if (ui.isUpdateInstalling) return
 
       // Web / remote: ask the host to install (desktop event or jean-server binary)
-      const version =
-        ui.pendingUpdateVersion || ui.updateModalVersion
+      const version = ui.pendingUpdateVersion || ui.updateModalVersion
       if (!version) {
         logger.warn(
           'install-pending-update fired with no version or update object'
         )
         return
       }
-      void import('@/hooks/useServerUpdateCheck').then(({ applyServerUpdate }) =>
-        applyServerUpdate(version)
+      void import('@/hooks/useServerUpdateCheck').then(
+        ({ applyServerUpdate }) => applyServerUpdate(version)
       )
     }
     window.addEventListener('install-pending-update', handleInstallPending)
@@ -1752,7 +1749,22 @@ function DetachedSessionApp({ params }: { params: DetachedSessionParams }) {
   )
 }
 
+function PublicShareApp({ token }: { token: string }) {
+  return (
+    <ErrorBoundary>
+      <ThemeProvider>
+        <ShareTranscriptPage token={token} />
+      </ThemeProvider>
+    </ErrorBoundary>
+  )
+}
+
 function App() {
+  const publicShareToken = parsePublicShareToken()
+  if (publicShareToken) {
+    return <PublicShareApp token={publicShareToken} />
+  }
+
   const detachedSessionParams = parseDetachedSessionParams()
   if (detachedSessionParams) {
     return <DetachedSessionApp params={detachedSessionParams} />

@@ -348,9 +348,15 @@ fn setup_runtime(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>>
             .as_ref()
             .and_then(|value| value.get("http_server_auto_start").and_then(Value::as_bool))
             .unwrap_or(false);
-        if should_start {
-            if let Err(error) = jean_core::start_http_server(http, None).await {
+        let has_shares = jean_core::session_share::has_active_shares(http.clone()).await;
+        if should_start || has_shares {
+            if let Err(error) = jean_core::start_http_server(http.clone(), None).await {
                 log::warn!("Failed to auto-start HTTP server: {error}");
+            }
+        }
+        if has_shares {
+            if let Err(error) = jean_core::session_share::restore_share_ingress(http).await {
+                log::warn!("Failed to restore session-share ingress: {error}");
             }
         }
     });

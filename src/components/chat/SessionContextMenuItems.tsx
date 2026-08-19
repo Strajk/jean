@@ -13,6 +13,7 @@ import {
   GitBranch,
   Link,
   PanelTopOpen,
+  Share2,
   Pencil,
   Play,
   RefreshCw,
@@ -39,6 +40,7 @@ import {
 } from '@/services/chat'
 import type { Session, WorktreeSessions } from '@/types/chat'
 import { useChatStore } from '@/store/chat-store'
+import { useUIStore } from '@/store/ui-store'
 import { useSessionBookmarksStore } from '@/store/session-bookmarks-store'
 import {
   ContextMenuItem,
@@ -390,6 +392,14 @@ export function SessionContextMenuItems({
       >
         <Link className="mr-2 h-4 w-4" />
         Copy Deep Link
+      </ContextMenuItem>
+      <ContextMenuItem
+        onSelect={() =>
+          useUIStore.getState().setShareTranscriptSessionId(session.id)
+        }
+      >
+        <Share2 className="mr-2 h-4 w-4" />
+        Share Transcript…
       </ContextMenuItem>
       {/* Copy the raw Jean session ID (upstream #601). */}
       <ContextMenuItem

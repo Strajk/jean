@@ -159,6 +159,31 @@ function linkifyFileRefs(text: string): ReactNode {
 
 // Memoize the (potentially large) tokenization per code block so streaming
 // re-renders of a message don't re-scan unchanged blocks.
+function InlineCode({ children }: { children: ReactNode }) {
+  const readonly = useContext(MarkdownReadonlyContext)
+  return (
+    <code
+      className={cn(
+        'rounded-md bg-muted px-1.5 py-0.5 text-[0.875em]',
+        !readonly && 'cursor-pointer hover:bg-muted/70'
+      )}
+      onClick={
+        readonly
+          ? undefined
+          : e => {
+              const text = e.currentTarget.textContent ?? ''
+              if (e.altKey) {
+                if (tryOpenFileDiff(text)) return
+              }
+              tryOpenFileRef(text)
+            }
+      }
+    >
+      {children}
+    </code>
+  )
+}
+
 function CodeBlockContent({
   text,
   className,
@@ -166,9 +191,15 @@ function CodeBlockContent({
   text: string
   className?: string
 }) {
-  const content = useMemo(() => linkifyFileRefs(text), [text])
+  const readonly = useContext(MarkdownReadonlyContext)
+  const content = useMemo(
+    () => (readonly ? text : linkifyFileRefs(text)),
+    [readonly, text]
+  )
   return <code className={className}>{content}</code>
 }
+
+const MarkdownReadonlyContext = createContext(false)
 
 interface MarkdownProps {
   children: string
@@ -187,6 +218,11 @@ interface MarkdownProps {
   sessionId?: string
   /** Smaller mobile heading + spacing for narrow modal contexts */
   compact?: boolean
+  /**
+   * Public/read-only render: same markdown, but no Jean file-open / diff
+   * clicks. Used by the shared transcript page.
+   */
+  readonly?: boolean
 }
 
 interface MarkdownTableContextValue {
@@ -587,20 +623,7 @@ const components: Components = {
     // opens a git diff when the file is in the worktree. Matching happens on
     // click only because chats can contain a lot of inline code that almost
     // never matches and we don't want per-render parsing.
-    return (
-      <code
-        className="rounded-md bg-muted px-1.5 py-0.5 text-[0.875em] cursor-pointer hover:bg-muted/70"
-        onClick={e => {
-          const text = e.currentTarget.textContent ?? ''
-          if (e.altKey) {
-            if (tryOpenFileDiff(text)) return
-          }
-          tryOpenFileRef(text)
-        }}
-      >
-        {children}
-      </code>
-    )
+    return <InlineCode>{children}</InlineCode>
   },
 
   // Code blocks
@@ -811,6 +834,7 @@ const Markdown = memo(function Markdown({
   messageId,
   sessionId,
   compact = false,
+  readonly = false,
 }: MarkdownProps) {
   // Apply remend preprocessing for streaming content to auto-close incomplete
   // markdown. remend strips a single trailing space (incomplete-markdown
@@ -844,15 +868,17 @@ const Markdown = memo(function Markdown({
 
   return (
     <div className={cn('markdown leading-relaxed break-words', className)}>
-      <MarkdownTableContext.Provider value={contextValue}>
-        <ReactMarkdown
-          components={componentsToUse}
-          remarkPlugins={remarkPlugins}
-          rehypePlugins={streaming ? undefined : rehypePlugins}
-        >
-          {content}
-        </ReactMarkdown>
-      </MarkdownTableContext.Provider>
+      <MarkdownReadonlyContext.Provider value={readonly}>
+        <MarkdownTableContext.Provider value={contextValue}>
+          <ReactMarkdown
+            components={componentsToUse}
+            remarkPlugins={remarkPlugins}
+            rehypePlugins={streaming ? undefined : rehypePlugins}
+          >
+            {content}
+          </ReactMarkdown>
+        </MarkdownTableContext.Provider>
+      </MarkdownReadonlyContext.Provider>
     </div>
   )
 })

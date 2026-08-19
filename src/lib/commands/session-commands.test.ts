@@ -2,6 +2,20 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { useUIStore } from '@/store/ui-store'
 import { sessionCommands } from './session-commands'
 
+describe('Share transcript command', () => {
+  beforeEach(() => {
+    useUIStore.setState({ shareTranscriptSessionId: null })
+  })
+
+  it('is available in the command palette', () => {
+    const command = sessionCommands.find(
+      cmd => cmd.id === 'session.share-transcript'
+    )
+    expect(command).toBeDefined()
+    expect(command?.shortcut).toBeUndefined()
+  })
+})
+
 describe('Session references command', () => {
   beforeEach(() => {
     useUIStore.setState({ referencesPanelOpen: false })

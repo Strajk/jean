@@ -67,6 +67,7 @@ mod project_crons;
 mod projects;
 mod scratchpad;
 mod server_update;
+pub mod session_share;
 mod system_sounds;
 mod terminal;
 mod version;
@@ -4723,6 +4724,10 @@ pub async fn run_server() -> Result<(), String> {
         .state::<std::sync::Arc<tokio::sync::Mutex<Option<http_server::server::HttpServerHandle>>>>(
         );
     *handle_state.lock().await = Some(handle);
+
+    if session_share::has_active_shares(context.clone()).await {
+        session_share::ingress::ensure_funnel_if_possible(&context).await;
+    }
 
     wait_for_shutdown_signal().await?;
     if let Some(handle) = handle_state.lock().await.take() {

@@ -358,6 +358,9 @@ interface UIState {
   referencesPanelOpen: boolean
   setReferencesPanelOpen: (open: boolean) => void
   toggleReferencesPanel: () => void
+  // [strajk-fork] Live transcript share dialog. See xx-session-share.md.
+  shareTranscriptSessionId: string | null
+  setShareTranscriptSessionId: (sessionId: string | null) => void
 }
 
 /** Snapshot of chrome visibility restored when leaving zen mode. */
@@ -1467,6 +1470,18 @@ export const useUIStore = create<UIState>()(
           state => ({ referencesPanelOpen: !state.referencesPanelOpen }),
           undefined,
           'toggleReferencesPanel'
+        ),
+
+      // [strajk-fork] Live transcript share. See xx-session-share.md.
+      shareTranscriptSessionId: null,
+      setShareTranscriptSessionId: (sessionId: string | null) =>
+        set(
+          state =>
+            state.shareTranscriptSessionId === sessionId
+              ? state
+              : { shareTranscriptSessionId: sessionId },
+          undefined,
+          'setShareTranscriptSessionId'
         ),
     }),
     {

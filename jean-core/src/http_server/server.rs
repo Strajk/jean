@@ -236,6 +236,9 @@ pub async fn start_server(
         .route("/api/version", get(version_handler))
         .route("/api/files/{*filepath}", get(file_handler))
         .route("/api/project-files/{*filepath}", get(project_file_handler))
+        // Public JSON only. The HTML page is the SPA (static fallback) so it
+        // can reuse Jean's Markdown renderer. /share/{token} is unauthenticated.
+        .route("/share/{token}/transcript", get(share_transcript_handler))
         .fallback(get(static_handler))
         .layer(CompressionLayer::new().br(true).gzip(true))
         .layer(cors)
@@ -324,6 +327,13 @@ fn cors_origins(raw: &str) -> Vec<HeaderValue> {
             }
         })
         .collect()
+}
+
+async fn share_transcript_handler(
+    axum::extract::Path(token): axum::extract::Path<String>,
+    State(state): State<AppState>,
+) -> Response {
+    crate::session_share::http::share_transcript_response(&state.app, &token)
 }
 
 async fn health_handler() -> Response {

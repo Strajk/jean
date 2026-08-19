@@ -191,6 +191,12 @@ const TranscriptSearchDialog = lazy(() =>
     default: mod.TranscriptSearchDialog,
   }))
 )
+// [strajk-fork] Live transcript share. See xx-session-share.md.
+const ShareTranscriptDialog = lazy(() =>
+  import('@/components/chat/ShareTranscriptDialog').then(mod => ({
+    default: mod.ShareTranscriptDialog,
+  }))
+)
 // [STRAJK FORK] Scratchpad — Cmd+J / Shift+Cmd+J markdown notes panel
 const Scratchpad = lazy(() =>
   import('@/components/scratchpad/Scratchpad').then(mod => ({
@@ -560,6 +566,12 @@ export function MainWindow() {
   // [STRAJK FORK] Transcript search dialog. See xx-transcript-search.md.
   const transcriptSearchOpen = useUIStore(state => state.transcriptSearchOpen)
   const shouldRenderTranscriptSearch = useRetainedMount(transcriptSearchOpen)
+  const shareTranscriptSessionId = useUIStore(
+    state => state.shareTranscriptSessionId
+  )
+  const shouldRenderShareTranscript = useRetainedMount(
+    shareTranscriptSessionId !== null
+  )
   // [STRAJK FORK] Scratchpad — keep mounted once opened so its draft + cursor
   // state survive a quick close/reopen.
   const scratchpadScope = useUIStore(state => state.scratchpadOpen)
@@ -876,6 +888,11 @@ export function MainWindow() {
       {shouldRenderTranscriptSearch && (
         <Suspense fallback={null}>
           <TranscriptSearchDialog />
+        </Suspense>
+      )}
+      {shouldRenderShareTranscript && (
+        <Suspense fallback={null}>
+          <ShareTranscriptDialog />
         </Suspense>
       )}
       {shouldRenderScratchpad && (

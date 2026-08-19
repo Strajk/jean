@@ -1853,6 +1853,39 @@ pub async fn dispatch_command(
         }
 
         // =====================================================================
+        // Session transcript share (public read-only link, not web-access)
+        // =====================================================================
+        "create_session_share" => {
+            let session_id: String = field(&args, "sessionId", "session_id")?;
+            let ttl: String = from_field(&args, "ttl")?;
+            let cloudflare_base_url: Option<String> =
+                field_opt(&args, "cloudflareBaseUrl", "cloudflare_base_url")?;
+            let result = crate::session_share::create_session_share(
+                app.clone(),
+                session_id,
+                ttl,
+                cloudflare_base_url,
+            )
+            .await?;
+            to_value(result)
+        }
+        "get_session_share" => {
+            let session_id: String = field(&args, "sessionId", "session_id")?;
+            let result = crate::session_share::get_session_share(app.clone(), session_id).await?;
+            to_value(result)
+        }
+        "revoke_session_share" => {
+            let session_id: String = field(&args, "sessionId", "session_id")?;
+            let result =
+                crate::session_share::revoke_session_share(app.clone(), session_id).await?;
+            to_value(result)
+        }
+        "list_session_shares" => {
+            let result = crate::session_share::list_session_shares(app.clone()).await?;
+            to_value(result)
+        }
+
+        // =====================================================================
         // Core / Utility
         // =====================================================================
         "greet" => {
