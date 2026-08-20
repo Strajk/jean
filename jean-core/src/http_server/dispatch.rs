@@ -2575,6 +2575,15 @@ pub async fn dispatch_command(
         "open_file_in_default_app" => {
             Err("Opening native applications is only available in the desktop app".to_string())
         }
+        "resolve_project_cron_definition" => {
+            let project_path: String = field(&args, "projectPath", "project_path")?;
+            let cron_id: Option<String> = field_opt(&args, "cronId", "cron_id")?;
+            let result = crate::project_crons::resolve_project_cron_definition(
+                project_path,
+                cron_id.as_deref(),
+            )?;
+            to_value(result)
+        }
 
         // =====================================================================
         // Context & Debug (additional)

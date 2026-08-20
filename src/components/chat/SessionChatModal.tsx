@@ -1436,7 +1436,12 @@ export function SessionChatModal({
                               side="bottom"
                               className="h-1.5 w-1.5"
                             />
-                            <SessionSourceIndicator source={session.source} />
+                            <SessionSourceIndicator
+                              source={session.source}
+                              cronId={session.cron_id}
+                              sessionName={session.name}
+                              projectPath={project?.path}
+                            />
                             {renamingSessionId === session.id ? (
                               <input
                                 ref={renameInputRef}
@@ -1504,6 +1509,7 @@ export function SessionChatModal({
                             card={card}
                             worktreeId={worktreeId}
                             worktreePath={worktreePath}
+                            projectPath={project?.path}
                             projectName={project?.name}
                             onRename={() =>
                               handleStartRename(session.id, session.name)

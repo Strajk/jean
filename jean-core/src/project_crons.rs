@@ -90,12 +90,37 @@ struct DueProjectCron {
     omitted_occurrence_count: usize,
 }
 
+/// Location of a named project cron entry, for jumping from a session back to
+/// `.agents/crons.yaml` (or `.yml`) at the defining key.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectCronDefinition {
+    /// Absolute path to the cron file.
+    pub path: String,
+    /// Project-relative path (`".agents/crons.yaml"`).
+    pub relative_path: String,
+    /// 1-based line of the cron id key, when it can still be found.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub line: Option<u32>,
+    /// Cron id that was looked up, if any.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cron_id: Option<String>,
+}
+
 /// Start the intentionally lightweight project cron POC.
 ///
 /// The user explicitly preferred proving whether repo-defined schedules feel
 /// useful over designing a perfect scheduler, so this only runs while Jean is
 /// open and simply re-reads `.agents/crons.yaml`/`.yml` on every poll.
 pub fn start_project_cron_scheduler(app: AppHandle) {
+    let backfill_app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        match crate::chat::storage::backfill_all_session_cron_ids(&backfill_app) {
+            Ok(0) => {}
+            Ok(count) => log::info!("Backfilled cron_id on {count} session(s)"),
+            Err(err) => log::warn!("Failed to backfill session cron_id values: {err}"),
+        }
+    });
     tauri::async_runtime::spawn(async move {
         log::info!("Project cron scheduler POC started");
         loop {
@@ -244,6 +269,7 @@ async fn trigger_project_cron(app: &AppHandle, due: DueProjectCron) -> Result<()
     crate::chat::with_sessions_mut(app, &worktree.path, &worktree.id, |sessions| {
         if let Some(session) = sessions.find_session_mut(&session.id) {
             session.source = Some("cron".to_string());
+            session.cron_id = Some(due.cron_id.clone());
             session.session_naming_completed = true;
             if let Some(model) = due.cron.model.clone() {
                 session.selected_model = Some(model);
@@ -265,7 +291,8 @@ async fn trigger_project_cron(app: &AppHandle, due: DueProjectCron) -> Result<()
         .execution_mode
         .clone()
         .unwrap_or_else(|| "plan".to_string());
-    let prompt = build_cron_prompt(&due);
+    let definition = resolve_project_cron_definition(&due.project.path, Some(&due.cron_id)).ok();
+    let prompt = build_cron_prompt(&due, definition.as_ref());
 
     crate::chat::send_chat_message(
         app.clone(),
@@ -290,10 +317,17 @@ async fn trigger_project_cron(app: &AppHandle, due: DueProjectCron) -> Result<()
     Ok(())
 }
 
-fn build_cron_prompt(due: &DueProjectCron) -> String {
+fn build_cron_prompt(due: &DueProjectCron, definition: Option<&ProjectCronDefinition>) -> String {
     let total = due.scheduled_minutes.len() + due.omitted_occurrence_count;
+    let location = match definition {
+        Some(def) => match def.line {
+            Some(line) => format!(" (defined in `{}:{}`)", def.relative_path, line),
+            None => format!(" (defined in `{}`)", def.relative_path),
+        },
+        None => String::new(),
+    };
     let mut header = format!(
-        "This prompt was triggered by Jean project cron `{}`.",
+        "This prompt was triggered by Jean project cron `{}`{location}.",
         due.cron_id
     );
     if total > 1 {
@@ -330,6 +364,87 @@ pub fn read_project_crons(
     let parsed: ProjectCronFile = serde_yaml::from_str(&raw)
         .map_err(|e| format!("Failed to parse {}: {e}", path.display()))?;
     Ok(parsed.into_crons())
+}
+
+/// Locate `.agents/crons.yaml` / `.yml` and, when `cron_id` is still present,
+/// the 1-based line of that mapping key. Live lookup so later edits still land
+/// on the current definition rather than a stale line captured at fire time.
+pub fn resolve_project_cron_definition(
+    project_path: impl AsRef<Path>,
+    cron_id: Option<&str>,
+) -> Result<ProjectCronDefinition, String> {
+    let path = project_crons_path(project_path.as_ref())
+        .ok_or_else(|| "This project has no .agents/crons.yaml or crons.yml".to_string())?;
+    let raw = std::fs::read_to_string(&path)
+        .map_err(|e| format!("Failed to read {}: {e}", path.display()))?;
+    let cron_id = cron_id
+        .map(str::trim)
+        .filter(|id| !id.is_empty())
+        .map(str::to_string);
+    let line = cron_id
+        .as_deref()
+        .and_then(|id| find_cron_definition_line(&raw, id));
+    Ok(ProjectCronDefinition {
+        path: path.to_string_lossy().into_owned(),
+        relative_path: cron_relative_path(&path),
+        line,
+        cron_id,
+    })
+}
+
+fn cron_relative_path(path: &Path) -> String {
+    match path.file_name().and_then(|name| name.to_str()) {
+        Some(name) => format!(".agents/{name}"),
+        None => path.to_string_lossy().replace('\\', "/"),
+    }
+}
+
+/// Least-indented YAML mapping key matching `cron_id`. Prompt bodies can
+/// mention the same token at a deeper indent; the definition is the shallowest.
+fn find_cron_definition_line(raw: &str, cron_id: &str) -> Option<u32> {
+    let mut best: Option<(usize, usize)> = None;
+    for (idx, line) in raw.lines().enumerate() {
+        if yaml_mapping_key(line) != Some(cron_id) {
+            continue;
+        }
+        let indent = line.len().saturating_sub(line.trim_start().len());
+        match best {
+            None => best = Some((indent, idx)),
+            Some((prev_indent, _)) if indent < prev_indent => best = Some((indent, idx)),
+            _ => {}
+        }
+    }
+    best.map(|(_, idx)| (idx + 1) as u32)
+}
+
+fn yaml_mapping_key(line: &str) -> Option<&str> {
+    let trimmed = line.trim();
+    if trimmed.is_empty() || trimmed.starts_with('#') {
+        return None;
+    }
+
+    if let Some(rest) = trimmed.strip_prefix('"') {
+        let end = rest.find('"')?;
+        let after = rest[end + 1..].trim_start();
+        if after.starts_with(':') {
+            return Some(&rest[..end]);
+        }
+        return None;
+    }
+    if let Some(rest) = trimmed.strip_prefix('\'') {
+        let end = rest.find('\'')?;
+        let after = rest[end + 1..].trim_start();
+        if after.starts_with(':') {
+            return Some(&rest[..end]);
+        }
+        return None;
+    }
+
+    let (key, _) = trimmed.split_once(':')?;
+    if key.is_empty() || key.chars().any(char::is_whitespace) {
+        return None;
+    }
+    Some(key)
 }
 
 fn project_crons_path(project_path: &Path) -> Option<PathBuf> {
@@ -677,5 +792,104 @@ crons:
         .unwrap();
         let wrapped = read_project_crons(dir.path()).unwrap();
         assert_eq!(wrapped["weekly"].schedule, "0 10 * * mon");
+    }
+
+    #[test]
+    fn finds_direct_and_wrapped_cron_key_lines() {
+        let direct = r#"
+daily:
+  schedule: "0 9 * * 1-5"
+  prompt: "Daily prompt"
+"#;
+        assert_eq!(find_cron_definition_line(direct, "daily"), Some(2));
+
+        let wrapped = r#"
+crons:
+  weekly:
+    schedule: "0 10 * * mon"
+    prompt: "Weekly prompt"
+"#;
+        assert_eq!(find_cron_definition_line(wrapped, "weekly"), Some(3));
+    }
+
+    #[test]
+    fn prefers_shallowest_key_over_prompt_body_mentions() {
+        let raw = r#"
+alpha:
+  prompt: |
+    beta:
+    do not jump here
+beta:
+  prompt: "real"
+"#;
+        assert_eq!(find_cron_definition_line(raw, "beta"), Some(6));
+    }
+
+    #[test]
+    fn finds_quoted_cron_keys() {
+        let raw = r#"
+"jean-whatsnew":
+  schedule: "0 8 * * 1"
+  prompt: "What's new"
+"#;
+        assert_eq!(find_cron_definition_line(raw, "jean-whatsnew"), Some(2));
+    }
+
+    #[test]
+    fn resolve_returns_file_without_line_when_id_is_missing() {
+        let dir = tempfile::tempdir().unwrap();
+        let agents = dir.path().join(".agents");
+        std::fs::create_dir_all(&agents).unwrap();
+        std::fs::write(
+            agents.join("crons.yaml"),
+            r#"
+daily:
+  schedule: "0 9 * * *"
+  prompt: "Daily"
+"#,
+        )
+        .unwrap();
+
+        let found = resolve_project_cron_definition(dir.path(), Some("daily")).unwrap();
+        assert!(found.path.ends_with("crons.yaml"));
+        assert_eq!(found.relative_path, ".agents/crons.yaml");
+        assert_eq!(found.line, Some(2));
+        assert_eq!(found.cron_id.as_deref(), Some("daily"));
+
+        let missing = resolve_project_cron_definition(dir.path(), Some("gone")).unwrap();
+        assert_eq!(missing.relative_path, ".agents/crons.yaml");
+        assert_eq!(missing.line, None);
+
+        let file_only = resolve_project_cron_definition(dir.path(), None).unwrap();
+        assert_eq!(file_only.line, None);
+        assert_eq!(file_only.cron_id, None);
+    }
+
+    #[test]
+    fn prompt_includes_definition_file_and_line() {
+        let project: Project = serde_json::from_value(serde_json::json!({
+            "id": "p1",
+            "name": "Demo",
+            "path": "/tmp/demo",
+            "default_branch": "main",
+            "added_at": 0,
+        }))
+        .unwrap();
+        let due = DueProjectCron {
+            project,
+            cron_id: "daily".into(),
+            cron: cron("0 9 * * *", false),
+            scheduled_minutes: vec![],
+            omitted_occurrence_count: 0,
+        };
+        let definition = ProjectCronDefinition {
+            path: "/tmp/demo/.agents/crons.yaml".into(),
+            relative_path: ".agents/crons.yaml".into(),
+            line: Some(12),
+            cron_id: Some("daily".into()),
+        };
+        let prompt = build_cron_prompt(&due, Some(&definition));
+        assert!(prompt.contains("Jean project cron `daily` (defined in `.agents/crons.yaml:12`)."));
+        assert!(prompt.contains("Prompt"));
     }
 }

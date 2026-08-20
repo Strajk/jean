@@ -6,6 +6,7 @@ pub(crate) mod codex_server;
 pub(crate) mod commandcode;
 mod commands;
 pub(crate) mod context_instructions;
+pub(crate) mod cron_id;
 pub(crate) mod cursor;
 pub mod detached;
 pub(crate) mod grok;

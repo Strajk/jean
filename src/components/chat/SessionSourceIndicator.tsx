@@ -1,5 +1,7 @@
 import { Clock, Moon } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { canOpenInEditor } from '@/lib/environment'
+import { cronSourceTitle, openProjectCronDefinition } from '@/lib/project-cron'
 
 /**
  * Small glyph shown next to a machine-created session so it's distinguishable at
@@ -8,32 +10,69 @@ import { cn } from '@/lib/utils'
  * user and needs no extra persistence. Renders nothing for user-created
  * sessions (source undefined) or unrecognized sources.
  *
- * Currently the only automated sources are the project cron scheduler and
- * Nightshift; see xx-project-cron.md.
+ * Cron sessions are clickable: they jump to the named entry in
+ * `.agents/crons.yaml` at the defining line. See xx-project-cron.md.
  */
-const SOURCE_CONFIG: Record<
-  string,
-  { icon: typeof Clock; title: string }
-> = {
+const SOURCE_CONFIG: Record<string, { icon: typeof Clock; title: string }> = {
   cron: { icon: Clock, title: 'Created by project cron' },
   nightshift: { icon: Moon, title: 'Created by Nightshift' },
 }
 
 export function SessionSourceIndicator({
   source,
+  cronId,
+  sessionName,
+  projectPath,
   className,
 }: {
   source?: string
+  cronId?: string
+  sessionName?: string
+  projectPath?: string
   className?: string
 }) {
   const config = source ? SOURCE_CONFIG[source] : undefined
   if (!config) return null
 
   const Icon = config.icon
+  const isCron = source === 'cron'
+  const title = isCron
+    ? cronSourceTitle({
+        source,
+        cron_id: cronId,
+        name: sessionName,
+      })
+    : config.title
+  const clickable = isCron && canOpenInEditor()
+  const hoverTitle = clickable ? `${title} — click to open definition` : title
+
   return (
-    <Icon
-      className={cn('h-3 w-3 shrink-0 text-muted-foreground/60', className)}
-      aria-label={config.title}
-    />
+    <span
+      title={hoverTitle}
+      aria-label={hoverTitle}
+      className={cn(
+        'inline-flex shrink-0 items-center text-muted-foreground/60',
+        clickable &&
+          'cursor-pointer rounded-sm hover:text-foreground hover:bg-muted/80',
+        className
+      )}
+      onClick={
+        clickable
+          ? event => {
+              event.preventDefault()
+              event.stopPropagation()
+              void openProjectCronDefinition({
+                projectPath,
+                cronId,
+                source,
+                sessionName,
+              })
+            }
+          : undefined
+      }
+      onPointerDown={clickable ? event => event.stopPropagation() : undefined}
+    >
+      <Icon className="h-3 w-3" />
+    </span>
   )
 }

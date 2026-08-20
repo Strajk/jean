@@ -250,6 +250,18 @@ fn load_metadata_internal(
     app: &AppHandle,
     session_id: &str,
 ) -> Result<Option<SessionMetadata>, String> {
+    let mut metadata = match read_metadata_file(app, session_id)? {
+        Some(metadata) => metadata,
+        None => return Ok(None),
+    };
+    persist_cron_id_backfill(app, &mut metadata);
+    Ok(Some(metadata))
+}
+
+fn read_metadata_file(
+    app: &AppHandle,
+    session_id: &str,
+) -> Result<Option<SessionMetadata>, String> {
     let path = get_metadata_path(app, session_id)?;
 
     if !path.exists() {
@@ -264,6 +276,65 @@ fn load_metadata_internal(
         .map_err(|e| format!("Failed to parse metadata file {path:?}: {e}"))?;
 
     Ok(Some(metadata))
+}
+
+fn persist_cron_id_backfill(app: &AppHandle, metadata: &mut SessionMetadata) -> bool {
+    if !super::cron_id::backfill_cron_metadata(metadata) {
+        return false;
+    }
+    if let Err(err) = save_metadata_file(app, metadata) {
+        log::warn!(
+            "Failed to persist cron_id backfill for {}: {err}",
+            metadata.id
+        );
+        return false;
+    }
+    true
+}
+
+/// Walk every on-disk session and persist inferred `cron_id` values.
+/// Used at startup so archived / unopened sessions are filled without waiting
+/// for a later load. Returns the number of sessions written.
+pub fn backfill_all_session_cron_ids(app: &AppHandle) -> Result<u32, String> {
+    let mut written = 0u32;
+    for session_id in list_session_ids(app)? {
+        let lock = get_metadata_lock(&session_id);
+        let _guard = lock.lock().unwrap();
+        match read_metadata_file(app, &session_id) {
+            Ok(Some(mut metadata)) => {
+                if persist_cron_id_backfill(app, &mut metadata) {
+                    written += 1;
+                }
+            }
+            Ok(None) => {}
+            Err(err) => {
+                log::warn!("Skipping cron_id backfill for {session_id}: {err}");
+            }
+        }
+    }
+    Ok(written)
+}
+
+fn list_session_ids(app: &AppHandle) -> Result<Vec<String>, String> {
+    let data_dir = get_data_dir(app)?;
+    let mut ids = Vec::new();
+    let entries = match fs::read_dir(&data_dir) {
+        Ok(entries) => entries,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(ids),
+        Err(err) => {
+            return Err(format!(
+                "Failed to read session data dir {}: {err}",
+                data_dir.display()
+            ));
+        }
+    };
+    for entry in entries {
+        let entry = entry.map_err(|err| format!("Failed to read session data dir entry: {err}"))?;
+        if entry.path().is_dir() {
+            ids.push(entry.file_name().to_string_lossy().into_owned());
+        }
+    }
+    Ok(ids)
 }
 
 /// Save session metadata (internal, no locking - atomic write)
@@ -758,6 +829,7 @@ pub fn load_sessions(
                 source: None,
                 nightshift_check_id: None,
                 nightshift_run_id: None,
+                cron_id: None,
                 answered_questions: vec![],
                 submitted_answers: std::collections::HashMap::new(),
                 fixed_findings: vec![],
@@ -902,6 +974,7 @@ where
                 source: None,
                 nightshift_check_id: None,
                 nightshift_run_id: None,
+                cron_id: None,
             }
         };
         hydrated_sessions.push(session);
@@ -1540,5 +1613,56 @@ mod tests {
         let paths = session_pasted_paths_safe_to_delete(&source, [&fork]);
 
         assert!(paths.is_empty());
+    }
+
+    #[test]
+    fn load_metadata_backfills_cron_id_from_trigger_prompt() {
+        let temp = tempfile::tempdir().unwrap();
+        let app = AppHandle::new(temp.path().into(), temp.path().into()).unwrap();
+        let mut metadata = SessionMetadata::new(
+            "cron-session".to_string(),
+            "wt".to_string(),
+            "Daily digest".to_string(),
+            0,
+        );
+        metadata.source = Some("cron".to_string());
+        metadata.runs.push(
+            serde_json::from_value(serde_json::json!({
+                "run_id": "run-1",
+                "user_message_id": "message-1",
+                "user_message": "This prompt was triggered by Jean project cron `daily`.",
+                "started_at": 1,
+                "status": "completed"
+            }))
+            .expect("run entry"),
+        );
+        save_metadata(&app, &metadata).unwrap();
+
+        let loaded = load_metadata(&app, "cron-session").unwrap().unwrap();
+        assert_eq!(loaded.cron_id.as_deref(), Some("daily"));
+
+        let raw = read_metadata_file(&app, "cron-session").unwrap().unwrap();
+        assert_eq!(raw.cron_id.as_deref(), Some("daily"));
+    }
+
+    #[test]
+    fn backfill_all_writes_unopened_cron_sessions() {
+        let temp = tempfile::tempdir().unwrap();
+        let app = AppHandle::new(temp.path().into(), temp.path().into()).unwrap();
+        let mut metadata = SessionMetadata::new(
+            "old-cron".to_string(),
+            "wt".to_string(),
+            "Cron: weekly".to_string(),
+            0,
+        );
+        metadata.source = Some("cron".to_string());
+        save_metadata(&app, &metadata).unwrap();
+
+        let written = backfill_all_session_cron_ids(&app).unwrap();
+        assert_eq!(written, 1);
+
+        let raw = read_metadata_file(&app, "old-cron").unwrap().unwrap();
+        assert_eq!(raw.cron_id.as_deref(), Some("weekly"));
+        assert_eq!(backfill_all_session_cron_ids(&app).unwrap(), 0);
     }
 }

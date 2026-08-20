@@ -1086,6 +1086,7 @@ export function WorktreeItem({
                               card={card}
                               worktreeId={worktree.id}
                               worktreePath={worktree.path}
+                              projectPath={projectPath}
                               projectName={projectName}
                               onArchive={handleArchiveSession}
                               onDelete={handleDeleteSession}
@@ -1155,6 +1156,9 @@ export function WorktreeItem({
                                 )}
                                 <SessionSourceIndicator
                                   source={card.session.source}
+                                  cronId={card.session.cron_id}
+                                  sessionName={card.session.name}
+                                  projectPath={projectPath}
                                 />
                                 <SessionBookmarkIndicator
                                   sessionId={card.session.id}
@@ -1195,6 +1199,7 @@ export function WorktreeItem({
                         card={card}
                         worktreeId={worktree.id}
                         worktreePath={worktree.path}
+                        projectPath={projectPath}
                         projectName={projectName}
                         onArchive={handleArchiveSession}
                         onDelete={handleDeleteSession}
@@ -1260,6 +1265,9 @@ export function WorktreeItem({
                           )}
                           <SessionSourceIndicator
                             source={card.session.source}
+                            cronId={card.session.cron_id}
+                            sessionName={card.session.name}
+                            projectPath={projectPath}
                           />
                           <SessionBookmarkIndicator
                             sessionId={card.session.id}

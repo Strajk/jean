@@ -287,6 +287,8 @@ export interface Session {
   nightshift_check_id?: string
   /** Nightshift run ID (if source === "nightshift") */
   nightshift_run_id?: string
+  /** Project cron id (if source === "cron") */
+  cron_id?: string
 
   // ========================================================================
   // Session-specific UI state (moved from ui-state.json)

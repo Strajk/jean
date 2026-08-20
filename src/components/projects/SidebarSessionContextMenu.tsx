@@ -11,6 +11,7 @@ interface SidebarSessionContextMenuProps {
   card: SessionCardData
   worktreeId: string
   worktreePath?: string
+  projectPath?: string
   projectName?: string
   onArchive: (sessionId: string) => void
   onDelete: (sessionId: string) => void
@@ -23,6 +24,7 @@ export function SidebarSessionContextMenu({
   card,
   worktreeId,
   worktreePath,
+  projectPath,
   projectName,
   onArchive,
   onDelete,
@@ -53,6 +55,7 @@ export function SidebarSessionContextMenu({
           card={card}
           worktreeId={worktreeId}
           worktreePath={worktreePath}
+          projectPath={projectPath}
           projectName={projectName}
           onRename={handleRename}
           onLabelToggle={() => onLabelOpen(session.id)}

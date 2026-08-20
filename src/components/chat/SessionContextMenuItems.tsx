@@ -7,6 +7,7 @@ import {
   Bookmark,
   BookmarkMinus,
   BookmarkPlus,
+  Clock,
   Compass,
   Copy,
   FileText,
@@ -23,7 +24,8 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { copyToClipboard } from '@/lib/clipboard'
-import { isNativeApp } from '@/lib/environment'
+import { canOpenInEditor, isNativeApp } from '@/lib/environment'
+import { openProjectCronDefinition } from '@/lib/project-cron'
 import { isClientMacOS } from '@/lib/platform'
 import { logger } from '@/lib/logger'
 import { invoke } from '@/lib/transport'
@@ -63,6 +65,8 @@ interface SessionContextMenuItemsProps {
   worktreeId: string
   /** Worktree filesystem path — enables Copy Resume Command and Detach Session. */
   worktreePath?: string
+  /** Project repo path — used to jump cron sessions back to `.agents/crons.yaml`. */
+  projectPath?: string
   /** Project name — becomes the detached window title (optional metadata). */
   projectName?: string
   onRename: () => void
@@ -89,6 +93,7 @@ export function SessionContextMenuItems({
   card,
   worktreeId,
   worktreePath,
+  projectPath,
   projectName,
   onRename,
   onLabelToggle,
@@ -454,6 +459,21 @@ export function SessionContextMenuItems({
         <FileText className="mr-2 h-4 w-4" />
         Plan
       </ContextMenuItem>
+      {session.source === 'cron' && canOpenInEditor() && (
+        <ContextMenuItem
+          onSelect={() =>
+            void openProjectCronDefinition({
+              projectPath,
+              cronId: session.cron_id,
+              source: session.source,
+              sessionName: session.name,
+            })
+          }
+        >
+          <Clock className="mr-2 h-4 w-4" />
+          Open Cron Definition
+        </ContextMenuItem>
+      )}
       {session.forked_from_session_id && (
         <ContextMenuItem onSelect={handleOpenOriginal}>
           <GitBranch className="mr-2 h-4 w-4" />
