@@ -10,29 +10,26 @@ import { cn } from '@/lib/utils'
 import {
   formatShortcutDisplay,
   eventToShortcutString,
+  shortcutModifierTokens,
   type ShortcutString,
 } from '@/types/keybindings'
-import { isClientMacOS } from '@/lib/platform'
 
-// Format currently held modifiers for display
+// Format currently held modifiers for display. Tokens must match
+// eventToShortcutString so Control on macOS native shows ⌃, not ⌘.
 function formatModifiersDisplay(modifiers: {
   meta: boolean
   ctrl: boolean
   shift: boolean
   alt: boolean
 }): string {
-  const isWeb =
-    typeof window !== 'undefined' && !('__TAURI_INTERNALS__' in window)
-  const useMacCtrl = isClientMacOS && isWeb
-
-  const parts: string[] = []
-  if (modifiers.meta || modifiers.ctrl)
-    parts.push(useMacCtrl ? '⌃' : isClientMacOS ? '⌘' : 'Ctrl')
-  if (modifiers.shift) parts.push(isClientMacOS ? '⇧' : 'Shift')
-  if (modifiers.alt) parts.push(isClientMacOS ? '⌥' : 'Alt')
-
-  if (parts.length === 0) return 'Press keys...'
-  return parts.join(' + ') + ' + ...'
+  const tokens = shortcutModifierTokens({
+    metaKey: modifiers.meta,
+    ctrlKey: modifiers.ctrl,
+    shiftKey: modifiers.shift,
+    altKey: modifiers.alt,
+  })
+  if (tokens.length === 0) return 'Press keys...'
+  return `${formatShortcutDisplay(tokens.join('+'))} + ...`
 }
 
 interface KeyRecorderProps {

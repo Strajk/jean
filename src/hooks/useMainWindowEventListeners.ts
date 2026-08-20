@@ -1452,9 +1452,9 @@ export function useMainWindowEventListeners() {
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      // Bookmarks must run before eventToShortcutString. On macOS native that
-      // helper returns null for every Control chord (issue #615: Ctrl+T must
-      // reach the terminal), so a later bookmark check never saw Ctrl+<n>.
+      // Bookmarks must run before generic shortcut matching. Ctrl+<n> recall
+      // is not a `mod+*` binding; leaving it here keeps it from competing
+      // with user-assigned ctrl+digit chords.
       if (handleSessionBookmarkShortcut(e, queryClient)) return
 
       // Convert the keyboard event to our shortcut string format

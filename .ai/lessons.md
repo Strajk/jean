@@ -57,6 +57,19 @@
 - Leave the command in the palette and Settings; do not give it a default shortcut.
 - When unbinding a shipped default, add the old chord to `MIGRATED_KEYBINDINGS` so saved prefs drop it too. Empty-string new defaults must still apply (`if (newDefault !== undefined)`).
 
+## macOS Control is not Command in keybinding recording
+
+- On macOS native, Command is `mod` and Control is a distinct `ctrl` token.
+- Never fold `ctrlKey` into `mod` for recording or display: the Settings
+  recorder would show ⌘ and Ctrl+letter would be unassignable.
+- Unbound Control chords still fail to match `mod+*` (issue #615, terminals).
+- macOS web keeps Control as `mod` because the browser intercepts Command.
+  Do not map web Cmd-only to `ctrl` — that would save Cmd+T as a Control
+  chord, and Cmd+T/L/W never reach the page. `mod+ctrl` on web is
+  Control+Command; display the `ctrl` token as ⌘ there, not a second ⌃.
+- `switch_mode_*` defaults are macOS Cmd+Ctrl on the `switch_model_*` keys.
+  Off macOS both mods fold into `mod`, so those chords are not distinct.
+
 ## Register live and history parsers together
 
 - A new streaming backend needs two parser paths: the live response parser and the run-log reconstruction parser.

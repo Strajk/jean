@@ -93,8 +93,9 @@ export type KeybindingAction =
   | 'toggle_session_references'
   | 'open_ai_session_search' // [strajk-fork] AI session search palette
 
-// Shortcut string format: "mod+key" where mod is cmd/ctrl
-// Examples: "mod+l", "mod+shift+p", "mod+1"
+// Shortcut string format: "mod+key" where mod is Cmd on macOS native, Ctrl elsewhere.
+// On macOS native, Control is a separate `ctrl` token (e.g. "ctrl+l", "mod+ctrl+;").
+// Examples: "mod+l", "mod+shift+p", "ctrl+l", "mod+1"
 export type ShortcutString = string
 
 // Main keybindings record stored in preferences
@@ -176,6 +177,8 @@ export const DEFAULT_KEYBINDINGS: KeybindingsMap = {
   switch_model_haiku: 'mod+semicolon',
   switch_model_sonnet: 'mod+quote',
   switch_model_opus: 'mod+backslash',
+  // macOS Cmd+Ctrl + the switch_model keys. `ctrl` is not a distinct token
+  // on Windows/Linux (both mods fold into `mod`), so rebind there if needed.
   switch_mode_plan: 'mod+ctrl+semicolon',
   switch_mode_build: 'mod+ctrl+quote',
   switch_mode_yolo: 'mod+ctrl+backslash',
@@ -207,9 +210,9 @@ export const DEFAULT_KEYBINDINGS: KeybindingsMap = {
   toggle_session_references: 'mod+shift+l',
   // [strajk-fork] AI session search — a third P-chord alongside the existing
   // two: `mod+p` is the fuzzy go-to-session palette and `mod+shift+p` is the
-  // provider dropdown, both left untouched. The plan's `mod+ctrl+p` is
-  // unrepresentable here (eventToShortcutString folds meta+ctrl into a single
-  // `mod` token), so this uses the free `mod+alt+p` (Cmd/Ctrl+Alt+P) chord.
+  // provider dropdown, both left untouched. `mod+ctrl+p` is representable
+  // (Cmd+Ctrl+P on macOS native) but easy to miss; this uses the free
+  // `mod+alt+p` (Cmd/Ctrl+Alt+P) chord.
   open_ai_session_search: 'mod+alt+p',
 }
 
@@ -788,9 +791,7 @@ export function formatShortcutDisplay(
 
   // On macOS web, Cmd shortcuts are intercepted by the browser.
   // Ctrl+key already works (both map to "mod"), so show ⌃ instead of ⌘.
-  const isWeb =
-    typeof window !== 'undefined' && !('__TAURI_INTERNALS__' in window)
-  const useMacCtrl = isClientMacOS && isWeb
+  const useMacCtrl = isClientMacOS && !isNativeApp()
 
   return shortcut
     .split('+')
@@ -799,7 +800,8 @@ export function formatShortcutDisplay(
         case 'mod':
           return useMacCtrl ? '⌃' : isClientMacOS ? '⌘' : 'Ctrl'
         case 'ctrl':
-          return isClientMacOS ? '⌃' : 'Ctrl'
+          // Native macOS: Control. macOS web: Command (Control is already `mod`).
+          return useMacCtrl ? '⌘' : isClientMacOS ? '⌃' : 'Ctrl'
         case 'shift':
           return isClientMacOS ? '⇧' : 'Shift'
         case 'alt':
@@ -855,8 +857,8 @@ export function formatShortcutDisplay(
 
 /**
  * Primary modifier for "mod" shortcuts.
- * - macOS native app: Command (metaKey) — Control must pass through to terminals
- *   (e.g. Ctrl+T) instead of opening a new session (issue #615)
+ * - macOS native app: Command (metaKey) — Control is a distinct `ctrl` token
+ *   so Ctrl+T does not match `mod+t` (issue #615) and can be bound on its own
  * - macOS web: Control (browser intercepts Cmd)
  * - Windows/Linux: Control
  */
@@ -866,6 +868,39 @@ export function isModKeyEvent(
   return isClientMacOS && isNativeApp() ? e.metaKey : e.ctrlKey
 }
 
+/**
+ * Canonical modifier tokens for a keyboard event, in match order:
+ * `mod`, then `ctrl` (macOS native Control, or Command in a web Cmd+Ctrl
+ * chord), then `shift`, then `alt`.
+ *
+ * On macOS native, Command and Control are different keys. Encoding Control as
+ * `mod` made the keybinding recorder show ⌘ and made Ctrl+letter unbindable.
+ * Unbound Control chords still fail to match `mod+*` shortcuts, so they reach
+ * terminals (issue #615).
+ */
+export function shortcutModifierTokens(
+  e: Pick<KeyboardEvent, 'metaKey' | 'ctrlKey' | 'shiftKey' | 'altKey'>
+): string[] {
+  const parts: string[] = []
+  if (isClientMacOS) {
+    if (isNativeApp()) {
+      if (e.metaKey) parts.push('mod')
+      if (e.ctrlKey) parts.push('ctrl')
+    } else if (e.ctrlKey) {
+      // macOS web: Control is `mod`. Command-only is left unmatched (not
+      // `ctrl`) because the browser intercepts most Cmd chords. Command+Control
+      // still emits `mod+ctrl` so switch-mode chords match.
+      parts.push('mod')
+      if (e.metaKey) parts.push('ctrl')
+    }
+  } else if (e.metaKey || e.ctrlKey) {
+    parts.push('mod')
+  }
+  if (e.shiftKey) parts.push('shift')
+  if (e.altKey) parts.push('alt')
+  return parts
+}
+
 // Helper to parse keyboard event into shortcut string
 export function eventToShortcutString(e: KeyboardEvent): ShortcutString | null {
   // Ignore modifier-only presses
@@ -873,29 +908,7 @@ export function eventToShortcutString(e: KeyboardEvent): ShortcutString | null {
     return null
   }
 
-  // On macOS native, Control chords are not app "mod" shortcuts. Returning null
-  // lets them reach focused terminals (Ctrl+T, Ctrl+R, …) instead of matching
-  // mod+t / mod+r / etc. Issue #615.
-  if (isClientMacOS && isNativeApp() && e.ctrlKey && !e.metaKey) {
-    return null
-  }
-
-  const parts: string[] = []
-  // [strajk-fork] On macOS, Cmd and Ctrl are separate physical keys. When both
-  // are held, emit mod+ctrl so we can distinguish Cmd+; (switch model) from
-  // Ctrl+Cmd+; (switch mode). For the plain mod key: on macOS use the
-  // platform-precise rule (Cmd when native, Ctrl on web where the browser eats
-  // Cmd) via isModKeyEvent; off macOS accept either modifier so a shortcut
-  // works whichever mod key the user reaches for (the fork's default).
-  const modPressed = isClientMacOS ? isModKeyEvent(e) : e.metaKey || e.ctrlKey
-  if (isClientMacOS && e.metaKey && e.ctrlKey) {
-    parts.push('mod')
-    parts.push('ctrl')
-  } else if (modPressed) {
-    parts.push('mod')
-  }
-  if (e.shiftKey) parts.push('shift')
-  if (e.altKey) parts.push('alt')
+  const parts = shortcutModifierTokens(e)
 
   // Prefer physical key codes when possible so Option/Alt modified letters
   // on macOS (e.g. Alt+M -> µ, Alt+E -> Dead) still map to alt+m / alt+e.

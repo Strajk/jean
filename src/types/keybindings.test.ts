@@ -2,8 +2,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   DEFAULT_KEYBINDINGS,
   eventToShortcutString,
+  formatShortcutDisplay,
   isModKeyEvent,
   KEYBINDING_DEFINITIONS,
+  shortcutModifierTokens,
 } from '@/types/keybindings'
 
 const environmentMocks = vi.hoisted(() => ({
@@ -170,18 +172,20 @@ describe('eventToShortcutString', () => {
       // on macOS — eventToShortcutString only emits the ctrl part when it
       // detects macOS, so the plain Control-only variant can't reproduce it.
       if (parts.includes('ctrl')) {
-        setPlatform({ isClientMacOS: true, isNativeApp: false })
-        expect(
-          eventToShortcutString(
-            new KeyboardEvent('keydown', {
-              ...key,
-              ...modifiers,
-              metaKey: true,
-              ctrlKey: true,
-            })
-          ),
-          `Cmd+Ctrl should match ${shortcut}`
-        ).toBe(shortcut)
+        for (const isNative of [true, false]) {
+          setPlatform({ isClientMacOS: true, isNativeApp: isNative })
+          expect(
+            eventToShortcutString(
+              new KeyboardEvent('keydown', {
+                ...key,
+                ...modifiers,
+                metaKey: true,
+                ctrlKey: true,
+              })
+            ),
+            `Cmd+Ctrl should match ${shortcut} (native=${isNative})`
+          ).toBe(shortcut)
+        }
         continue
       }
 
@@ -207,7 +211,7 @@ describe('eventToShortcutString', () => {
     }
   })
 
-  it('returns null for Ctrl+digit on macOS native so bookmark handling cannot use this helper', () => {
+  it('encodes Ctrl+digit as ctrl, not mod, on macOS native', () => {
     setPlatform({ isClientMacOS: true, isNativeApp: true })
 
     expect(
@@ -218,7 +222,7 @@ describe('eventToShortcutString', () => {
           ctrlKey: true,
         })
       )
-    ).toBeNull()
+    ).toBe('ctrl+1')
   })
 
   it('does not treat Control as mod on macOS native so Ctrl+T reaches the terminal (issue #615)', () => {
@@ -236,10 +240,48 @@ describe('eventToShortcutString', () => {
     })
 
     expect(isModKeyEvent(ctrlT)).toBe(false)
-    expect(eventToShortcutString(ctrlT)).toBeNull()
+    expect(eventToShortcutString(ctrlT)).toBe('ctrl+t')
+    expect(eventToShortcutString(ctrlT)).not.toBe('mod+t')
 
     expect(isModKeyEvent(cmdT)).toBe(true)
     expect(eventToShortcutString(cmdT)).toBe('mod+t')
+  })
+
+  it('records Control+letter as ctrl rather than cmd on macOS native', () => {
+    setPlatform({ isClientMacOS: true, isNativeApp: true })
+
+    const ctrlL = new KeyboardEvent('keydown', {
+      key: 'l',
+      code: 'KeyL',
+      ctrlKey: true,
+    })
+    const cmdL = new KeyboardEvent('keydown', {
+      key: 'l',
+      code: 'KeyL',
+      metaKey: true,
+    })
+    const cmdCtrlL = new KeyboardEvent('keydown', {
+      key: 'l',
+      code: 'KeyL',
+      metaKey: true,
+      ctrlKey: true,
+    })
+
+    expect(eventToShortcutString(ctrlL)).toBe('ctrl+l')
+    expect(eventToShortcutString(cmdL)).toBe('mod+l')
+    expect(eventToShortcutString(cmdCtrlL)).toBe('mod+ctrl+l')
+
+    expect(
+      shortcutModifierTokens({
+        metaKey: false,
+        ctrlKey: true,
+        shiftKey: false,
+        altKey: false,
+      })
+    ).toEqual(['ctrl'])
+    expect(formatShortcutDisplay('ctrl+l')).toBe('⌃ + L')
+    expect(formatShortcutDisplay('mod+l')).toBe('⌘ + L')
+    expect(formatShortcutDisplay('mod+ctrl+semicolon')).toBe('⌘ + ⌃ + ;')
   })
 
   it('treats Control as mod on macOS web (browser intercepts Cmd)', () => {
@@ -255,13 +297,26 @@ describe('eventToShortcutString', () => {
       code: 'KeyT',
       metaKey: true,
     })
+    const cmdCtrlSemicolon = new KeyboardEvent('keydown', {
+      key: ';',
+      code: 'Semicolon',
+      metaKey: true,
+      ctrlKey: true,
+    })
 
     expect(isModKeyEvent(ctrlT)).toBe(true)
     expect(eventToShortcutString(ctrlT)).toBe('mod+t')
 
-    // Cmd is not the web mod key; leave unmatched rather than treating as bare "t"
+    // Command-only is the letter, not `mod` and not `ctrl`. Mapping it to
+    // `ctrl` would make the recorder save Cmd+T as a Control chord, and
+    // browsers still intercept Cmd+T / Cmd+L / Cmd+W.
     expect(isModKeyEvent(cmdT)).toBe(false)
     expect(eventToShortcutString(cmdT)).toBe('t')
+    expect(eventToShortcutString(cmdT)).not.toBe('ctrl+t')
+
+    expect(eventToShortcutString(cmdCtrlSemicolon)).toBe('mod+ctrl+semicolon')
+    expect(formatShortcutDisplay('mod+ctrl+semicolon')).toBe('⌃ + ⌘ + ;')
+    expect(formatShortcutDisplay('mod+t')).toBe('⌃ + T')
   })
 
   it('keeps the settings definitions aligned with every default shortcut', () => {

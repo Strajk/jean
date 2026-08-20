@@ -144,7 +144,7 @@ describe('session bookmark keydown wiring', () => {
     unmount()
   })
 
-  it('recalls with Ctrl+digit even though eventToShortcutString is null on macOS native', () => {
+  it('recalls with Ctrl+digit before generic shortcut matching', () => {
     useSessionBookmarksStore.getState().assignBookmark(8, 'session-1')
     useChatStore.setState({
       activeWorktreeId: null,

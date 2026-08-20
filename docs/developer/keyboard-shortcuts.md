@@ -235,14 +235,23 @@ fn default_keybindings() -> std::collections::HashMap<String, String> {
 
 ## Shortcut String Format
 
-The format uses `mod` as a platform-agnostic modifier:
+The format uses `mod` as a platform-agnostic modifier, plus an explicit
+`ctrl` token on macOS native:
 
-- `mod+key` → `Cmd+key` on Mac, `Ctrl+key` on Windows/Linux
+- `mod+key` → `Cmd+key` on Mac native, `Ctrl+key` on Windows/Linux and Mac web
+- `ctrl+key` → `Ctrl+key` on Mac native only (Command and Control are
+  different keys; the recorder must not fold Control into `mod`)
+- `mod+ctrl+key` → `Cmd+Ctrl+key` on Mac native, `Ctrl+Cmd+key` on Mac web
+  (web Command-only is not `ctrl`; browsers intercept most Cmd chords)
 - `mod+shift+key` → `Cmd+Shift+key` on Mac, `Ctrl+Shift+key` on Windows/Linux
 - `shift+tab` → No modifier, just Shift+Tab
 
+Unbound Control chords on Mac native do not match `mod+*` shortcuts, so they
+still reach focused terminals (issue #615). Assigning `ctrl+letter` in
+Settings binds Control explicitly.
+
 Modifier order is canonical because matching uses exact strings:
-`mod`, then `shift`, then `alt`, then the key. For example, use
+`mod`, then `ctrl`, then `shift`, then `alt`, then the key. For example, use
 `mod+shift+alt+t`, not `mod+alt+shift+t`. The keybinding tests exercise every
 default shortcut with both Command and Control events.
 
