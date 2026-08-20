@@ -3817,10 +3817,12 @@ export function ChatWindow({
                     {!inputCollapsed && (
                       <div className="bg-background">
                         <div className="mx-auto max-w-7xl">
+                          {/* [strajk-fork] Flush to the desktop window bottom
+                              (xx-ui-tweaks.md) — no sm:mb-3 floating gap. */}
                           <div
                             ref={setChatComposerNode}
                             data-chat-composer=""
-                            className="relative sm:mx-auto sm:mb-3 sm:max-w-3xl xl:max-w-4xl"
+                            className="relative sm:mx-auto sm:max-w-3xl xl:max-w-4xl"
                           >
                             {/* Queued prompts - rendered as an extension above the chat input */}
                             {activeSessionId &&
@@ -3840,7 +3842,7 @@ export function ChatWindow({
                               ref={formRef}
                               onSubmit={handleSubmit}
                               className={cn(
-                                'relative overflow-hidden border-t border-border bg-card transition-[background-color,box-shadow] duration-150 sm:rounded-lg sm:border',
+                                'relative overflow-hidden border-t border-border bg-card transition-[background-color,box-shadow] duration-150 sm:rounded-t-lg sm:border',
                                 activeSessionId &&
                                   currentQueuedMessages.length > 0 &&
                                   'sm:rounded-t-none',
@@ -3953,7 +3955,7 @@ export function ChatWindow({
                                 {/* Textarea section */}
                                 <div
                                   className={cn(
-                                    'px-4 pt-3 pb-2 md:px-6',
+                                    'px-4 pt-2 pb-1 md:px-6',
                                     zenMode && 'min-w-0 flex-1'
                                   )}
                                 >

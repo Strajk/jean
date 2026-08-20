@@ -47,3 +47,13 @@ describe('ChatWindow zen composer', () => {
     )
   })
 })
+
+describe('ChatWindow desktop composer chrome', () => {
+  it('sits flush against the desktop window bottom', () => {
+    expect(source).toContain('relative sm:mx-auto sm:max-w-3xl xl:max-w-4xl')
+    expect(source).not.toMatch(/className="relative sm:mx-auto sm:mb-3/)
+    expect(source).toContain('sm:rounded-t-lg sm:border')
+    expect(source).not.toContain('sm:rounded-lg sm:border')
+    expect(source).toContain("'px-4 pt-2 pb-1 md:px-6'")
+  })
+})

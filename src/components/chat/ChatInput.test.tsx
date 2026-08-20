@@ -250,6 +250,15 @@ describe('ChatInput attachments', () => {
     expect(textarea.parentElement).toHaveClass('min-w-0')
   })
 
+  it('starts as a single-line field outside zen mode', () => {
+    const textarea = renderInput()
+
+    expect(textarea).toHaveClass('min-h-[1lh]')
+    expect(textarea).not.toHaveClass('min-h-16')
+    expect(textarea).not.toHaveClass('min-h-[40px]')
+    expect(textarea).toHaveAttribute('rows', '1')
+  })
+
   it('caps the textarea height in mobile zen mode', () => {
     mobileState.value = true
     useUIStore.setState({ zenMode: true })

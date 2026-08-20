@@ -1393,7 +1393,9 @@ export const ChatInput = memo(function ChatInput({
         onPaste={handlePaste}
         disabled={false}
         className={cn(
-          'min-h-[40px] w-full resize-none overflow-x-hidden overflow-y-auto border-0 dark:bg-transparent p-0 font-mono text-base placeholder:text-sm shadow-none focus-visible:ring-0 focus-visible:ring-offset-0 md:text-sm',
+          // [strajk-fork] One-line empty composer (xx-ui-tweaks.md). The shared
+          // Textarea min-h-16 is ~3 lines; grow via field-sizing as the user types.
+          'min-h-[1lh] w-full resize-none overflow-x-hidden overflow-y-auto border-0 dark:bg-transparent p-0 font-mono text-base placeholder:text-sm shadow-none focus-visible:ring-0 focus-visible:ring-offset-0 md:text-sm',
           zenMode ? 'h-12 max-h-12' : 'max-h-[50vh]'
         )}
         rows={1}
@@ -1418,9 +1420,7 @@ export const ChatInput = memo(function ChatInput({
               : 'Steward: suggest next steps'
           }
           className={`rounded p-0.5 transition-colors hover:bg-muted hover:text-foreground ${
-            isStewardGenerating
-              ? 'text-primary'
-              : 'text-muted-foreground/50'
+            isStewardGenerating ? 'text-primary' : 'text-muted-foreground/50'
           }`}
         >
           {/* Slow spin (2.5s) reads as "consulting", not a frantic loader. */}
