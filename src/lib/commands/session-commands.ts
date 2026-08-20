@@ -1,4 +1,4 @@
-import { Link2, Share2 } from 'lucide-react'
+import { Link2, Share2, StickyNote } from 'lucide-react'
 import { toast } from 'sonner'
 import type { AppCommand } from './types'
 import { useUIStore } from '@/store/ui-store'
@@ -43,6 +43,25 @@ export const sessionCommands: AppCommand[] = [
     ],
     execute: () => {
       useUIStore.getState().toggleReferencesPanel()
+    },
+  },
+  {
+    id: 'session.scratchpads.browse',
+    label: 'Browse scratchpads',
+    description: 'View notes from every session and project',
+    icon: StickyNote,
+    group: 'sessions',
+    shortcut: 'mod+shift+alt+j',
+    keywords: [
+      'scratchpad',
+      'scratchpads',
+      'notes',
+      'markdown',
+      'global',
+      'all',
+    ],
+    execute: () => {
+      useUIStore.getState().setScratchpadBrowserOpen(true)
     },
   },
 ]

@@ -203,6 +203,11 @@ const Scratchpad = lazy(() =>
     default: mod.Scratchpad,
   }))
 )
+const ScratchpadBrowserDialog = lazy(() =>
+  import('@/components/scratchpad/ScratchpadBrowserDialog').then(mod => ({
+    default: mod.ScratchpadBrowserDialog,
+  }))
+)
 // [STRAJK FORK] Session references — Cmd+Shift+L derived link list.
 // See xx-session-references.md.
 const SessionReferencesPanel = lazy(() =>
@@ -576,6 +581,8 @@ export function MainWindow() {
   // state survive a quick close/reopen.
   const scratchpadScope = useUIStore(state => state.scratchpadOpen)
   const shouldRenderScratchpad = useRetainedMount(scratchpadScope !== null)
+  const scratchpadBrowserOpen = useUIStore(state => state.scratchpadBrowserOpen)
+  const shouldRenderScratchpadBrowser = useRetainedMount(scratchpadBrowserOpen)
   const referencesPanelOpen = useUIStore(state => state.referencesPanelOpen)
   const shouldRenderReferencesPanel = useRetainedMount(referencesPanelOpen)
 
@@ -914,6 +921,11 @@ export function MainWindow() {
       {shouldRenderScratchpad && (
         <Suspense fallback={null}>
           <Scratchpad />
+        </Suspense>
+      )}
+      {shouldRenderScratchpadBrowser && (
+        <Suspense fallback={null}>
+          <ScratchpadBrowserDialog />
         </Suspense>
       )}
       {shouldRenderReferencesPanel && (

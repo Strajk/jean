@@ -4101,6 +4101,10 @@ pub async fn dispatch_command(
             let result = crate::scratchpad::list_non_empty_scratchpads(app.clone(), scope).await?;
             to_value(result)
         }
+        "list_scratchpads" => {
+            let result = crate::scratchpad::list_scratchpads(app.clone()).await?;
+            to_value(result)
+        }
 
         // =====================================================================
         // Unknown command

@@ -358,8 +358,21 @@ interface UIState {
   // `null` = closed. `'session'` and `'project'` keep separate scratchpads so
   // toggling between them remembers which scope you last looked at.
   scratchpadOpen: 'session' | 'project' | null
-  setScratchpadOpen: (scope: 'session' | 'project' | null) => void
+  setScratchpadOpen: (
+    scope: 'session' | 'project' | null,
+    target?: { id: string; title: string } | null
+  ) => void
   toggleScratchpad: (scope: 'session' | 'project') => void
+  /**
+   * When set, the docked editor opens this pad instead of resolving the
+   * current session/project. Used by the global browser so you can read
+   * another session's notes without waiting for navigation to finish.
+   */
+  scratchpadTargetId: string | null
+  scratchpadTargetTitle: string | null
+  // [STRAJK FORK] Global list of every session/project scratchpad.
+  scratchpadBrowserOpen: boolean
+  setScratchpadBrowserOpen: (open: boolean) => void
   // [STRAJK FORK] Session references — derived http(s) link list.
   referencesPanelOpen: boolean
   setReferencesPanelOpen: (open: boolean) => void
@@ -1455,20 +1468,58 @@ export const useUIStore = create<UIState>()(
 
       // [STRAJK FORK] Scratchpad
       scratchpadOpen: null,
-      setScratchpadOpen: (scope: 'session' | 'project' | null) =>
+      scratchpadTargetId: null,
+      scratchpadTargetTitle: null,
+      scratchpadBrowserOpen: false,
+      setScratchpadOpen: (
+        scope: 'session' | 'project' | null,
+        target?: { id: string; title: string } | null
+      ) =>
         set(
-          state =>
-            state.scratchpadOpen === scope ? state : { scratchpadOpen: scope },
+          state => {
+            const targetId = scope ? (target?.id ?? null) : null
+            const targetTitle = scope ? (target?.title ?? null) : null
+            if (
+              state.scratchpadOpen === scope &&
+              state.scratchpadTargetId === targetId &&
+              state.scratchpadTargetTitle === targetTitle
+            ) {
+              return state
+            }
+            return {
+              scratchpadOpen: scope,
+              scratchpadTargetId: targetId,
+              scratchpadTargetTitle: targetTitle,
+            }
+          },
           undefined,
           'setScratchpadOpen'
         ),
       toggleScratchpad: (scope: 'session' | 'project') =>
         set(
-          state => ({
-            scratchpadOpen: state.scratchpadOpen === scope ? null : scope,
-          }),
+          state =>
+            state.scratchpadOpen === scope
+              ? {
+                  scratchpadOpen: null,
+                  scratchpadTargetId: null,
+                  scratchpadTargetTitle: null,
+                }
+              : {
+                  scratchpadOpen: scope,
+                  scratchpadTargetId: null,
+                  scratchpadTargetTitle: null,
+                },
           undefined,
           'toggleScratchpad'
+        ),
+      setScratchpadBrowserOpen: (open: boolean) =>
+        set(
+          state =>
+            state.scratchpadBrowserOpen === open
+              ? state
+              : { scratchpadBrowserOpen: open },
+          undefined,
+          'setScratchpadBrowserOpen'
         ),
 
       // [STRAJK FORK] Session references

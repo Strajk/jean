@@ -36,3 +36,21 @@ describe('Session references command', () => {
     expect(useUIStore.getState().referencesPanelOpen).toBe(false)
   })
 })
+
+describe('Browse scratchpads command', () => {
+  beforeEach(() => {
+    useUIStore.setState({ scratchpadBrowserOpen: false })
+  })
+
+  it('is available in the command palette and opens the browser', () => {
+    const command = sessionCommands.find(
+      cmd => cmd.id === 'session.scratchpads.browse'
+    )
+
+    expect(command).toBeDefined()
+    expect(command?.shortcut).toBe('mod+shift+alt+j')
+
+    command?.execute({} as never)
+    expect(useUIStore.getState().scratchpadBrowserOpen).toBe(true)
+  })
+})

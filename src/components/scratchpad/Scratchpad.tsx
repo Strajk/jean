@@ -51,6 +51,8 @@ function resolveScopeId(scope: 'session' | 'project'): string | null {
 
 export function Scratchpad() {
   const scope = useUIStore(state => state.scratchpadOpen)
+  const targetId = useUIStore(state => state.scratchpadTargetId)
+  const targetTitle = useUIStore(state => state.scratchpadTargetTitle)
   const setScratchpadOpen = useUIStore(state => state.setScratchpadOpen)
   const queryClient = useQueryClient()
   const textareaRef = useRef<HTMLTextAreaElement>(null)
@@ -62,13 +64,14 @@ export function Scratchpad() {
   // to the file (and clobber concurrent writes from another window).
   const loadedKeyRef = useRef<string | null>(null)
 
-  // Resolve scope id when scratchpad opens. We re-resolve on every open so
-  // moving between sessions/projects doesn't show a stale pad.
+  // Resolve scope id when scratchpad opens. An explicit target (from the
+  // global browser) wins so we can show another session's pad immediately;
+  // otherwise re-resolve on every open so moving between sessions/projects
+  // doesn't show a stale pad.
   useEffect(() => {
     if (!scope) return
-    const id = resolveScopeId(scope)
-    setScopeId(id)
-  }, [scope])
+    setScopeId(targetId ?? resolveScopeId(scope))
+  }, [scope, targetId])
 
   // Load content for the current scope.
   useEffect(() => {
@@ -193,8 +196,13 @@ export function Scratchpad() {
 
   if (!scope) return null
 
-  const heading =
-    scope === 'session' ? 'Session scratchpad' : 'Project scratchpad'
+  const heading = targetTitle
+    ? targetTitle
+    : scope === 'session'
+      ? 'Session scratchpad'
+      : 'Project scratchpad'
+  const currentScopeId = resolveScopeId(scope)
+  const isForeignPad = Boolean(scopeId && currentScopeId && scopeId !== currentScopeId)
   const emptyMessage =
     scope === 'session'
       ? 'Open a session to start a scratchpad. Notes are saved per session.'
@@ -211,9 +219,13 @@ export function Scratchpad() {
           <div className="flex flex-col">
             <span className="text-sm font-medium">{heading}</span>
             <span className="text-[11px] text-muted-foreground">
-              {scope === 'session'
-                ? 'Cmd+J · scoped to current session'
-                : 'Shift+Cmd+J · scoped to current project'}
+              {targetTitle
+                ? scope === 'session'
+                  ? 'Session notes'
+                  : 'Project notes'
+                : scope === 'session'
+                  ? 'Cmd+J · scoped to current session'
+                  : 'Shift+Cmd+J · scoped to current project'}
             </span>
           </div>
           <button
@@ -252,6 +264,9 @@ export function Scratchpad() {
             <footer className="border-t border-border px-3 py-1.5 text-[11px] text-muted-foreground">
               <span className="font-medium">⌘↵</span> on a selection → send as
               user message and remove from pad
+              {isForeignPad
+                ? ' (sends to the session you are viewing now)'
+                : ''}
             </footer>
           </>
         )}

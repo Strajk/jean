@@ -82,6 +82,7 @@ export type KeybindingAction =
   | 'open_session_history'
   | 'toggle_session_scratchpad'
   | 'toggle_project_scratchpad'
+  | 'open_scratchpad_browser'
   // [strajk-fork] Ephemeral (disposable) prompt. See xx-ephemeral-sessions.md.
   | 'toggle_ephemeral_panel'
   // [strajk-fork] Full-text search across session transcripts. See
@@ -192,6 +193,11 @@ export const DEFAULT_KEYBINDINGS: KeybindingsMap = {
   open_session_history: 'mod+shift+h',
   toggle_session_scratchpad: 'mod+j',
   toggle_project_scratchpad: 'mod+shift+j',
+  // [STRAJK FORK] Global scratchpad list. Same J family as session
+  // (mod+j) and project (mod+shift+j). Not mod+alt+j — that's the
+  // Chrome/Firefox DevTools console shortcut and cannot be intercepted
+  // in web access.
+  open_scratchpad_browser: 'mod+shift+alt+j',
   // [strajk-fork] Cmd+D — fire a disposable ephemeral prompt from the composer,
   // or toggle the ephemeral result panel. See xx-ephemeral-sessions.md.
   toggle_ephemeral_panel: 'mod+d',
@@ -728,6 +734,14 @@ export const KEYBINDING_DEFINITIONS: KeybindingDefinition[] = [
     description:
       'Open/close a markdown scratchpad scoped to the current project',
     default_shortcut: 'mod+shift+j',
+    category: 'chat',
+  },
+  {
+    action: 'open_scratchpad_browser',
+    label: 'Browse scratchpads',
+    description:
+      'View markdown notes from every session and project in one list',
+    default_shortcut: 'mod+shift+alt+j',
     category: 'chat',
   },
   // [strajk-fork] See xx-ephemeral-sessions.md.

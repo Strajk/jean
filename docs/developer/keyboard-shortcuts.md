@@ -38,6 +38,7 @@ preferences pane.
 | `reveal_active_session_in_sidebar` | `Cmd+Alt+R`       | Reveal active session in sidebar          |
 | `open_steward`                     | `Cmd+Shift+S`     | Suggest next steps for current session    |
 | `toggle_session_references`        | `Cmd+Shift+L`     | List http(s) links in the current session |
+| `open_scratchpad_browser`          | `Cmd+Shift+Alt+J` | Browse all session/project scratchpads    |
 
 **Note:** `Cmd` on Mac, `Ctrl` on Windows/Linux.
 

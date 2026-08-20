@@ -49,6 +49,7 @@ describe('dismissTransientUi', () => {
       sessionChatModalOpen: true,
       sessionChatModalWorktreeId: 'wt-1',
       githubDashboardOpen: true,
+      scratchpadBrowserOpen: true,
       viewingFilePath: '/tmp/a.ts',
       updateModalVersion: '1.2.3',
     })
@@ -67,6 +68,7 @@ describe('dismissTransientUi', () => {
     expect(ui.sessionChatModalOpen).toBe(false)
     expect(ui.sessionChatModalWorktreeId).toBeNull()
     expect(ui.githubDashboardOpen).toBe(false)
+    expect(ui.scratchpadBrowserOpen).toBe(false)
     expect(ui.viewingFilePath).toBeNull()
     expect(ui.updateModalVersion).toBeNull()
 

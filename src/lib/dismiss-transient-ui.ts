@@ -60,6 +60,7 @@ export function dismissTransientUi(): void {
     jeanMcpIntroOpen: false,
     chatSearchOpen: false,
     githubDashboardOpen: false,
+    scratchpadBrowserOpen: false,
     viewingFilePath: null,
     // App update prompt is non-critical during connection recovery.
     updateModalVersion: null,

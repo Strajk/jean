@@ -30,6 +30,8 @@ const MIGRATED_KEYBINDINGS: Partial<
   restore_last_archived: ['mod+shift+t', 'mod+alt+shift+t'],
   // Unbound: too easy to fat-finger and it wipes the current transcript.
   clear_session_context: 'mod+shift+k',
+  // Moved onto the J family (session/project pads) instead of "notes".
+  open_scratchpad_browser: 'mod+alt+n',
 }
 
 // Migrate keybindings: if a stored value matches an old default, use the new default

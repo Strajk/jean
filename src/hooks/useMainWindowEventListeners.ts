@@ -1396,6 +1396,12 @@ function executeKeybindingAction(
       useUIStore.getState().toggleScratchpad('project')
       break
     }
+    case 'open_scratchpad_browser': {
+      logger.debug('Keybinding: open_scratchpad_browser')
+      const ui = useUIStore.getState()
+      ui.setScratchpadBrowserOpen(!ui.scratchpadBrowserOpen)
+      break
+    }
     // [strajk-fork] Cmd+D: fire a disposable ephemeral prompt from the composer,
     // or toggle the kept result panel. Empty composer + no run opens presets.
     // See xx-ephemeral-sessions.md.
@@ -1506,18 +1512,19 @@ export function useMainWindowEventListeners() {
       }
 
       // [STRAJK FORK] Scratchpad — when focus is inside the scratchpad
-      // textarea, only the two toggle keybindings should fire globally. The
+      // textarea, only scratchpad keybindings should fire globally. The
       // capture-phase handler would otherwise eat shortcuts like Cmd+Enter
       // (approve plan) before the textarea's local handler gets to interpret
-      // them as "submit this selection". The toggle keybindings still pass
-      // through so Cmd+J / Shift+Cmd+J close the panel from inside it.
+      // them as "submit this selection". The toggle/browser keybindings still
+      // pass through so Cmd+J / Shift+Cmd+J / Shift+Cmd+Opt+J work from inside it.
       const inScratchpad =
         document.activeElement instanceof HTMLElement &&
         document.activeElement.hasAttribute('data-scratchpad-textarea')
       if (inScratchpad) {
         if (
           shortcut !== keybindings.toggle_session_scratchpad &&
-          shortcut !== keybindings.toggle_project_scratchpad
+          shortcut !== keybindings.toggle_project_scratchpad &&
+          shortcut !== keybindings.open_scratchpad_browser
         ) {
           return
         }

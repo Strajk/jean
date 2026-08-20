@@ -477,6 +477,7 @@ describe('preferences service', () => {
           toggle_left_sidebar: 'mod+1', // Old default
           restore_last_archived: 'mod+alt+shift+t', // Broken modifier order
           clear_session_context: 'mod+shift+k', // Unbound — too easy to fat-finger
+          open_scratchpad_browser: 'mod+alt+n', // Moved onto the J family
         },
         archive_retention_days: 30,
         syntax_theme_dark: 'vitesse-black',
@@ -601,6 +602,9 @@ describe('preferences service', () => {
         DEFAULT_KEYBINDINGS.open_quick_menu
       )
       expect(result.current.data?.keybindings?.clear_session_context).toBe('')
+      expect(result.current.data?.keybindings?.open_scratchpad_browser).toBe(
+        'mod+shift+alt+j'
+      )
       expect(Object.keys(result.current.data?.keybindings ?? {})).toHaveLength(
         Object.keys(DEFAULT_KEYBINDINGS).length
       )
