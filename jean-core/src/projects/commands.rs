@@ -8721,6 +8721,49 @@ fn commit_message_subject(message: &str) -> &str {
     message.lines().next().unwrap_or("").trim()
 }
 
+fn conventional_commit_re() -> &'static Regex {
+    static RE: Lazy<Regex> = Lazy::new(|| {
+        Regex::new(r"^[a-z][a-z0-9-]*(\([a-z0-9._-]+\))?!?: .+")
+            .expect("valid conventional commit regex")
+    });
+    &RE
+}
+
+/// A commit message is a string. Schema backends wrap it as `{"message":"..."}`;
+/// Cursor/Composer follow the prompt and return the text. Do not JSON-parse the
+/// text — `fix(...)` is read as the boolean `false`.
+fn parse_commit_message_response(text: &str) -> Result<CommitMessageResponse, String> {
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return Err("Empty commit message response".to_string());
+    }
+    if let Ok(parsed) = serde_json::from_str::<CommitMessageResponse>(trimmed) {
+        if !commit_message_subject(&parsed.message).is_empty() {
+            return Ok(parsed);
+        }
+    }
+    if let Ok(json) = extract_json_object_from_text(trimmed) {
+        if let Ok(parsed) = serde_json::from_str::<CommitMessageResponse>(&json) {
+            if !commit_message_subject(&parsed.message).is_empty() {
+                return Ok(parsed);
+            }
+        }
+    }
+    Ok(CommitMessageResponse {
+        message: trimmed.to_string(),
+    })
+}
+
+fn parse_backend_commit_message(
+    backend_label: &str,
+    output: String,
+) -> Result<CommitMessageResponse, String> {
+    parse_commit_message_response(&output).map_err(|e| {
+        log::error!("Failed to parse {backend_label} commit message: {e}, content: {output}");
+        e
+    })
+}
+
 fn normalize_commit_subject_for_meta_checks(subject: &str) -> String {
     subject
         .to_lowercase()
@@ -8742,11 +8785,7 @@ fn validate_commit_message(message: &str, _diff_stat: &str, _status: &str) -> Re
         return Err("commit message subject exceeds 72 characters".to_string());
     }
 
-    static CONVENTIONAL_COMMIT_RE: Lazy<Regex> = Lazy::new(|| {
-        Regex::new(r"^[a-z][a-z0-9-]*(\([a-z0-9._-]+\))?!?: .+")
-            .expect("valid conventional commit regex")
-    });
-    if !CONVENTIONAL_COMMIT_RE.is_match(subject) {
+    if !conventional_commit_re().is_match(subject) {
         return Err("commit message must use Conventional Commits format".to_string());
     }
 
@@ -9296,10 +9335,7 @@ fn generate_commit_message_once(
             working_dir,
             reasoning_effort,
         )?;
-        return serde_json::from_str(&json_str).map_err(|e| {
-            log::error!("Failed to parse OpenCode commit message JSON: {e}, content: {json_str}");
-            format!("Failed to parse commit message: {e}")
-        });
+        return parse_backend_commit_message("OpenCode", json_str);
     }
 
     if backend == crate::chat::types::Backend::Codex {
@@ -9312,20 +9348,14 @@ fn generate_commit_message_once(
             working_dir,
             reasoning_effort,
         )?;
-        return serde_json::from_str(&json_str).map_err(|e| {
-            log::error!("Failed to parse Codex commit message JSON: {e}, content: {json_str}");
-            format!("Failed to parse commit message: {e}")
-        });
+        return parse_backend_commit_message("Codex", json_str);
     }
 
     if backend == crate::chat::types::Backend::Cursor {
         log::trace!("Generating commit message with Cursor");
         let json_str =
             crate::chat::cursor::execute_one_shot_cursor(app, prompt, model_str, working_dir)?;
-        return serde_json::from_str(&json_str).map_err(|e| {
-            log::error!("Failed to parse Cursor commit message JSON: {e}, content: {json_str}");
-            format!("Failed to parse commit message: {e}")
-        });
+        return parse_backend_commit_message("Cursor", json_str);
     }
 
     if backend == crate::chat::types::Backend::Pi {
@@ -9337,11 +9367,7 @@ fn generate_commit_message_once(
             working_dir,
             reasoning_effort,
         )?;
-        let json_str = extract_json_object_from_text(&json_str)?;
-        return serde_json::from_str(&json_str).map_err(|e| {
-            log::error!("Failed to parse PI commit message JSON: {e}, content: {json_str}");
-            format!("Failed to parse commit message: {e}")
-        });
+        return parse_backend_commit_message("PI", json_str);
     }
 
     if backend == crate::chat::types::Backend::Grok {
@@ -9354,11 +9380,7 @@ fn generate_commit_message_once(
             working_dir,
             reasoning_effort,
         )?;
-        let json_str = extract_json_object_from_text(&json_str)?;
-        return serde_json::from_str(&json_str).map_err(|e| {
-            log::error!("Failed to parse Grok commit message JSON: {e}, content: {json_str}");
-            format!("Failed to parse commit message: {e}")
-        });
+        return parse_backend_commit_message("Grok", json_str);
     }
 
     if backend == crate::chat::types::Backend::Kimi {
@@ -9369,8 +9391,7 @@ fn generate_commit_message_once(
             Some(COMMIT_MESSAGE_SCHEMA),
             working_dir,
         )?;
-        return serde_json::from_str(&json_str)
-            .map_err(|error| format!("Failed to parse Kimi commit message: {error}"));
+        return parse_backend_commit_message("Kimi", json_str);
     }
     if backend == crate::chat::types::Backend::Antigravity {
         let json_str = crate::chat::antigravity::execute_one_shot_antigravity(
@@ -9380,8 +9401,7 @@ fn generate_commit_message_once(
             Some(COMMIT_MESSAGE_SCHEMA),
             working_dir,
         )?;
-        return serde_json::from_str(&json_str)
-            .map_err(|error| format!("Failed to parse Antigravity commit message: {error}"));
+        return parse_backend_commit_message("Antigravity", json_str);
     }
 
     log::trace!("Generating commit message with Claude CLI (JSON schema)");
@@ -9437,8 +9457,7 @@ fn generate_commit_message_once(
     let json_content = extract_structured_output(&stdout)?;
     log::trace!("Extracted commit message JSON: {json_content}");
 
-    serde_json::from_str::<CommitMessageResponse>(&json_content)
-        .map_err(|e| format!("Failed to parse commit message response: {e}"))
+    parse_backend_commit_message("Claude", json_content)
 }
 
 /// Create a commit with AI-generated message
@@ -15155,6 +15174,21 @@ Body
             "A  scripts/assert-release-version.js",
         );
         assert!(build_result.is_ok());
+    }
+
+    #[test]
+    fn parse_commit_message_accepts_json_or_plain_text() {
+        let json = parse_commit_message_response(r#"{"message":"feat(ui): add panel"}"#).unwrap();
+        assert_eq!(json.message, "feat(ui): add panel");
+
+        let wrapped = parse_commit_message_response(
+            "Sure:\n```json\n{\"message\":\"feat(ui): add panel\"}\n```\n",
+        )
+        .unwrap();
+        assert_eq!(wrapped.message, "feat(ui): add panel");
+
+        let plain = parse_commit_message_response("fix(chat): tolerate composer text").unwrap();
+        assert_eq!(plain.message, "fix(chat): tolerate composer text");
     }
 
     #[test]
