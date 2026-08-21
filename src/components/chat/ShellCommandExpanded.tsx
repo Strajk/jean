@@ -1,5 +1,13 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { AlertTriangle } from 'lucide-react'
+import {
+  Drama,
+  GitCommit,
+  MonitorPlay,
+  MousePointerClick,
+  Trash2,
+  Upload,
+  type LucideIcon,
+} from 'lucide-react'
 import { stripAnsi } from '@/lib/strip-ansi'
 import { formatShellCommand } from '@/lib/shell-format'
 import {
@@ -108,11 +116,21 @@ function HighlightedShell({ code }: { code: string }) {
   )
 }
 
+const IMPORTANT_SHELL_ICONS: Record<ImportantShellFlag, LucideIcon> = {
+  commit: GitCommit,
+  push: Upload,
+  rm: Trash2,
+  dev: MonitorPlay,
+  playwriter: Drama,
+  'agent-browser': MousePointerClick,
+}
+
 /**
- * Layout-neutral hint that a shell command contains an important operation
- * (`git commit`, `git push`, `rm -rf`). Tints the existing tool icon purple
- * and parks a same-size triangle to its right, half overlapping
- * (absolute, so the row width does not change). No-op when `flags` is empty.
+ * Layout-neutral hint that a shell command contains important operations.
+ * Tints the tool icon purple and parks one same-size icon per match to its
+ * right, each half-overlapping the previous (absolute, so the row width does
+ * not change). Commit, push, rm, dev, playwriter, and agent-browser each
+ * get their own glyph. No-op when `flags` is empty.
  */
 export function ImportantShellHint({
   flags,
@@ -130,12 +148,22 @@ export function ImportantShellHint({
       className="relative inline-flex shrink-0 overflow-visible text-violet-500"
     >
       {children}
-      <AlertTriangle
-        data-important-shell-badge=""
-        aria-hidden
-        className="pointer-events-none absolute top-0 -right-1/2 size-full fill-violet-500 text-violet-100"
-        strokeWidth={2}
-      />
+      {flags.map((flag, index) => {
+        const Icon = IMPORTANT_SHELL_ICONS[flag]
+        return (
+          <Icon
+            key={flag}
+            data-important-shell-badge={flag}
+            aria-hidden
+            className="pointer-events-none absolute top-0 size-full text-violet-500"
+            style={{
+              right: `${-50 * (index + 1)}%`,
+              zIndex: index + 1,
+            }}
+            strokeWidth={2}
+          />
+        )
+      })}
     </span>
   )
 }

@@ -142,6 +142,24 @@ describe('findImportantShellCommands', () => {
     expect(findImportantShellCommands('rm -fr /tmp/build')).toEqual(['rm'])
   })
 
+  it('finds next/pnpm/npm dev, playwriter, and agent-browser', () => {
+    expect(
+      findImportantShellCommands('pnpm exec next dev --port 3000')
+    ).toEqual(['dev'])
+    expect(findImportantShellCommands('pnpm dev')).toEqual(['dev'])
+    expect(findImportantShellCommands('npm run dev -- --port 3000')).toEqual([
+      'dev',
+    ])
+    expect(findImportantShellCommands('yarn dev')).toEqual(['dev'])
+    expect(findImportantShellCommands('bun run dev')).toEqual(['dev'])
+    expect(findImportantShellCommands('playwriter -s 1 -e "return 1"')).toEqual(
+      ['playwriter']
+    )
+    expect(
+      findImportantShellCommands('AGENT_BROWSER_HEADED=1 agent-browser open')
+    ).toEqual(['agent-browser'])
+  })
+
   it('returns flags in command order and ignores ordinary git/build work', () => {
     expect(
       findImportantShellCommands(

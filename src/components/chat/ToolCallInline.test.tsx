@@ -293,9 +293,37 @@ describe('ToolCallInline', () => {
     expect(hint).not.toBeNull()
     expect(hint).toHaveAttribute('title', 'Contains git commit')
     expect(
-      document.querySelector('[data-important-shell-badge]')
+      document.querySelector('[data-important-shell-badge="commit"]')
     ).not.toBeNull()
     expect(screen.queryByText(/unhandled tool/i)).not.toBeInTheDocument()
+  })
+
+  it('shows a distinct icon per important command, including commit+push', () => {
+    render(
+      <ToolCallInline
+        toolCall={{
+          id: 'tool-important-commit-push',
+          name: 'Bash',
+          input: {
+            command: 'git commit -m wip && git push origin HEAD',
+          },
+        }}
+      />
+    )
+
+    expect(document.querySelector('[data-important-shell]')).toHaveAttribute(
+      'title',
+      'Contains git commit and git push'
+    )
+    expect(
+      document.querySelectorAll('[data-important-shell-badge]')
+    ).toHaveLength(2)
+    expect(
+      document.querySelector('[data-important-shell-badge="commit"]')
+    ).not.toBeNull()
+    expect(
+      document.querySelector('[data-important-shell-badge="push"]')
+    ).not.toBeNull()
   })
 
   it('does not mark ordinary Bash rows as important', () => {

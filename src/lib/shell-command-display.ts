@@ -268,7 +268,13 @@ export function getCollapsedShellDisplay(
   }
 }
 
-export type ImportantShellFlag = 'commit' | 'push' | 'rm'
+export type ImportantShellFlag =
+  | 'commit'
+  | 'push'
+  | 'rm'
+  | 'dev'
+  | 'playwriter'
+  | 'agent-browser'
 
 const IMPORTANT_SHELL_PATTERNS: {
   flag: ImportantShellFlag
@@ -283,12 +289,20 @@ const IMPORTANT_SHELL_PATTERNS: {
     label: 'rm -rf',
     re: /\brm\s+-(?:[a-zA-Z]*rf|[a-zA-Z]*fr)\b/i,
   },
+  {
+    flag: 'dev',
+    label: 'dev server',
+    // `next dev`, plus package-manager script forms (`pnpm dev`, `npm run dev`).
+    re: /\b(?:next\s+dev|(?:npm|pnpm|yarn|bun)(?:\s+run)?\s+dev)\b/i,
+  },
+  { flag: 'playwriter', label: 'playwriter', re: /\bplaywriter\b/i },
+  { flag: 'agent-browser', label: 'agent-browser', re: /\bagent-browser\b/i },
 ]
 
 /**
- * Scan a display command for important/mutating operations that are easy to
- * miss in a collapsed one-line pill — including mid-script and inside a
- * pasted heredoc body. Word-boundary only; no shell AST. A hit inside
+ * Scan a display command for important operations that are easy to miss in
+ * a collapsed one-line pill — including mid-script and inside a pasted
+ * heredoc body. Word-boundary only; no shell AST. A hit inside
  * `echo "git commit"` is accepted so a real `git commit` in a paste is not
  * missed.
  */
