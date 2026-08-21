@@ -1,6 +1,7 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useUIStore } from '@/store/ui-store'
 import { sessionCommands } from './session-commands'
+import { TOGGLE_CHAT_MINIMAP_EVENT } from '@/components/chat/chat-nav-utils'
 
 describe('Share transcript command', () => {
   beforeEach(() => {
@@ -52,5 +53,23 @@ describe('Browse scratchpads command', () => {
 
     command?.execute({} as never)
     expect(useUIStore.getState().scratchpadBrowserOpen).toBe(true)
+  })
+})
+
+describe('Conversation minimap command', () => {
+  it('is available in the command palette and dispatches the toggle event', () => {
+    const command = sessionCommands.find(
+      cmd => cmd.id === 'session.chat-minimap.open'
+    )
+
+    expect(command).toBeDefined()
+    expect(command?.shortcut).toBe('mod+alt+o')
+
+    const listener = vi.fn()
+    window.addEventListener(TOGGLE_CHAT_MINIMAP_EVENT, listener)
+    command?.execute({} as never)
+    window.removeEventListener(TOGGLE_CHAT_MINIMAP_EVENT, listener)
+
+    expect(listener).toHaveBeenCalledTimes(1)
   })
 })

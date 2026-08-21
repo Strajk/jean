@@ -12,6 +12,7 @@ import {
   eventToShortcutString,
   type KeybindingsMap,
 } from '@/types/keybindings'
+import { TOGGLE_CHAT_MINIMAP_EVENT } from './chat-nav-utils'
 
 interface DetachedSessionWindowProps {
   params: DetachedSessionParams
@@ -35,13 +36,14 @@ function useDetachedScratchpadShortcuts() {
 
       const keybindings = keybindingsRef.current
       const wantsReferences = shortcut === keybindings.toggle_session_references
+      const wantsMinimap = shortcut === keybindings.open_chat_minimap
       let scope: 'session' | 'project' | null = null
       if (shortcut === keybindings.toggle_session_scratchpad) {
         scope = 'session'
       } else if (shortcut === keybindings.toggle_project_scratchpad) {
         scope = 'project'
       }
-      if (!wantsReferences && !scope) return
+      if (!wantsReferences && !scope && !wantsMinimap) return
 
       const activeElement = document.activeElement
       if (
@@ -55,6 +57,10 @@ function useDetachedScratchpadShortcuts() {
       event.stopPropagation()
       if (wantsReferences) {
         useUIStore.getState().toggleReferencesPanel()
+        return
+      }
+      if (wantsMinimap) {
+        window.dispatchEvent(new CustomEvent(TOGGLE_CHAT_MINIMAP_EVENT))
         return
       }
       if (scope) useUIStore.getState().toggleScratchpad(scope)

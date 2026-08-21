@@ -38,6 +38,7 @@ import { SteeredPromptGroup } from './SteeredPromptGroup'
 import { ErrorBoundary } from '@/components/ui/ErrorBoundary'
 import { logger } from '@/lib/logger'
 import { MessageThreadContextMenu } from './message-thread-context-menu'
+import { AssistantTextPart } from './assistant-text-part'
 import { usePreferences } from '@/services/preferences'
 
 function WorkingVisualRow() {
@@ -227,7 +228,9 @@ export const StreamingMessage = memo(function StreamingMessage({
             return (
               <>
                 {fallbackStreamingIntro && (
-                  <Markdown streaming>{fallbackStreamingIntro}</Markdown>
+                  <AssistantTextPart>
+                    <Markdown streaming>{fallbackStreamingIntro}</Markdown>
+                  </AssistantTextPart>
                 )}
                 {/* Build timeline preserving order of text and tools */}
                 <div className="space-y-4">
@@ -278,7 +281,11 @@ export const StreamingMessage = memo(function StreamingMessage({
                                       return null
                                     }
                                     return (
-                                      <Markdown streaming>{item.text}</Markdown>
+                                      <AssistantTextPart>
+                                        <Markdown streaming>
+                                          {item.text}
+                                        </Markdown>
+                                      </AssistantTextPart>
                                     )
                                   }
                                   case 'userInput':

@@ -48,6 +48,7 @@ import {
 import { ThinkingBlock } from './ThinkingBlock'
 import { SteeredPromptGroup } from './SteeredPromptGroup'
 import { ErrorBoundary } from '@/components/ui/ErrorBoundary'
+import { AssistantTextPart } from './assistant-text-part'
 import { logger } from '@/lib/logger'
 import { formatDuration } from './time-utils'
 import {
@@ -676,13 +677,15 @@ export const MessageItem = memo(function MessageItem({
                     ))}
                   {fallbackAssistantIntro && !replaceProse && (
                     <>
-                      <Markdown
-                        streaming={message.cancelled ?? false}
-                        messageId={message.id}
-                        sessionId={sessionId}
-                      >
-                        {fallbackAssistantIntro}
-                      </Markdown>
+                      <AssistantTextPart>
+                        <Markdown
+                          streaming={message.cancelled ?? false}
+                          messageId={message.id}
+                          sessionId={sessionId}
+                        >
+                          {fallbackAssistantIntro}
+                        </Markdown>
+                      </AssistantTextPart>
                       {!lastVisibleTextKey && durationBadge}
                     </>
                   )}
@@ -721,13 +724,15 @@ export const MessageItem = memo(function MessageItem({
                               }
                               return (
                                 <>
-                                  <Markdown
-                                    streaming={message.cancelled ?? false}
-                                    messageId={message.id}
-                                    sessionId={sessionId}
-                                  >
-                                    {displayedProse}
-                                  </Markdown>
+                                  <AssistantTextPart>
+                                    <Markdown
+                                      streaming={message.cancelled ?? false}
+                                      messageId={message.id}
+                                      sessionId={sessionId}
+                                    >
+                                      {displayedProse}
+                                    </Markdown>
+                                  </AssistantTextPart>
                                   {item.key === lastVisibleTextKey &&
                                     durationBadge}
                                 </>
@@ -758,7 +763,7 @@ export const MessageItem = memo(function MessageItem({
                               const findings = parseReviewFindings(item.text)
                               const strippedText = stripFindingBlocks(item.text)
                               return (
-                                <div>
+                                <div data-assistant-text-part="">
                                   <Markdown
                                     streaming={message.cancelled ?? false}
                                     messageId={message.id}
@@ -783,13 +788,15 @@ export const MessageItem = memo(function MessageItem({
                             }
                             return (
                               <>
-                                <Markdown
-                                  streaming={message.cancelled ?? false}
-                                  messageId={message.id}
-                                  sessionId={sessionId}
-                                >
-                                  {item.text}
-                                </Markdown>
+                                <AssistantTextPart>
+                                  <Markdown
+                                    streaming={message.cancelled ?? false}
+                                    messageId={message.id}
+                                    sessionId={sessionId}
+                                  >
+                                    {item.text}
+                                  </Markdown>
+                                </AssistantTextPart>
                                 {item.key === lastVisibleTextKey &&
                                   durationBadge}
                               </>
@@ -974,13 +981,15 @@ export const MessageItem = memo(function MessageItem({
             !isEditing &&
             !isEdited && (
               <>
-                <Markdown
-                  streaming={message.cancelled ?? false}
-                  messageId={message.id}
-                  sessionId={sessionId}
-                >
-                  {fallbackPrePlanText}
-                </Markdown>
+                <AssistantTextPart>
+                  <Markdown
+                    streaming={message.cancelled ?? false}
+                    messageId={message.id}
+                    sessionId={sessionId}
+                  >
+                    {fallbackPrePlanText}
+                  </Markdown>
+                </AssistantTextPart>
                 {durationBadge}
               </>
             )}
@@ -1023,13 +1032,15 @@ export const MessageItem = memo(function MessageItem({
                 !isEdited &&
                 hasReviewFindings(displayContent) ? (
                 <>
-                  <Markdown
-                    streaming={message.cancelled ?? false}
-                    messageId={message.id}
-                    sessionId={sessionId}
-                  >
-                    {stripFindingBlocks(displayContent)}
-                  </Markdown>
+                  <AssistantTextPart>
+                    <Markdown
+                      streaming={message.cancelled ?? false}
+                      messageId={message.id}
+                      sessionId={sessionId}
+                    >
+                      {stripFindingBlocks(displayContent)}
+                    </Markdown>
+                  </AssistantTextPart>
                   <ReviewFindingsList
                     findings={parseReviewFindings(displayContent)}
                     sessionId={sessionId}
@@ -1052,13 +1063,15 @@ export const MessageItem = memo(function MessageItem({
                 </Markdown>
               ) : (
                 <>
-                  <Markdown
-                    streaming={message.cancelled ?? false}
-                    messageId={message.id}
-                    sessionId={sessionId}
-                  >
-                    {isEdited ? displayedProse : displayContent}
-                  </Markdown>
+                  <AssistantTextPart>
+                    <Markdown
+                      streaming={message.cancelled ?? false}
+                      messageId={message.id}
+                      sessionId={sessionId}
+                    >
+                      {isEdited ? displayedProse : displayContent}
+                    </Markdown>
+                  </AssistantTextPart>
                   {!fallbackPrePlanText && durationBadge}
                 </>
               )}

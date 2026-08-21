@@ -154,6 +154,45 @@ export function dispatchJumpToMessage(messageId: string): void {
   )
 }
 
+function flashNavTarget(el: HTMLElement): void {
+  el.classList.remove('jean-nav-flash')
+  void el.offsetWidth
+  el.classList.add('jean-nav-flash')
+  window.setTimeout(() => el.classList.remove('jean-nav-flash'), 1300)
+}
+
+/**
+ * Scroll to the last visible prose block of an assistant message (or the live
+ * streaming turn). Best-effort: retries while the lazy list expands. See
+ * xx-chat-message-navigation.md.
+ */
+export function scrollToLastAssistantTextPart(
+  viewport: HTMLElement | null,
+  messageId?: string | null
+): void {
+  if (!viewport) return
+  let tries = 0
+  const attempt = () => {
+    const scoped = messageId
+      ? viewport.querySelector<HTMLElement>(
+          `[data-message-id="${CSS.escape(messageId)}"], [data-message-anchor-id="${CSS.escape(messageId)}"]`
+        )
+      : viewport.querySelector<HTMLElement>('[data-streaming-assistant]')
+    const root = scoped ?? viewport
+    const parts = root.querySelectorAll<HTMLElement>(
+      '[data-assistant-text-part]'
+    )
+    const el = parts[parts.length - 1] ?? scoped
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      flashNavTarget(el)
+      return
+    }
+    if (tries++ < 5) window.setTimeout(attempt, 60)
+  }
+  requestAnimationFrame(attempt)
+}
+
 /** Flash the message bubble after a jump; retry while the list window expands. */
 export function flashMessageInViewport(
   viewport: HTMLElement | null,
@@ -172,10 +211,7 @@ export function flashMessageInViewport(
       container?.querySelector<HTMLElement>('[data-message-bubble]') ??
       container
     if (el) {
-      el.classList.remove('jean-nav-flash')
-      void el.offsetWidth
-      el.classList.add('jean-nav-flash')
-      window.setTimeout(() => el.classList.remove('jean-nav-flash'), 1300)
+      flashNavTarget(el)
       return
     }
     if (tries++ < 5) window.setTimeout(attempt, 60)

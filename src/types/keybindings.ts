@@ -57,6 +57,11 @@ export type KeybindingAction =
   // xx-chat-message-navigation.md.
   | 'jump_prev_user_message'
   | 'jump_next_user_message'
+  // [strajk-fork] Jump to the last prose block of the latest assistant turn.
+  // See xx-chat-message-navigation.md.
+  | 'jump_last_assistant_text'
+  // [strajk-fork] Ad-hoc conversation minimap overlay. See xx-chat-minimap.md.
+  | 'open_chat_minimap'
   | 'open_github_dashboard'
   | 'open_quick_menu'
   | 'open_usage_dropdown'
@@ -166,6 +171,14 @@ export const DEFAULT_KEYBINDINGS: KeybindingsMap = {
   // intercepted in web access. See xx-chat-message-navigation.md.
   jump_prev_user_message: 'mod+alt+bracketleft',
   jump_next_user_message: 'mod+alt+bracketright',
+  // [strajk-fork] Cmd+Opt+\ — same mod+alt family as prev/next user message.
+  // Lands on the last visible text part of the latest assistant reply (the
+  // final prose after tool calls), best-effort. See xx-chat-message-navigation.md.
+  jump_last_assistant_text: 'mod+alt+backslash',
+  // [strajk-fork] Conversation overview. mod+alt+o (not mod+o — that's Open In,
+  // and not mod+alt+m which sits next to Magic/Model). Browser-safe in web
+  // access. See xx-chat-minimap.md.
+  open_chat_minimap: 'mod+alt+o',
   open_github_dashboard: 'mod+shift+d',
   open_quick_menu: 'mod+period',
   open_usage_dropdown: 'mod+u',
@@ -583,6 +596,24 @@ export const KEYBINDING_DEFINITIONS: KeybindingDefinition[] = [
     label: 'Next user message',
     description: 'Jump to the next user-sent message in the chat',
     default_shortcut: 'mod+alt+bracketright',
+    category: 'chat',
+  },
+  {
+    // [strajk-fork] See xx-chat-message-navigation.md.
+    action: 'jump_last_assistant_text',
+    label: 'Last assistant text',
+    description:
+      'Jump to the last prose block of the latest assistant reply (after tool calls)',
+    default_shortcut: 'mod+alt+backslash',
+    category: 'chat',
+  },
+  {
+    // [strajk-fork] See xx-chat-minimap.md.
+    action: 'open_chat_minimap',
+    label: 'Conversation minimap',
+    description:
+      'Open a trimmed overview of the current conversation and jump to a prompt',
+    default_shortcut: 'mod+alt+o',
     category: 'chat',
   },
   {

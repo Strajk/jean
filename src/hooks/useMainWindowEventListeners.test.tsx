@@ -293,9 +293,7 @@ describe('useMainWindowEventListeners terminal shortcuts', () => {
   })
 
   it('does not bind clear session context by default', () => {
-    expect(
-      findKeybindingAction('mod+shift+k', DEFAULT_KEYBINDINGS)
-    ).toBeNull()
+    expect(findKeybindingAction('mod+shift+k', DEFAULT_KEYBINDINGS)).toBeNull()
     expect(findKeybindingAction('', DEFAULT_KEYBINDINGS)).toBeNull()
   })
 
@@ -730,6 +728,15 @@ describe('dialog overlay keybinding passthrough', () => {
       ).toBe(true)
     }
   )
+
+  it('allows the conversation minimap shortcut through open overlays so it can close itself', () => {
+    expect(
+      shouldAllowKeybindingThroughOpenOverlay(
+        'open_chat_minimap',
+        useUIStore.getState()
+      )
+    ).toBe(true)
+  })
 })
 
 describe('applySessionRenamedToCaches', () => {

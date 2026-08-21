@@ -6,6 +6,7 @@ import {
   dispatchJumpToMessage,
   flattenReferenceHrefs,
   flashMessageInViewport,
+  scrollToLastAssistantTextPart,
   mergeTranscriptMessages,
   referenceLabel,
   REFERENCES_JUMP_EVENT,
@@ -234,6 +235,63 @@ describe('flashMessageInViewport', () => {
     flashMessageInViewport(viewport, 'a1')
 
     expect(wrapper.classList.contains('jean-nav-flash')).toBe(true)
+    vi.unstubAllGlobals()
+  })
+})
+
+describe('scrollToLastAssistantTextPart', () => {
+  it('scrolls and flashes the last prose block in the message', () => {
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+      cb(0)
+      return 0
+    })
+    const viewport = document.createElement('div')
+    const wrapper = document.createElement('div')
+    wrapper.setAttribute('data-message-id', 'a1')
+    const intro = document.createElement('div')
+    intro.setAttribute('data-assistant-text-part', '')
+    intro.textContent = 'I will start.'
+    intro.scrollIntoView = vi.fn()
+    const recap = document.createElement('div')
+    recap.setAttribute('data-assistant-text-part', '')
+    recap.textContent = 'Final long response'
+    recap.scrollIntoView = vi.fn()
+    wrapper.append(intro, recap)
+    viewport.appendChild(wrapper)
+
+    scrollToLastAssistantTextPart(viewport, 'a1')
+
+    expect(recap.scrollIntoView).toHaveBeenCalledWith({
+      behavior: 'smooth',
+      block: 'start',
+    })
+    expect(intro.scrollIntoView).not.toHaveBeenCalled()
+    expect(recap.classList.contains('jean-nav-flash')).toBe(true)
+    expect(intro.classList.contains('jean-nav-flash')).toBe(false)
+    vi.unstubAllGlobals()
+  })
+
+  it('prefers the live streaming turn when no message id is given', () => {
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+      cb(0)
+      return 0
+    })
+    const viewport = document.createElement('div')
+    const older = document.createElement('div')
+    older.setAttribute('data-assistant-text-part', '')
+    older.scrollIntoView = vi.fn()
+    const live = document.createElement('div')
+    live.setAttribute('data-streaming-assistant', '')
+    const part = document.createElement('div')
+    part.setAttribute('data-assistant-text-part', '')
+    part.scrollIntoView = vi.fn()
+    live.appendChild(part)
+    viewport.append(older, live)
+
+    scrollToLastAssistantTextPart(viewport, null)
+
+    expect(part.scrollIntoView).toHaveBeenCalled()
+    expect(older.scrollIntoView).not.toHaveBeenCalled()
     vi.unstubAllGlobals()
   })
 })

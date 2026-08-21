@@ -54,6 +54,10 @@ import {
 } from '@/types/keybindings'
 import { installWindowKeyboardFocusRestore } from '@/lib/restore-keyboard-focus'
 import { useIsMobile } from '@/hooks/use-mobile'
+import {
+  JUMP_LAST_ASSISTANT_TEXT_EVENT,
+  TOGGLE_CHAT_MINIMAP_EVENT,
+} from '@/components/chat/chat-nav-utils'
 
 const PLAN_DIALOG_APPROVAL_ACTIONS = new Set<KeybindingAction>([
   'approve_plan',
@@ -243,6 +247,9 @@ export function shouldAllowKeybindingThroughOpenOverlay(
   action: KeybindingAction | null,
   uiState: ReturnType<typeof useUIStore.getState>
 ): boolean {
+  // The minimap is itself a dialog; the same shortcut must be able to close it.
+  if (action === 'open_chat_minimap') return true
+
   // GitDiffModal is intentionally a full-screen workflow overlay, but users
   // still need the global "Open in..." picker from there (Cmd/Ctrl+O).
   if (
@@ -1226,6 +1233,15 @@ function executeKeybindingAction(
       window.dispatchEvent(
         new CustomEvent('jump-user-message', { detail: { direction: 'next' } })
       )
+      break
+    // [strajk-fork] Last prose block of the latest assistant reply.
+    case 'jump_last_assistant_text':
+      window.dispatchEvent(new CustomEvent(JUMP_LAST_ASSISTANT_TEXT_EVENT))
+      break
+    // [strajk-fork] Conversation minimap overlay. Consumed by ChatMinimapDialog.
+    // See xx-chat-minimap.md.
+    case 'open_chat_minimap':
+      window.dispatchEvent(new CustomEvent(TOGGLE_CHAT_MINIMAP_EVENT))
       break
     case 'search_chat': {
       logger.debug('Keybinding: search_chat')

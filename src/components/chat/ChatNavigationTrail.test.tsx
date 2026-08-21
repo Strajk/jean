@@ -2,6 +2,7 @@ import { createRef } from 'react'
 import { act, fireEvent, render, screen } from '@/test/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ChatNavigationTrail } from './ChatNavigationTrail'
+import { JUMP_LAST_ASSISTANT_TEXT_EVENT } from './chat-nav-utils'
 import type { VirtualizedMessageListHandle } from './VirtualizedMessageList'
 import { useUIStore } from '@/store/ui-store'
 import type { ChatMessage } from '@/types/chat'
@@ -129,11 +130,10 @@ describe('ChatNavigationTrail', () => {
 
   it('jumps with the up/down buttons', () => {
     const { scrollToIndex, scrollTo } = renderTrail()
-    // Active settles on the first prompt at mount, so "prev" is disabled and
-    // "next" advances to the second prompt.
-    expect(
-      screen.getByRole('button', { name: 'Previous message' })
-    ).toBeDisabled()
+    // Active settles on the first prompt at mount, so "prev" re-snaps to it
+    // and "next" advances to the second prompt.
+    fireEvent.click(screen.getByRole('button', { name: 'Previous message' }))
+    expect(scrollToIndex).toHaveBeenCalledWith(0, { align: 'start' })
     fireEvent.click(screen.getByRole('button', { name: 'Next message' }))
     expect(scrollToIndex).toHaveBeenCalledWith(2, { align: 'start' })
     // On the last prompt now, "next" scrolls to the bottom.
@@ -206,10 +206,32 @@ describe('ChatNavigationTrail', () => {
     expect(scrollTo).toHaveBeenCalledWith({ top: 9999, behavior: 'smooth' })
   })
 
-  it('does not scroll to bottom on "prev" past the first prompt', () => {
-    const { scrollTo } = renderTrail()
-    dispatchJump('prev') // active starts at first prompt -> nothing above
+  it('snaps back to the first prompt on "prev" when already there', () => {
+    // A long reply below the only/first prompt used to make Prev a no-op
+    // because that prompt was already the active landmark.
+    const { scrollToIndex, scrollTo } = renderTrail()
+    dispatchJump('prev')
+    expect(scrollToIndex).toHaveBeenCalledWith(0, { align: 'start' })
     expect(scrollTo).not.toHaveBeenCalled()
+  })
+
+  it('snaps back to the only prompt on "prev" in a one-turn session', () => {
+    const handle = makeListHandle()
+    const listRef = createRef<VirtualizedMessageListHandle>()
+    ;(listRef as { current: VirtualizedMessageListHandle }).current = handle
+    const viewport = document.createElement('div')
+    viewport.scrollTo = vi.fn() as unknown as typeof viewport.scrollTo
+    const scrollViewportRef = createRef<HTMLDivElement>()
+    ;(scrollViewportRef as { current: HTMLDivElement }).current = viewport
+    render(
+      <ChatNavigationTrail
+        messages={[msg('u1', 'user'), msg('a1', 'assistant')]}
+        listRef={listRef}
+        scrollViewportRef={scrollViewportRef}
+      />
+    )
+    dispatchJump('prev')
+    expect(handle.scrollToIndex).toHaveBeenCalledWith(0, { align: 'start' })
   })
 
   it('ignores the keyboard event on the background window while the session modal is open', () => {
@@ -228,5 +250,36 @@ describe('ChatNavigationTrail', () => {
     })
     dispatchJump('next')
     expect(scrollToIndex).toHaveBeenCalledWith(2, { align: 'start' })
+  })
+
+  it('jumps to the last prose block of the latest assistant reply', () => {
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+      cb(0)
+      return 0
+    })
+    const { scrollToIndex, viewport } = renderTrail()
+    const wrapper = document.createElement('div')
+    wrapper.setAttribute('data-message-id', 'a2')
+    const intro = document.createElement('div')
+    intro.setAttribute('data-assistant-text-part', '')
+    intro.scrollIntoView = vi.fn()
+    const recap = document.createElement('div')
+    recap.setAttribute('data-assistant-text-part', '')
+    recap.scrollIntoView = vi.fn()
+    wrapper.append(intro, recap)
+    viewport.appendChild(wrapper)
+
+    act(() => {
+      window.dispatchEvent(new CustomEvent(JUMP_LAST_ASSISTANT_TEXT_EVENT))
+    })
+
+    expect(scrollToIndex).toHaveBeenCalledWith(3, { align: 'start' })
+    expect(recap.scrollIntoView).toHaveBeenCalledWith({
+      behavior: 'smooth',
+      block: 'start',
+    })
+    expect(intro.scrollIntoView).not.toHaveBeenCalled()
+    expect(recap.classList.contains('jean-nav-flash')).toBe(true)
+    vi.unstubAllGlobals()
   })
 })

@@ -1273,7 +1273,7 @@ export const CompactMessageList = memo(
                   simplifyShellToolCommands={simplifyShellToolCommands}
                 />
                 {showLatestText && (
-                  <div className="pb-4">
+                  <div className="pb-4" data-assistant-text-part="">
                     <Markdown
                       streaming={false}
                       messageId={item.key}

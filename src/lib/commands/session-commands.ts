@@ -1,8 +1,9 @@
-import { Link2, Share2, StickyNote } from 'lucide-react'
+import { Link2, ListTree, Share2, StickyNote } from 'lucide-react'
 import { toast } from 'sonner'
 import type { AppCommand } from './types'
 import { useUIStore } from '@/store/ui-store'
 import { useChatStore } from '@/store/chat-store'
+import { TOGGLE_CHAT_MINIMAP_EVENT } from '@/components/chat/chat-nav-utils'
 
 export const sessionCommands: AppCommand[] = [
   {
@@ -22,6 +23,27 @@ export const sessionCommands: AppCommand[] = [
         return
       }
       useUIStore.getState().setShareTranscriptSessionId(sessionId)
+    },
+  },
+  {
+    id: 'session.chat-minimap.open',
+    label: 'Conversation minimap',
+    description:
+      'Scan trimmed prompts and replies, then jump to a user message',
+    icon: ListTree,
+    group: 'sessions',
+    shortcut: 'mod+alt+o',
+    keywords: [
+      'minimap',
+      'overview',
+      'outline',
+      'conversation',
+      'messages',
+      'jump',
+      'scroll',
+    ],
+    execute: () => {
+      window.dispatchEvent(new CustomEvent(TOGGLE_CHAT_MINIMAP_EVENT))
     },
   },
   {

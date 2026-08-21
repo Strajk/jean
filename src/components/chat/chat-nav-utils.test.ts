@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import type { ChatMessage } from '@/types/chat'
-import { adjacentNavIndex, buildNavNodes, type NavNode } from './chat-nav-utils'
+import {
+  adjacentNavIndex,
+  buildNavNodes,
+  lastAssistantMessageIndex,
+  NO_REPLY_ASSISTANT_PREVIEW,
+  WAITING_ASSISTANT_PREVIEW,
+  type NavNode,
+} from './chat-nav-utils'
 
 function msg(
   id: string,
@@ -21,7 +28,11 @@ describe('buildNavNodes', () => {
   it('creates one node per user message paired with the following reply', () => {
     const nodes = buildNavNodes([
       msg('u1', 'user', 'First question'),
-      msg('a1', 'assistant', 'First answer\nmore detail\nline three\nline four'),
+      msg(
+        'a1',
+        'assistant',
+        'First answer\nmore detail\nline three\nline four'
+      ),
       msg('u2', 'user', 'Second question'),
       msg('a2', 'assistant', 'Second answer'),
     ])
@@ -92,23 +103,54 @@ describe('buildNavNodes', () => {
     expect(nodes[0]?.assistantPreview).toBe('Reply from block')
   })
 
-  it('leaves the reply preview empty when a prompt has no reply yet', () => {
+  it('marks the last unanswered prompt as waiting', () => {
     const nodes = buildNavNodes([
       msg('u1', 'user', 'Answered'),
       msg('a1', 'assistant', 'reply'),
       msg('u2', 'user', 'Pending, no reply'),
     ])
-    expect(nodes[1]?.assistantPreview).toBe('')
+    expect(nodes[1]?.assistantPreview).toBe(WAITING_ASSISTANT_PREVIEW)
   })
 
-  it('does not borrow a reply across a later prompt', () => {
+  it('marks an older unanswered prompt as no reply', () => {
     const nodes = buildNavNodes([
       msg('u1', 'user', 'No reply here'),
       msg('u2', 'user', 'This one gets the reply'),
       msg('a1', 'assistant', 'reply'),
     ])
-    expect(nodes[0]?.assistantPreview).toBe('')
+    expect(nodes[0]?.assistantPreview).toBe(NO_REPLY_ASSISTANT_PREVIEW)
     expect(nodes[1]?.assistantPreview).toBe('reply')
+  })
+
+  it('prefers the Recap section over the leading assistant prose', () => {
+    const nodes = buildNavNodes([
+      msg('u1', 'user', 'Fix auth'),
+      msg(
+        'a1',
+        'assistant',
+        "I'll look at the redirect next.\n\n## Recap\n\nFixed the auth redirect.\n\n- Added a test\n\n### How to test\n\nbun test\n\n<notification-recap>Fixed auth.</notification-recap>"
+      ),
+    ])
+    expect(nodes[0]?.assistantPreview).toBe(
+      'Fixed the auth redirect.\n- Added a test'
+    )
+  })
+
+  it('finds a Recap section in content_blocks when top-level content has none', () => {
+    const nodes = buildNavNodes([
+      msg('u1', 'user', 'Fix auth'),
+      {
+        ...msg('a1', 'assistant', "I'll look next."),
+        content_blocks: [
+          { type: 'text', text: "I'll look next." },
+          {
+            type: 'text',
+            text: '## Recap\n\nFixed the auth redirect.',
+          },
+        ],
+      },
+    ])
+    expect(nodes[0]?.assistantPreview).toBe('Fixed the auth redirect.')
   })
 
   it('returns an empty list when there are no user messages', () => {
@@ -140,5 +182,22 @@ describe('adjacentNavIndex', () => {
 
   it('returns null for an empty landmark list', () => {
     expect(adjacentNavIndex([], -1, 'next')).toBeNull()
+  })
+})
+
+describe('lastAssistantMessageIndex', () => {
+  it('returns the most recent assistant message', () => {
+    expect(
+      lastAssistantMessageIndex([
+        msg('u1', 'user', 'q1'),
+        msg('a1', 'assistant', 'a1'),
+        msg('u2', 'user', 'q2'),
+        msg('a2', 'assistant', 'a2'),
+      ])
+    ).toBe(3)
+  })
+
+  it('returns null when there is no assistant message', () => {
+    expect(lastAssistantMessageIndex([msg('u1', 'user', 'q')])).toBeNull()
   })
 })

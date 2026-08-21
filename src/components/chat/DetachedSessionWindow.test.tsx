@@ -26,6 +26,7 @@ vi.mock('@/services/preferences', () => ({
         toggle_session_scratchpad: 'mod+j',
         toggle_project_scratchpad: 'mod+shift+j',
         toggle_session_references: 'mod+shift+l',
+        open_chat_minimap: 'mod+alt+o',
       },
     },
   }),
@@ -86,5 +87,21 @@ describe('DetachedSessionWindow scratchpad shortcuts', () => {
 
     expect(useUIStore.getState().referencesPanelOpen).toBe(true)
     expect(screen.getByTestId('references-panel')).toBeInTheDocument()
+  })
+
+  it('dispatches the conversation minimap toggle from the detached window shortcut', () => {
+    render(<DetachedSessionWindow params={params} />)
+    const listener = vi.fn()
+    window.addEventListener('toggle-chat-minimap', listener)
+
+    fireEvent.keyDown(document, {
+      key: 'o',
+      code: 'KeyO',
+      ctrlKey: true,
+      altKey: true,
+    })
+
+    expect(listener).toHaveBeenCalledTimes(1)
+    window.removeEventListener('toggle-chat-minimap', listener)
   })
 })

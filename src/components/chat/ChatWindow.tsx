@@ -3500,7 +3500,7 @@ export function ChatWindow({
                             )}
                             {/* Streaming response + elapsed timer in one wrapper to avoid space-y-4 gap */}
                             {isSending && activeSessionId && (
-                              <div>
+                              <div data-streaming-assistant="">
                                 {(currentStreamingContentBlocks.length > 0 ||
                                   currentToolCalls.length > 0 ||
                                   streamingContent.trim().length > 0) &&
@@ -3751,9 +3751,10 @@ export function ChatWindow({
                       </ScrollArea>
 
                       {/* [strajk-fork] Left-edge navigation trail + prev/next
-                          user-message jumps. Navigates whichever array the
-                          active list renders so indices match the scroll
-                          primitive. See xx-chat-message-navigation.md. */}
+                          user-message jumps + conversation minimap dialog.
+                          Navigates whichever array the active list renders so
+                          indices match the scroll primitive. See
+                          xx-chat-message-navigation.md / xx-chat-minimap.md. */}
                       {!isLoading &&
                         !isSessionsLoading &&
                         !isSessionSwitching && (
