@@ -453,6 +453,7 @@ function TableBlock({ children, tableOffset }: TableBlockProps) {
   const [copiedFormat, setCopiedFormat] = useState<'markdown' | 'tsv' | null>(
     null
   )
+  const readonly = useContext(MarkdownReadonlyContext)
 
   const { messageId, sessionId: ctxSessionId } =
     useContext(MarkdownTableContext)
@@ -518,62 +519,64 @@ function TableBlock({ children, tableOffset }: TableBlockProps) {
 
   return (
     <div className="my-5">
-      <div className="mb-2 flex justify-end gap-0.5">
-        {canUseChecklist && (
+      {readonly ? null : (
+        <div className="mb-2 flex justify-end gap-0.5">
+          {canUseChecklist && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  onClick={handleToggleChecklist}
+                  className={checklistEnabled ? activeBtnClass : btnClass}
+                  aria-label={
+                    checklistEnabled ? 'Turn off checklist' : 'Toggle checklist'
+                  }
+                  aria-pressed={checklistEnabled}
+                >
+                  <ListChecks className="size-4" />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent>
+                {checklistEnabled ? 'Turn off checklist' : 'Toggle checklist'}
+              </TooltipContent>
+            </Tooltip>
+          )}
           <Tooltip>
             <TooltipTrigger asChild>
               <button
                 type="button"
-                onClick={handleToggleChecklist}
-                className={checklistEnabled ? activeBtnClass : btnClass}
-                aria-label={
-                  checklistEnabled ? 'Turn off checklist' : 'Toggle checklist'
-                }
-                aria-pressed={checklistEnabled}
+                onClick={() => handleCopy('markdown')}
+                aria-label="Copy as Markdown"
+                className={btnClass}
               >
-                <ListChecks className="size-4" />
+                {copiedFormat === 'markdown' ? (
+                  <Check className="size-4" />
+                ) : (
+                  <Table className="size-4" />
+                )}
               </button>
             </TooltipTrigger>
-            <TooltipContent>
-              {checklistEnabled ? 'Turn off checklist' : 'Toggle checklist'}
-            </TooltipContent>
+            <TooltipContent>Copy as Markdown</TooltipContent>
           </Tooltip>
-        )}
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <button
-              type="button"
-              onClick={() => handleCopy('markdown')}
-              aria-label="Copy as Markdown"
-              className={btnClass}
-            >
-              {copiedFormat === 'markdown' ? (
-                <Check className="size-4" />
-              ) : (
-                <Table className="size-4" />
-              )}
-            </button>
-          </TooltipTrigger>
-          <TooltipContent>Copy as Markdown</TooltipContent>
-        </Tooltip>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <button
-              type="button"
-              onClick={() => handleCopy('tsv')}
-              aria-label="Copy for spreadsheet"
-              className={btnClass}
-            >
-              {copiedFormat === 'tsv' ? (
-                <Check className="size-4" />
-              ) : (
-                <Copy className="size-4" />
-              )}
-            </button>
-          </TooltipTrigger>
-          <TooltipContent>Copy for spreadsheet</TooltipContent>
-        </Tooltip>
-      </div>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                onClick={() => handleCopy('tsv')}
+                aria-label="Copy for spreadsheet"
+                className={btnClass}
+              >
+                {copiedFormat === 'tsv' ? (
+                  <Check className="size-4" />
+                ) : (
+                  <Copy className="size-4" />
+                )}
+              </button>
+            </TooltipTrigger>
+            <TooltipContent>Copy for spreadsheet</TooltipContent>
+          </Tooltip>
+        </div>
+      )}
       <div className="overflow-x-auto">
         <ChecklistInjectionContext.Provider value={checklistCtxValue}>
           <table ref={tableRef} className="min-w-full border-collapse text-sm">

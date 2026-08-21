@@ -1,49 +1,148 @@
 // [strajk-fork] Public colleague view. Reuses Jean's Markdown renderer.
 // See xx-session-share.md.
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Markdown } from '@/components/ui/markdown'
-
-interface SharedTool {
-  name: string
-  target?: string
-}
-
-interface SharedEntry {
-  id: string
-  type: 'user' | 'assistant'
-  text: string
-  timestamp: number
-  tools?: SharedTool[]
-}
+import {
+  collapseShareTools,
+  collectTouchedFiles,
+  fileLabel,
+  formatShareRelativeTime,
+  groupShareTurns,
+  partitionShareFiles,
+  partitionShareTools,
+  SHARE_TOOL_CHIP_LIMIT,
+  toolsInTurn,
+  type ShareTurn,
+  type SharedTool,
+} from './share-transcript-view'
+import './ShareTranscriptPage.css'
 
 interface SharedTranscript {
   sessionName: string
   updatedAt: number
   expiresAt?: number | null
   running: boolean
-  entries: SharedEntry[]
+  entries: {
+    id: string
+    type: 'user' | 'assistant'
+    text: string
+    timestamp: number
+    tools?: SharedTool[]
+  }[]
 }
 
-function formatExpiry(expiresAt?: number | null): string {
-  if (!expiresAt) return 'until Jean quits'
-  const ms = (expiresAt > 1e12 ? expiresAt : expiresAt * 1000) - Date.now()
-  if (ms <= 0) return 'expired'
-  const mins = Math.round(ms / 60_000)
-  if (mins < 90) return `expires in ${mins}m`
-  const hours = Math.round(mins / 60)
-  if (hours < 40) return `expires in ${hours}h`
-  return `expires in ${Math.round(hours / 24)}d`
+function ToolChips({ tools }: { tools: SharedTool[] }) {
+  const [expanded, setExpanded] = useState(false)
+  const collapsed = collapseShareTools(tools)
+  const { shown, hidden } = partitionShareTools(collapsed, expanded)
+  if (collapsed.length === 0) return null
+
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-0.5">
+      {shown.map((tool, index) => (
+        <span
+          key={`${tool.name}-${tool.target ?? ''}-${index}`}
+          className="share-tool-chip max-w-full truncate rounded border border-black/8 bg-black/[0.04] px-1 py-px font-mono text-neutral-500 dark:border-white/10 dark:bg-white/5 dark:text-neutral-400"
+          title={
+            tool.target
+              ? `${tool.name} ${tool.target}`
+              : tool.count > 1
+                ? `${tool.name} ×${tool.count}`
+                : tool.name
+          }
+        >
+          <span className="font-medium text-neutral-700 dark:text-neutral-300">
+            {tool.name}
+          </span>
+          {tool.count > 1 ? <span> ×{tool.count}</span> : null}
+          {tool.target ? <span> {tool.target}</span> : null}
+        </span>
+      ))}
+      {hidden > 0 ? (
+        <button
+          type="button"
+          className="share-tool-chip rounded px-1 py-px text-neutral-500 underline-offset-2 hover:text-neutral-800 hover:underline dark:hover:text-neutral-200"
+          onClick={() => setExpanded(true)}
+        >
+          +{hidden} more
+        </button>
+      ) : null}
+      {expanded && collapsed.length > SHARE_TOOL_CHIP_LIMIT ? (
+        <button
+          type="button"
+          className="share-tool-chip rounded px-1 py-px text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200"
+          onClick={() => setExpanded(false)}
+        >
+          Show less
+        </button>
+      ) : null}
+    </div>
+  )
 }
 
-function formatTime(ts: number): string {
-  if (!ts) return ''
-  const date = new Date(ts > 1e12 ? ts : ts * 1000)
-  return date.toLocaleString()
+function ShowWork({ turn }: { turn: ShareTurn }) {
+  const [open, setOpen] = useState(false)
+  const tools = toolsInTurn(turn)
+  if (tools.length === 0) return null
+  const files = collectTouchedFiles(tools)
+  const preview =
+    files.length === 0
+      ? null
+      : files.slice(0, 3).map(fileLabel).join(', ') +
+        (files.length > 3 ? ` +${files.length - 3}` : '')
+
+  return (
+    <div className="my-2">
+      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+        <button
+          type="button"
+          className="shrink-0 text-[11px] text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200"
+          aria-expanded={open}
+          onClick={() => setOpen(value => !value)}
+        >
+          {open ? 'Hide Work' : 'Show Work'} {open ? '⌃' : '›'}
+        </button>
+        {!open && preview ? (
+          <span className="text-[11px] italic text-neutral-400">
+            Touched {preview}
+          </span>
+        ) : null}
+      </div>
+      {open ? <ToolChips tools={tools} /> : null}
+    </div>
+  )
+}
+
+function FilesRail({ files }: { files: string[] }) {
+  if (files.length === 0) return null
+  const { shown, hidden } = partitionShareFiles(files)
+  return (
+    <aside className="share-files-rail sticky top-6 hidden w-52 shrink-0 self-start lg:block">
+      <p className="share-files-label mb-2 font-medium uppercase text-neutral-400">
+        Files
+      </p>
+      <ul className="space-y-0.5">
+        {shown.map(path => (
+          <li
+            key={path}
+            className="truncate font-mono text-neutral-500"
+            title={path}
+          >
+            {fileLabel(path)}
+          </li>
+        ))}
+      </ul>
+      {hidden > 0 ? (
+        <p className="mt-1.5 text-neutral-400">+{hidden} more</p>
+      ) : null}
+    </aside>
+  )
 }
 
 export function ShareTranscriptPage({ token }: { token: string }) {
   const [data, setData] = useState<SharedTranscript | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [now, setNow] = useState(() => Date.now())
   const bottomRef = useRef<HTMLDivElement>(null)
   const stickRef = useRef(true)
 
@@ -55,9 +154,7 @@ export function ShareTranscriptPage({ token }: { token: string }) {
       try {
         const response = await fetch(
           `/share/${encodeURIComponent(token)}/transcript`,
-          {
-            cache: 'no-store',
-          }
+          { cache: 'no-store' }
         )
         if (cancelled) return
         if (response.status === 404) {
@@ -72,6 +169,7 @@ export function ShareTranscriptPage({ token }: { token: string }) {
         const next = (await response.json()) as SharedTranscript
         setData(next)
         setError(null)
+        setNow(Date.now())
       } catch {
         if (!cancelled) {
           setError(
@@ -95,76 +193,107 @@ export function ShareTranscriptPage({ token }: { token: string }) {
     }
   }, [data])
 
+  useEffect(() => {
+    if (data?.sessionName) {
+      document.title = `${data.sessionName} · Jean`
+    }
+  }, [data?.sessionName])
+
+  const turns = useMemo(
+    () => groupShareTurns(data?.entries ?? []),
+    [data?.entries]
+  )
+  const files = useMemo(
+    () => collectTouchedFiles(turns.flatMap(toolsInTurn)),
+    [turns]
+  )
+  const updated = data?.updatedAt
+    ? formatShareRelativeTime(data.updatedAt, now)
+    : ''
+
+  const shell =
+    'min-h-dvh bg-[#fafaf8] font-[family-name:var(--font-family-sans)] text-neutral-900 dark:bg-[#0b0d0b] dark:text-neutral-100'
+
   if (error && !data) {
     return (
-      <main className="mx-auto max-w-2xl px-5 py-16">
-        <h1 className="text-lg font-semibold">Shared transcript</h1>
-        <p className="mt-2 text-sm text-muted-foreground">{error}</p>
-      </main>
+      <div className={`flex items-center justify-center px-6 ${shell}`}>
+        <div className="max-w-md text-center">
+          <h1 className="text-lg font-semibold">Unavailable</h1>
+          <p className="mt-2 text-sm text-neutral-500">{error}</p>
+        </div>
+      </div>
     )
   }
 
   return (
-    <main className="mx-auto max-w-2xl px-5 py-8 pb-16">
-      <header className="mb-6 border-b border-border pb-4">
-        <h1 className="text-lg font-semibold">
-          {data?.sessionName || 'Session'}
-        </h1>
-        <p className="mt-1 text-xs text-muted-foreground">
-          {[
-            data?.running ? 'agent working' : 'idle',
-            'updates every few seconds',
-            formatExpiry(data?.expiresAt),
-          ].join(' · ')}
-        </p>
-        {error && (
-          <p className="mt-2 text-xs text-amber-600 dark:text-amber-400">
-            {error}
-          </p>
-        )}
-      </header>
-
-      <div className="space-y-6">
-        {(data?.entries ?? []).map(entry => (
-          <article key={entry.id} className="min-w-0">
-            <div className="mb-1.5 text-[11px] uppercase tracking-wide text-muted-foreground">
-              {entry.type === 'user' ? 'You' : 'Assistant'}
-              {entry.timestamp ? ` · ${formatTime(entry.timestamp)}` : ''}
-            </div>
-            {entry.tools && entry.tools.length > 0 && (
-              <div className="mb-2 flex flex-wrap gap-1.5">
-                {entry.tools.map((tool, index) => (
-                  <span
-                    key={`${entry.id}-${index}`}
-                    className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground"
-                  >
-                    <span className="font-medium text-foreground">
-                      {tool.name}
+    <div className={shell}>
+      <div className="mx-auto max-w-6xl px-4 py-8 md:px-8 md:py-12">
+          <div className="flex gap-10">
+            <div className="min-w-0 flex-1">
+          <header className="mb-8">
+            <h1 className="truncate text-xl font-semibold tracking-tight">
+              {data?.sessionName || 'Loading…'}
+            </h1>
+            {data?.running || updated ? (
+              <p className="mt-1 flex items-center gap-1.5 text-[12px] text-neutral-400">
+                {data?.running ? (
+                  <>
+                    <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
+                    <span className="text-emerald-700 dark:text-emerald-400">
+                      Live
                     </span>
-                    {tool.target ? ` ${tool.target}` : ''}
-                  </span>
+                  </>
+                ) : null}
+                {data?.running && updated ? <span>·</span> : null}
+                {updated ? <span>updated {updated}</span> : null}
+              </p>
+            ) : null}
+          </header>
+          {error ? (
+            <p className="mb-6 rounded-md bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-400">
+              {error}
+            </p>
+          ) : null}
+
+            <div className="share-md min-w-0 text-[13px] leading-[1.6]">
+              <div className="space-y-6">
+                {turns.map(turn => (
+                  <section key={turn.id} className="min-w-0">
+                    {turn.user ? (
+                      <div className="flex flex-col items-end">
+                        <div className="w-fit max-w-[92%] min-w-0 rounded-2xl rounded-br-md bg-neutral-900 px-3.5 py-2 text-[13px] text-neutral-50 break-words [overflow-wrap:anywhere] md:max-w-[80%] [&_*]:!text-neutral-50 [&_a]:!text-neutral-200 [&_code]:!bg-white/10">
+                          <Markdown readonly variant="user" breaks>
+                            {turn.user.text}
+                          </Markdown>
+                        </div>
+                      </div>
+                    ) : null}
+                    <ShowWork turn={turn} />
+                    {turn.assistants.map(entry =>
+                      entry.text ? (
+                        <div key={entry.id} className="min-w-0">
+                          <Markdown readonly>{entry.text}</Markdown>
+                        </div>
+                      ) : null
+                    )}
+                  </section>
                 ))}
+                {data && data.entries.length === 0 && (
+                  <p className="text-sm text-neutral-400">No messages yet.</p>
+                )}
+                {data?.running ? (
+                  <p className="flex items-center gap-2 text-[13px] text-neutral-400">
+                    <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
+                    Working…
+                  </p>
+                ) : null}
               </div>
-            )}
-            {entry.text &&
-              (entry.type === 'assistant' ? (
-                <Markdown readonly compact>
-                  {entry.text}
-                </Markdown>
-              ) : (
-                <div className="rounded-lg bg-muted/70 px-3 py-2 text-sm">
-                  <Markdown readonly variant="user" breaks>
-                    {entry.text}
-                  </Markdown>
-                </div>
-              ))}
-          </article>
-        ))}
-        {data && data.entries.length === 0 && (
-          <p className="text-sm text-muted-foreground">No messages yet.</p>
-        )}
+              <div ref={bottomRef} />
+            </div>
+            </div>
+            <FilesRail files={files} />
+          </div>
       </div>
-      <div ref={bottomRef} />
-    </main>
+    </div>
   )
 }
