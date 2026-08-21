@@ -40,6 +40,25 @@ export function extractFollowUps(text: string): string[] {
   return items
 }
 
+// The recap instruction writes each follow-up as `Action (why I'd pick this)`.
+// The trailing parenthetical is display markup for the chip, not part of the
+// action label — strip the parens and render the why more subtly. Nested
+// parens in the reason are not expected (the why is ~10 words).
+const TRAILING_REASON_RE = /^(.*?)\s*\(([^)]+)\)\s*$/
+
+export function splitFollowUpReason(item: string): {
+  action: string
+  reason: string | null
+} {
+  const match = TRAILING_REASON_RE.exec(item)
+  const action = match?.[1]?.trim()
+  const reason = match?.[2]?.trim()
+  if (!action || !reason) {
+    return { action: item, reason: null }
+  }
+  return { action, reason }
+}
+
 // Follow-up bullets are plain imperative actions; strip the light markdown that
 // sometimes wraps them (bold/italic/inline-code/surrounding quotes) so the chip
 // label and the prefilled prompt are clean plain text.

@@ -3,6 +3,7 @@ import type { ChatMessage } from '@/types/chat'
 import {
   extractFollowUps,
   extractFollowUpsFromMessage,
+  splitFollowUpReason,
   stripFollowUpsFromMessage,
   stripFollowUpsFromText,
 } from './follow-ups-utils'
@@ -108,5 +109,48 @@ describe('extractFollowUpsFromMessage', () => {
       'Add tests for the error path',
       'Deploy to staging',
     ])
+  })
+})
+
+describe('splitFollowUpReason', () => {
+  it('splits a trailing parenthesized why off the action', () => {
+    expect(
+      splitFollowUpReason(
+        'Do the recommended trio (smallest change, covers the reported bug)'
+      )
+    ).toEqual({
+      action: 'Do the recommended trio',
+      reason: 'smallest change, covers the reported bug',
+    })
+  })
+
+  it('uses the last trailing parenthetical when the action has parens too', () => {
+    expect(
+      splitFollowUpReason('Fix login (OAuth) (covers the reported case)')
+    ).toEqual({
+      action: 'Fix login (OAuth)',
+      reason: 'covers the reported case',
+    })
+  })
+
+  it('leaves items without a trailing why untouched', () => {
+    expect(splitFollowUpReason('Deploy to staging')).toEqual({
+      action: 'Deploy to staging',
+      reason: null,
+    })
+  })
+
+  it('does not treat mid-sentence parens as a why', () => {
+    expect(splitFollowUpReason('Update (legacy) parser')).toEqual({
+      action: 'Update (legacy) parser',
+      reason: null,
+    })
+  })
+
+  it('ignores empty parentheses', () => {
+    expect(splitFollowUpReason('Do this ()')).toEqual({
+      action: 'Do this ()',
+      reason: null,
+    })
   })
 })
