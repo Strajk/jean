@@ -3787,6 +3787,7 @@ async fn send_native_notification(
     _app: AppHandle,
     _title: String,
     _body: Option<String>,
+    _session_id: Option<String>,
 ) -> Result<(), String> {
     Err("Native notifications are only available in the desktop app".to_string())
 }

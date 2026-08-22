@@ -83,22 +83,9 @@ pub async fn send_native_notification(
     app: AppHandle,
     title: String,
     body: Option<String>,
+    session_id: Option<String>,
 ) -> Result<(), String> {
-    #[cfg(target_os = "windows")]
-    {
-        crate::platform::notifications::show_notification(&app, title, body)
-    }
-
-    #[cfg(not(target_os = "windows"))]
-    {
-        use tauri_plugin_notification::NotificationExt;
-
-        let mut notification = app.notification().builder().title(title);
-        if let Some(body) = body {
-            notification = notification.body(body);
-        }
-        notification.show().map_err(|error| error.to_string())
-    }
+    crate::platform::notifications::show_notification(&app, title, body, session_id)
 }
 
 #[tauri::command]

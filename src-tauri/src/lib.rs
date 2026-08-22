@@ -307,6 +307,8 @@ fn setup_runtime(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>>
     // already-running opens through on_open_url; we buffer + emit so the frontend
     // receives them whether or not its listener is mounted yet.
     app.manage(deep_links::PendingDeepLinks::default());
+    #[cfg(target_os = "macos")]
+    crate::platform::notifications::install_click_handler(app.handle());
     #[cfg(desktop)]
     {
         use tauri_plugin_deep_link::DeepLinkExt;

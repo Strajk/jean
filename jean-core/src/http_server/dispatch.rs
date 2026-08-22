@@ -1930,7 +1930,8 @@ pub async fn dispatch_command(
         "send_native_notification" => {
             let title: String = from_field(&args, "title")?;
             let body: Option<String> = from_field_opt(&args, "body")?;
-            crate::send_native_notification(app.clone(), title, body).await?;
+            let session_id: Option<String> = field_opt(&args, "sessionId", "session_id")?;
+            crate::send_native_notification(app.clone(), title, body, session_id).await?;
             Ok(Value::Null)
         }
         "list_system_sounds" => {

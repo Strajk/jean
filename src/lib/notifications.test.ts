@@ -87,6 +87,22 @@ describe('notify', () => {
       expect(invoke).toHaveBeenCalledWith('send_native_notification', {
         title: 'Native Title',
         body: 'Native body',
+        sessionId: undefined,
+      })
+    })
+
+    it('forwards sessionId so native clicks can open the session', async () => {
+      const { invoke } = await import('@/lib/transport')
+
+      await notify('Needs your input', 'My session', {
+        native: true,
+        sessionId: 'session-1',
+      })
+
+      expect(invoke).toHaveBeenCalledWith('send_native_notification', {
+        title: 'Needs your input',
+        body: 'My session',
+        sessionId: 'session-1',
       })
       expect(toast.info).not.toHaveBeenCalled()
     })

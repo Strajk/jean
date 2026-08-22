@@ -17,10 +17,14 @@ import { useUIStore } from '@/store/ui-store'
  * Fire a native OS banner only when the app is unfocused.
  * No-op in web access (non-native) or when the window is focused.
  */
-export function notifyIfBackground(title: string, body?: string): void {
+export function notifyIfBackground(
+  title: string,
+  body?: string,
+  sessionId?: string
+): void {
   if (!isNativeApp()) return
   if (document.hasFocus()) return // sound already covers the focused case
-  void invoke('send_native_notification', { title, body }).catch(
+  void invoke('send_native_notification', { title, body, sessionId }).catch(
     () => undefined
   )
 }
@@ -67,7 +71,7 @@ export function notifySessionNeedsAttention(
     return
   }
 
-  void invoke('send_native_notification', { title, body }).catch(
+  void invoke('send_native_notification', { title, body, sessionId }).catch(
     () => undefined
   )
 }

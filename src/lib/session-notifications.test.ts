@@ -60,6 +60,7 @@ describe('session-notifications', () => {
     expect(invoke).toHaveBeenCalledWith('send_native_notification', {
       title: 'Needs your input',
       body: 'My session',
+      sessionId: 'session-1',
     })
   })
 
@@ -85,6 +86,27 @@ describe('session-notifications', () => {
     expect(invoke).toHaveBeenCalledWith('send_native_notification', {
       title: 'Needs your input',
       body: 'My session',
+      sessionId: 'session-1',
+    })
+  })
+
+  it('skips background lifecycle banners when the window is focused', async () => {
+    const { notifyIfBackground } = await import('./session-notifications')
+    notifyIfBackground('Session finished', 'My session', 'session-1')
+    expect(invoke).not.toHaveBeenCalled()
+  })
+
+  it('includes sessionId on background lifecycle banners so clicks can open them', async () => {
+    Object.defineProperty(document, 'hasFocus', {
+      configurable: true,
+      value: () => false,
+    })
+    const { notifyIfBackground } = await import('./session-notifications')
+    notifyIfBackground('Session finished', 'My session', 'session-1')
+    expect(invoke).toHaveBeenCalledWith('send_native_notification', {
+      title: 'Session finished',
+      body: 'My session',
+      sessionId: 'session-1',
     })
   })
 })

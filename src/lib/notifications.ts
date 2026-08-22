@@ -15,6 +15,8 @@ interface NotificationOptions {
   native?: boolean
   /** Duration in milliseconds for toasts (0 = no auto-dismiss) */
   duration?: number
+  /** Session to open when the native banner is clicked */
+  sessionId?: string
 }
 
 /**
@@ -41,7 +43,7 @@ export async function notify(
   message?: string,
   options: NotificationOptions = {}
 ): Promise<void> {
-  const { type = 'info', native = false, duration } = options
+  const { type = 'info', native = false, duration, sessionId } = options
 
   try {
     if (native) {
@@ -50,6 +52,7 @@ export async function notify(
       await invoke('send_native_notification', {
         title,
         body: message,
+        sessionId,
       })
     } else {
       // Send in-app toast notification

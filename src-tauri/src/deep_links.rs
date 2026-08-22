@@ -60,6 +60,7 @@ pub fn handle_deep_link_urls(app: &AppHandle, urls: Vec<String>) {
     }
 
     if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
         let _ = window.show();
         let _ = window.set_focus();
     }

@@ -45,7 +45,8 @@ notify('Update Available', 'Click to install', { native: true })
 
 - **macOS**: Appear in Notification Center
 - **Platform-aware**: Handled by OS notification system
-- **Windows activation**: Clicking a notification restores and focuses Jean
+- **Click-to-session**: Session banners (`Needs your input`, `Session finished`) pass a session id. Clicking the OS notification restores Jean and opens that session via `jean:///show?session=<id>`
+- **Windows activation**: Clicking a notification restores and focuses Jean (and opens the session when a session id was attached)
 - **Permissions**: Automatically request permission when needed
 - **Fallback**: Falls back to toast if native notification fails
 
@@ -56,6 +57,7 @@ interface NotificationOptions {
   type?: 'success' | 'error' | 'info' | 'warning' // Notification type
   native?: boolean // Use native notification
   duration?: number // Toast duration (ms, 0 = no auto-dismiss)
+  sessionId?: string // Open this session when the native banner is clicked
 }
 ```
 
