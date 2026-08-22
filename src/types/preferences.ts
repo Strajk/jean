@@ -1349,7 +1349,7 @@ export interface AppPreferences {
   default_execution_mode: ExecutionMode // Default execution mode for new sessions: 'plan', 'build', or 'yolo'
   default_backend: CliBackend // Default CLI backend for new sessions
   default_new_session_kind: NewSessionKind // Default action for CMD+T: 'chat', 'terminal', or a CLI backend
-  highlight_thread_backend?: CliBackend // Backend for "Ask about this" highlight side-threads and Steward (when steward_backend is unset)
+  highlight_thread_backend?: CliBackend // Backend for "Ask about this", wording review, and Steward (when steward_backend is unset)
   selected_codex_model: CodexModel // Default Codex model
   selected_opencode_model: string // Default OpenCode model (provider/model)
   selected_cursor_model: CursorModel // Default Cursor model

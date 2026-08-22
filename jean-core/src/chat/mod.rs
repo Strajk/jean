@@ -41,6 +41,10 @@ pub mod message_rewrite;
 // See `.strajk/customizations/xx-ephemeral-sessions.md`.
 pub mod ephemeral;
 
+// [STRAJK FORK] Prompt wording review for sent user messages.
+// See `.strajk/customizations/xx-wording-review.md`.
+pub mod wording_review;
+
 // [STRAJK FORK] Full-text search across session transcripts (find in
 // transcripts). See `.strajk/customizations/xx-transcript-search.md`.
 pub mod transcript_search;
@@ -54,6 +58,7 @@ pub use message_rewrite::rewrite_message_text;
 pub use native_history::*;
 pub use storage::{preserve_base_sessions, restore_base_sessions, with_sessions_mut};
 pub use transcript_search::search_session_transcripts;
+pub use wording_review::{load_wording_reviews, run_wording_review, save_wording_reviews};
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 

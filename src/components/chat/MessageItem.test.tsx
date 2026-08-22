@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   copyToClipboard: vi.fn(),
   toastSuccess: vi.fn(),
   toastError: vi.fn(),
+  startWordingReview: vi.fn(),
 }))
 
 vi.mock('@/lib/clipboard', () => ({
@@ -28,10 +29,15 @@ vi.mock('sonner', () => ({
   },
 }))
 
+vi.mock('@/store/wording-review-store', () => ({
+  startWordingReview: mocks.startWordingReview,
+}))
+
 describe('MessageItem', () => {
   beforeEach(() => {
     useUIStore.setState({ zenMode: false })
     useChatStore.setState({ editedMessages: {} })
+    mocks.startWordingReview.mockReset()
   })
   const noopQuestionAnswer = (
     _toolCallId: string,
@@ -183,6 +189,35 @@ describe('MessageItem', () => {
     expect(
       screen.queryByRole('button', { name: 'Copy message to input' })
     ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Review wording' })
+    ).not.toBeInTheDocument()
+  })
+
+  it('offers Wording on sent user messages and starts a review', () => {
+    render(
+      <MessageItem
+        {...baseProps}
+        worktreePath="/tmp/worktree"
+        message={{
+          id: 'user-1',
+          session_id: 'session-1',
+          role: 'user',
+          content: 'please look into this',
+          timestamp: 1,
+          tool_calls: [],
+        }}
+      />
+    )
+
+    screen.getByRole('button', { name: 'Review wording' }).click()
+
+    expect(mocks.startWordingReview).toHaveBeenCalledWith({
+      sessionId: 'session-1',
+      messageId: 'user-1',
+      originalText: 'please look into this',
+      workingDir: '/tmp/worktree',
+    })
   })
 
   it('hides assistant copy actions in zen mode', () => {

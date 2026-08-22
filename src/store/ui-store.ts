@@ -95,7 +95,7 @@ interface UIState {
   fileBrowserSize: number
   /**
    * Shared width for docked right-edge overlays (scratchpad, ephemeral,
-   * session references). Drag the left handle to resize.
+   * wording review, session references). Drag the left handle to resize.
    */
   dockedRightPanelWidth: number
   /** Absolute path of file open in the global FileContentModal (null = closed) */

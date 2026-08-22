@@ -75,6 +75,7 @@ import { useDeepLinkHandler } from './hooks/useDeepLinkHandler'
 import { useHighlightThreadPersistence } from './components/chat/hooks/useHighlightThreadPersistence'
 // [STRAJK FORK] Ephemeral (disposable) prompt persistence — see xx-ephemeral-sessions.md.
 import { useEphemeralPersistence } from './components/chat/hooks/useEphemeralPersistence'
+import { useWordingReviewPersistence } from './components/chat/hooks/useWordingReviewPersistence'
 import { useZoom } from './hooks/use-zoom'
 import { useExternalDisplayZoomTip } from './hooks/use-external-display-zoom-tip'
 import { useImmediateSessionStateSave } from './hooks/useImmediateSessionStateSave'
@@ -223,6 +224,7 @@ function MainApp() {
   // [STRAJK FORK] Load + persist ephemeral (disposable) prompt runs from disk so
   // they survive app restarts. Same rationale as above. See xx-ephemeral-sessions.md.
   useEphemeralPersistence()
+  useWordingReviewPersistence()
 
   // Holds the update object so the title bar indicator can trigger install later
   // eslint-disable-next-line @typescript-eslint/no-explicit-any

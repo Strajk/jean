@@ -234,12 +234,15 @@ export const ChatInput = memo(function ChatInput({
       const start = textarea.selectionStart ?? textarea.value.length
       const end = textarea.selectionEnd ?? textarea.value.length
       const current = textarea.value
-      const nextValue =
-        current.slice(0, start) + textToInsert + current.slice(end)
+      const nextValue = detail.replace
+        ? textToInsert
+        : current.slice(0, start) + textToInsert + current.slice(end)
 
       textarea.value = nextValue
       valueRef.current = nextValue
-      const caret = start + textToInsert.length
+      const caret = detail.replace
+        ? textToInsert.length
+        : start + textToInsert.length
       textarea.setSelectionRange(caret, caret)
       // Sync to the store before any submit so the send path reads the new text.
       useChatStore.getState().setInputDraft(activeSessionId, nextValue)

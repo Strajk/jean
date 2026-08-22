@@ -454,7 +454,7 @@ pub struct AppPreferences {
     #[serde(default)]
     pub invert_user_messages: bool, // Invert user message color in light theme for higher contrast (default: false)
     #[serde(default = "default_highlight_thread_backend")]
-    pub highlight_thread_backend: String, // Backend for "Ask about this" + Steward (when steward_backend is unset)
+    pub highlight_thread_backend: String, // Backend for "Ask about this", wording review, + Steward (when steward_backend is unset)
     #[serde(default = "default_simplify_shell_tool_commands")]
     pub simplify_shell_tool_commands: bool, // Hide shell wrapper prefixes like /bin/zsh -lc in Bash tool calls
     #[serde(default = "default_group_tool_calls_enabled")]

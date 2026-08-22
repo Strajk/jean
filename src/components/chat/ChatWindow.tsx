@@ -20,6 +20,7 @@ import { useTextHighlights } from './hooks/useTextHighlights'
 import { HighlightThreadPanel } from './HighlightThreadPanel'
 // [STRAJK FORK] Ephemeral (disposable) prompt side panel — see xx-ephemeral-sessions.md.
 import { EphemeralPanel } from './EphemeralPanel'
+import { WordingReviewPanel } from './WordingReviewPanel'
 // [STRAJK FORK] Session references jump-to-message.
 import {
   flashMessageInViewport,
@@ -3229,6 +3230,7 @@ export function ChatWindow({
                       {/* [STRAJK FORK] Side panel for ephemeral (disposable)
                           prompts — tied to the active session. */}
                       <EphemeralPanel activeSessionId={activeSessionId} />
+                      <WordingReviewPanel activeSessionId={activeSessionId} />
 
                       {/* Bottom fade gradient so messages don't hard-cut at the input area */}
                       <div className="pointer-events-none absolute bottom-0 left-0 right-0 z-10 h-8 bg-gradient-to-b from-transparent to-background" />

@@ -1,6 +1,6 @@
 // Shared chrome for fork overlays that dock on the right edge
-// (scratchpad, ephemeral, session references). Flush to the window's
-// right side, with a left-edge handle so the user can drag left to widen.
+// (scratchpad, ephemeral, wording review, session references). Flush to the
+// window's right side, with a left-edge handle so the user can drag left to widen.
 
 import {
   useCallback,

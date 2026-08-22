@@ -1,6 +1,6 @@
 import { createRef } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@/test/test-utils'
+import { act, fireEvent, render, screen, waitFor } from '@/test/test-utils'
 import { ChatInput } from './ChatInput'
 import { invoke } from '@/lib/transport'
 import type * as EnvironmentModule from '@/lib/environment'
@@ -651,5 +651,55 @@ describe('ChatInput IME composition (issue #584)', () => {
     // Second Enter sends the message
     fireEvent.keyDown(textarea, { key: 'Enter', code: 'Enter', keyCode: 13 })
     expect(onSubmit).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('ChatInput prefill replace', () => {
+  beforeEach(() => {
+    mobileState.value = false
+    nativeState.value = false
+    storeState.inputDrafts = {}
+    storeState.setInputDraft.mockReset()
+  })
+
+  it('replace: true overwrites the composer instead of inserting at the caret', () => {
+    const formRef = createRef<HTMLFormElement>()
+    const inputRef = createRef<HTMLTextAreaElement>()
+
+    render(
+      <ChatInput
+        activeSessionId="session-1"
+        activeWorktreePath="/tmp/worktree"
+        isSending={false}
+        executionMode="build"
+        onSubmit={vi.fn()}
+        onCancel={vi.fn()}
+        formRef={formRef}
+        inputRef={inputRef}
+      />
+    )
+
+    const textarea = screen.getByRole('textbox') as HTMLTextAreaElement
+    fireEvent.change(textarea, { target: { value: 'draft in progress' } })
+    textarea.setSelectionRange(0, 0)
+
+    act(() => {
+      window.dispatchEvent(
+        new CustomEvent('chat:prefill-input', {
+          detail: {
+            text: 'Fix the null crash in src/a.ts.',
+            sessionId: 'session-1',
+            send: false,
+            replace: true,
+          },
+        })
+      )
+    })
+
+    expect(textarea.value).toBe('Fix the null crash in src/a.ts.')
+    expect(storeState.setInputDraft).toHaveBeenCalledWith(
+      'session-1',
+      'Fix the null crash in src/a.ts.'
+    )
   })
 })

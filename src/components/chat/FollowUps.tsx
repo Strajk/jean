@@ -29,6 +29,8 @@ export interface FollowUpPrefillDetail {
   sessionId: string
   /** true = prefill and send now; false = only prefill (Opt/Alt+click). */
   send: boolean
+  /** Replace the whole composer instead of inserting at the caret. */
+  replace?: boolean
 }
 
 interface FollowUpsProps {

@@ -1,5 +1,5 @@
 import { memo, useCallback, useMemo, useState } from 'react'
-import { Copy, GitBranch, Pencil } from 'lucide-react'
+import { Copy, GitBranch, Pencil, Sparkles } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 import { useChatStore } from '@/store/chat-store'
@@ -79,6 +79,7 @@ import {
   extractFollowUpsFromMessage,
   stripFollowUpsFromMessage,
 } from './follow-ups-utils'
+import { startWordingReview } from '@/store/wording-review-store'
 
 /**
  * [STRAJK FORK] Shared styling for the assistant footer actions (fork, copy).
@@ -352,6 +353,17 @@ export const MessageItem = memo(function MessageItem({
     }
     onCopyToInput?.(message)
   }, [onCopyToInput, message, editedOverlay])
+
+  const handleReviewWording = useCallback(() => {
+    const text = stripAllMarkers(message.content).trim()
+    if (!text) return
+    void startWordingReview({
+      sessionId: message.session_id || sessionId,
+      messageId: message.id,
+      originalText: text,
+      workingDir: worktreePath || undefined,
+    })
+  }, [message.content, message.id, message.session_id, sessionId, worktreePath])
 
   const userTurnHasFileEdits = useMemo(() => {
     if (message.role !== 'user' || !getMessages) return false
@@ -1250,57 +1262,70 @@ export const MessageItem = memo(function MessageItem({
             )}
           </div>
           {/* Actions under the prompt (restore only after finished turns with file edits) */}
-          {!zenMode &&
-            (showTurnRestore || onCopyToInput || canEdit || isEdited) && (
-              <div className="flex shrink-0 items-center gap-1 pr-0.5">
-                {showTurnRestore && (
-                  <CheckpointTurnRestoreButton
-                    userMessageId={message.id}
-                    worktreeId={worktreeId}
-                    hasFileEdits
-                    variant="userBubble"
-                    className="mt-0"
-                  />
-                )}
-                {onCopyToInput && (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <button
-                        type="button"
-                        aria-label="Copy message to input"
-                        onClick={handleCopyToInput}
-                        className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-1 text-[11px] cursor-pointer transition-colors text-muted-foreground/80 hover:bg-muted/50 hover:text-foreground focus-visible:text-foreground [@media(pointer:fine)]:text-muted-foreground/0 [@media(pointer:fine)]:group-hover:text-muted-foreground/70"
-                      >
-                        <Copy className="h-3.5 w-3.5 shrink-0" />
-                        <span>Copy</span>
-                      </button>
-                    </TooltipTrigger>
-                    <TooltipContent>Copy to clipboard</TooltipContent>
-                  </Tooltip>
-                )}
-                {canEdit && !isEditing && (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <button
-                        type="button"
-                        aria-label="Edit message"
-                        onClick={handleStartEdit}
-                        className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-1 text-[11px] cursor-pointer transition-colors text-muted-foreground/80 hover:bg-muted/50 hover:text-foreground focus-visible:text-foreground [@media(pointer:fine)]:text-muted-foreground/0 [@media(pointer:fine)]:group-hover:text-muted-foreground/70"
-                      >
-                        <Pencil className="h-3.5 w-3.5 shrink-0" />
-                        <span>Edit</span>
-                      </button>
-                    </TooltipTrigger>
-                    <TooltipContent>Edit message (display only)</TooltipContent>
-                  </Tooltip>
-                )}
-                {isEdited && !isEditing && (
-                  <span className="px-0.5 text-[11px] leading-4 text-muted-foreground/50">
-                    Edited
-                  </span>
-                )}
-              </div>
-            )}
+          {!zenMode && (
+            <div className="flex shrink-0 items-center gap-1 pr-0.5">
+              {showTurnRestore && (
+                <CheckpointTurnRestoreButton
+                  userMessageId={message.id}
+                  worktreeId={worktreeId}
+                  hasFileEdits
+                  variant="userBubble"
+                  className="mt-0"
+                />
+              )}
+              {onCopyToInput && (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <button
+                      type="button"
+                      aria-label="Copy message to input"
+                      onClick={handleCopyToInput}
+                      className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-1 text-[11px] cursor-pointer transition-colors text-muted-foreground/80 hover:bg-muted/50 hover:text-foreground focus-visible:text-foreground [@media(pointer:fine)]:text-muted-foreground/0 [@media(pointer:fine)]:group-hover:text-muted-foreground/70"
+                    >
+                      <Copy className="h-3.5 w-3.5 shrink-0" />
+                      <span>Copy</span>
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent>Copy to clipboard</TooltipContent>
+                </Tooltip>
+              )}
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    aria-label="Review wording"
+                    onClick={handleReviewWording}
+                    className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-1 text-[11px] cursor-pointer transition-colors text-muted-foreground/80 hover:bg-muted/50 hover:text-foreground focus-visible:text-foreground [@media(pointer:fine)]:text-muted-foreground/0 [@media(pointer:fine)]:group-hover:text-muted-foreground/70"
+                  >
+                    <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                    <span>Wording</span>
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent>Review wording</TooltipContent>
+              </Tooltip>
+              {canEdit && !isEditing && (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <button
+                      type="button"
+                      aria-label="Edit message"
+                      onClick={handleStartEdit}
+                      className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-1 text-[11px] cursor-pointer transition-colors text-muted-foreground/80 hover:bg-muted/50 hover:text-foreground focus-visible:text-foreground [@media(pointer:fine)]:text-muted-foreground/0 [@media(pointer:fine)]:group-hover:text-muted-foreground/70"
+                    >
+                      <Pencil className="h-3.5 w-3.5 shrink-0" />
+                      <span>Edit</span>
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent>Edit message (display only)</TooltipContent>
+                </Tooltip>
+              )}
+              {isEdited && !isEditing && (
+                <span className="px-0.5 text-[11px] leading-4 text-muted-foreground/50">
+                  Edited
+                </span>
+              )}
+            </div>
+          )}
         </div>
       ) : (
         <div
@@ -1325,6 +1350,7 @@ export const MessageItem = memo(function MessageItem({
         onCopyMessage={onCopyToInput ? handleCopyToInput : undefined}
         onEditMessage={canEdit && !isEditing ? handleStartEdit : undefined}
         onCopyOriginal={isEdited ? handleCopyOriginal : undefined}
+        onReviewWording={zenMode ? undefined : handleReviewWording}
       >
         {messageRow}
       </MessageThreadContextMenu>

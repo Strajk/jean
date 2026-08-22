@@ -3920,7 +3920,7 @@ export const GeneralPane: React.FC<{ scope?: PreferencesPaneScope }> = ({
 
             <InlineField
               label="Ask about this & Steward backend"
-              description="Backend for highlight side-questions, Steward suggestions, and display-only message rewrites. Magic Prompts can still override Steward."
+              description="Backend for highlight side-questions, wording review, Steward suggestions, and display-only message rewrites. Magic Prompts can still override Steward."
             >
               <Select
                 value={effectiveHighlightBackend}

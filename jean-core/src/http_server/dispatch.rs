@@ -1427,6 +1427,33 @@ pub async fn dispatch_command(
             to_value(result)
         }
 
+        // [STRAJK FORK] Prompt wording review — disposable read-only one-shot
+        // against a sent user message. Same backend/models as Ask-about-this.
+        "run_wording_review" => {
+            let session_id: String = field(&args, "sessionId", "session_id")?;
+            let message_id: String = field(&args, "messageId", "message_id")?;
+            let original_text: Option<String> = field_opt(&args, "originalText", "original_text")?;
+            let working_dir: Option<String> = field_opt(&args, "workingDir", "working_dir")?;
+            let result = crate::chat::run_wording_review(
+                app.clone(),
+                session_id,
+                message_id,
+                original_text,
+                working_dir,
+            )
+            .await?;
+            to_value(result)
+        }
+        "save_wording_reviews" => {
+            let data: Value = from_field(&args, "data")?;
+            crate::chat::save_wording_reviews(app.clone(), data).await?;
+            Ok(Value::Null)
+        }
+        "load_wording_reviews" => {
+            let result = crate::chat::load_wording_reviews(app.clone()).await?;
+            to_value(result)
+        }
+
         // =====================================================================
         // Chat Messaging
         // =====================================================================

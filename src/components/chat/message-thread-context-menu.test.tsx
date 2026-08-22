@@ -241,4 +241,31 @@ describe('MessageThreadContextMenu', () => {
 
     window.getSelection = original
   })
+
+  it('shows Review wording when provided', async () => {
+    const user = userEvent.setup()
+    const onReviewWording = vi.fn()
+    const original = window.getSelection
+    window.getSelection = () =>
+      ({
+        toString: () => '',
+      }) as Selection
+
+    render(
+      <MessageThreadContextMenu
+        messageText="please look into this"
+        onReviewWording={onReviewWording}
+      >
+        <div>message body</div>
+      </MessageThreadContextMenu>
+    )
+
+    fireEvent.contextMenu(screen.getByText('message body'))
+    await user.click(
+      await screen.findByRole('menuitem', { name: /review wording/i })
+    )
+    expect(onReviewWording).toHaveBeenCalledTimes(1)
+
+    window.getSelection = original
+  })
 })

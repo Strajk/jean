@@ -1,5 +1,5 @@
 import { useCallback, useState, type ReactElement } from 'react'
-import { Copy, Pencil } from 'lucide-react'
+import { Copy, Pencil, Sparkles } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   ContextMenu,
@@ -44,6 +44,8 @@ interface MessageThreadContextMenuProps {
   onEditMessage?: () => void
   /** Copy the original (unedited) message text. */
   onCopyOriginal?: () => void
+  /** Review this user prompt's wording in the side panel. */
+  onReviewWording?: () => void
 }
 
 /**
@@ -58,6 +60,7 @@ export function MessageThreadContextMenu({
   onCopyMessage,
   onEditMessage,
   onCopyOriginal,
+  onReviewWording,
 }: MessageThreadContextMenuProps) {
   const [selection, setSelection] = useState('')
   const [linkUrl, setLinkUrl] = useState('')
@@ -143,9 +146,18 @@ export function MessageThreadContextMenu({
             Edit
           </ContextMenuItem>
         )}
-        {!canCopySelection && !canCopyMessage && !onEditMessage && (
-          <ContextMenuItem disabled>No text to copy</ContextMenuItem>
+        {onReviewWording && (
+          <ContextMenuItem onSelect={onReviewWording}>
+            <Sparkles className="h-4 w-4" />
+            Review wording
+          </ContextMenuItem>
         )}
+        {!canCopySelection &&
+          !canCopyMessage &&
+          !onEditMessage &&
+          !onReviewWording && (
+            <ContextMenuItem disabled>No text to copy</ContextMenuItem>
+          )}
       </ContextMenuContent>
     </ContextMenu>
   )
