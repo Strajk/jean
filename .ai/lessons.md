@@ -1,5 +1,13 @@
 # Lessons
 
+## Chat transcript display prefs are not Worktrees
+
+- Compact chat, tool-call grouping, default expansion, and shell-command simplification belong in General > Chat.
+- Worktrees is for worktree lifecycle (auto-pull, restore last session), not how messages render.
+- Settings search keywords must follow the section that actually renders the control.
+
+
+
 ## Jean MCP must not isolate Claude onto --strict-mcp-config
 
 - `--strict-mcp-config` makes `--mcp-config` exclusive and drops Claude.ai connectors, plugin MCPs, and `~/.claude.json` servers.

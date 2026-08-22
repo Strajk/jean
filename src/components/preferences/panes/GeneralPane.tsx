@@ -3943,20 +3943,6 @@ export const GeneralPane: React.FC<{ scope?: PreferencesPaneScope }> = ({
             </InlineField>
 
             <InlineField
-              label="Compact chat view"
-              description="Compact answers into one section for a cleaner chat, showing only the last prompt and answer by default."
-            >
-              <Switch
-                checked={preferences?.compact_chat_view_enabled ?? false}
-                onCheckedChange={checked => {
-                  patchPreferences.mutate({
-                    compact_chat_view_enabled: checked,
-                  })
-                }}
-              />
-            </InlineField>
-
-            <InlineField
               label="Automatic recaps"
               description="Ask agents to end multi-step turns with a ## Recap section. Existing recaps remain viewable when this is off."
             >
@@ -4717,6 +4703,72 @@ export const GeneralPane: React.FC<{ scope?: PreferencesPaneScope }> = ({
 
       {isGeneralScope && (
         <>
+          <SettingsSection title="Chat" anchorId="pref-general-section-chat">
+            <div className="space-y-4">
+              <InlineField
+                label="Compact chat view"
+                description="Compact answers into one section for a cleaner chat, showing only the last prompt and answer by default."
+              >
+                <Switch
+                  checked={preferences?.compact_chat_view_enabled ?? false}
+                  onCheckedChange={checked => {
+                    patchPreferences.mutate({
+                      compact_chat_view_enabled: checked,
+                    })
+                  }}
+                />
+              </InlineField>
+
+              <InlineField
+                label="Group consecutive tool calls"
+                description="Collapse runs of tool calls and thinking into a single stacked block. Turn off to show every tool call on its own row."
+              >
+                <Switch
+                  checked={preferences?.group_tool_calls_enabled ?? true}
+                  onCheckedChange={checked => {
+                    if (preferences) {
+                      patchPreferences.mutate({
+                        group_tool_calls_enabled: checked,
+                      })
+                    }
+                  }}
+                />
+              </InlineField>
+
+              <InlineField
+                label="Expand tool calls by default"
+                description="Automatically expand tool call details in chat instead of showing a collapsed summary"
+              >
+                <Switch
+                  checked={preferences?.expand_tool_calls_by_default ?? false}
+                  onCheckedChange={checked => {
+                    if (preferences) {
+                      patchPreferences.mutate({
+                        expand_tool_calls_by_default: checked,
+                      })
+                    }
+                  }}
+                />
+              </InlineField>
+
+              <InlineField
+                label="Simplify shell tool commands"
+                description="Hide backend shell wrappers like /bin/zsh -lc in Bash tool calls and show the script directly"
+              >
+                <Switch
+                  checked={preferences?.simplify_shell_tool_commands ?? true}
+                  onCheckedChange={checked => {
+                    if (preferences) {
+                      patchPreferences.mutate({
+                        simplify_shell_tool_commands: checked,
+                      })
+                    }
+                  }}
+                />
+              </InlineField>
+            </div>
+          </SettingsSection>
+
           <SettingsSection
             title="Notifications"
             anchorId="pref-general-section-notifications"
@@ -4866,54 +4918,6 @@ export const GeneralPane: React.FC<{ scope?: PreferencesPaneScope }> = ({
                     if (preferences) {
                       patchPreferences.mutate({
                         restore_last_session: checked,
-                      })
-                    }
-                  }}
-                />
-              </InlineField>
-
-              <InlineField
-                label="Expand tool calls by default"
-                description="Automatically expand tool call details in chat instead of showing a collapsed summary"
-              >
-                <Switch
-                  checked={preferences?.expand_tool_calls_by_default ?? false}
-                  onCheckedChange={checked => {
-                    if (preferences) {
-                      patchPreferences.mutate({
-                        expand_tool_calls_by_default: checked,
-                      })
-                    }
-                  }}
-                />
-              </InlineField>
-
-              <InlineField
-                label="Group consecutive tool calls"
-                description="Collapse runs of tool calls and thinking into a single stacked block. Turn off to show every tool call on its own row."
-              >
-                <Switch
-                  checked={preferences?.group_tool_calls_enabled ?? true}
-                  onCheckedChange={checked => {
-                    if (preferences) {
-                      patchPreferences.mutate({
-                        group_tool_calls_enabled: checked,
-                      })
-                    }
-                  }}
-                />
-              </InlineField>
-
-              <InlineField
-                label="Simplify shell tool commands"
-                description="Hide backend shell wrappers like /bin/zsh -lc in Bash tool calls and show the script directly"
-              >
-                <Switch
-                  checked={preferences?.simplify_shell_tool_commands ?? true}
-                  onCheckedChange={checked => {
-                    if (preferences) {
-                      patchPreferences.mutate({
-                        simplify_shell_tool_commands: checked,
                       })
                     }
                   }}

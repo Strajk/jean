@@ -186,6 +186,36 @@ describe('GeneralPane settings structure', () => {
     )
   })
 
+  it('places chat transcript display options in Chat, not Worktrees', () => {
+    const source = readFileSync(
+      'src/components/preferences/panes/GeneralPane.tsx',
+      'utf8'
+    )
+    const chatSection = source.slice(
+      source.indexOf('anchorId="pref-general-section-chat"'),
+      source.indexOf('anchorId="pref-general-section-notifications"')
+    )
+    const defaultsSection = source.slice(
+      source.indexOf('anchorId="pref-general-section-defaults"'),
+      source.indexOf('anchorId="pref-general-section-chat"')
+    )
+    const worktreesSection = source.slice(
+      source.indexOf('anchorId="pref-general-section-worktrees"'),
+      source.indexOf('anchorId="pref-general-section-archive"')
+    )
+
+    expect(chatSection).toContain('Compact chat view')
+    expect(chatSection).toContain('Group consecutive tool calls')
+    expect(chatSection).toContain('Expand tool calls by default')
+    expect(chatSection).toContain('Simplify shell tool commands')
+
+    expect(defaultsSection).not.toContain('Compact chat view')
+    expect(defaultsSection).not.toContain('Expand tool calls by default')
+    expect(worktreesSection).not.toContain('Expand tool calls by default')
+    expect(worktreesSection).not.toContain('Group consecutive tool calls')
+    expect(worktreesSection).not.toContain('Simplify shell tool commands')
+  })
+
   it('renders the app version and build commit at the bottom of general settings', () => {
     const source = readFileSync(
       'src/components/preferences/panes/GeneralPane.tsx',

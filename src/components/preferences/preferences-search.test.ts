@@ -98,4 +98,14 @@ describe('preferences search index', () => {
 
     expect(results.some(entry => entry.id === 'appearance-fonts')).toBe(true)
   })
+
+  it('routes chat transcript display searches to General > Chat', () => {
+    setTauriInternals(false)
+
+    expect(searchPreferenceEntries('compact chat')[0]?.id).toBe('general-chat')
+    expect(searchPreferenceEntries('expand tool calls')[0]?.id).toBe(
+      'general-chat'
+    )
+    expect(searchPreferenceEntries('zsh -lc')[0]?.id).toBe('general-chat')
+  })
 })
