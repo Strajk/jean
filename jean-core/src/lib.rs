@@ -2147,13 +2147,14 @@ fn default_release_notes_prompt() -> String {
 }
 
 fn default_session_naming_prompt() -> String {
-    r#"<task>Generate a short, human-friendly name for this chat session based on the user's request.</task>
+    r#"<task>Generate a short, human-friendly name for this chat session based on the user's request and, when provided, the assistant's first reply.</task>
 
 <rules>
 - Maximum 4-5 words total
 - Use sentence case (only capitalize first word)
 - Be descriptive but concise
 - Focus on the main topic or goal
+- When an assistant reply is present, prefer the clarified topic over a vague opening request
 - No special characters or punctuation
 - No generic names like "Chat session" or "New task"
 - Do NOT use commit-style prefixes like "Add", "Fix", "Update", "Refactor"
@@ -2162,7 +2163,7 @@ fn default_session_naming_prompt() -> String {
 <user_request>
 {message}
 </user_request>
-
+{assistant_section}
 <output_format>
 Respond with ONLY the raw JSON object, no markdown, no code fences, no explanation:
 {"session_name": "Your session name here"}

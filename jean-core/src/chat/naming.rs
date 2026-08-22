@@ -1,19 +1,24 @@
 //! Unified automatic naming for sessions and branches
 //!
-//! Uses a single Claude CLI call to generate both session and branch names
-//! based on the first message in a session.
+//! Uses a single one-shot backend call to generate session and/or branch names.
+//! Auto-naming uses the first user message; manual regenerate may also include
+//! the first assistant reply (no extra tool calls).
 
 use crate::claude_cli::resolve_cli_binary;
 use crate::projects::git;
 use crate::projects::storage::{load_projects_data, save_projects_data};
 
 use super::storage::with_sessions_mut;
+use super::types::{ChatMessage, ContentBlock, MessageRole};
 use crate::http_server::EmitExt;
 use serde::{Deserialize, Serialize};
 use std::io::Write;
 use std::path::PathBuf;
 use std::process::Stdio;
 use tauri::AppHandle;
+
+/// Cap assistant text fed into naming so one-shot prompts stay small.
+const ASSISTANT_NAMING_CHAR_BUDGET: usize = 2_500;
 
 /// Request for combined naming (session + branch)
 #[derive(Debug, Clone)]
@@ -22,6 +27,8 @@ pub struct NamingRequest {
     pub worktree_id: String,
     pub worktree_path: PathBuf,
     pub first_message: String,
+    /// Optional first assistant reply (manual regenerate). Auto-naming leaves this None.
+    pub first_assistant_response: Option<String>,
     pub model: String,
     pub existing_branch_names: Vec<String>,
     pub generate_session_name: bool,
@@ -34,6 +41,86 @@ pub struct NamingRequest {
     pub backend_override: Option<String>,
     /// Per-operation reasoning effort override (None = use default)
     pub reasoning_effort: Option<String>,
+}
+
+/// First user message + optional first non-empty assistant reply after it.
+/// Used by manual session-title regeneration.
+pub fn extract_naming_inputs_from_messages(
+    messages: &[ChatMessage],
+) -> Result<(String, Option<String>), String> {
+    let first_user_idx = messages
+        .iter()
+        .position(|m| m.role == MessageRole::User)
+        .ok_or_else(|| "No user messages in session to generate name from".to_string())?;
+
+    let first_message = message_text_for_naming(&messages[first_user_idx])
+        .unwrap_or_else(|| messages[first_user_idx].content.clone());
+
+    let first_assistant_response = messages[first_user_idx + 1..]
+        .iter()
+        .filter(|m| m.role == MessageRole::Assistant)
+        .find_map(message_text_for_naming);
+
+    Ok((first_message, first_assistant_response))
+}
+
+fn message_text_for_naming(msg: &ChatMessage) -> Option<String> {
+    let mut text = msg.content.trim().to_string();
+    if text.is_empty() {
+        text = msg
+            .content_blocks
+            .iter()
+            .filter_map(|block| match block {
+                ContentBlock::Text { text } => Some(text.as_str()),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+            .trim()
+            .to_string();
+    }
+    if text.is_empty() {
+        None
+    } else {
+        Some(truncate_for_naming(&text, ASSISTANT_NAMING_CHAR_BUDGET))
+    }
+}
+
+fn truncate_for_naming(text: &str, max_chars: usize) -> String {
+    let trimmed = text.trim();
+    if trimmed.chars().count() <= max_chars {
+        return trimmed.to_string();
+    }
+    let mut out: String = trimmed.chars().take(max_chars).collect();
+    out.push_str("\n…(truncated)");
+    out
+}
+
+fn fill_session_naming_prompt(
+    template: &str,
+    message: &str,
+    assistant_response: Option<&str>,
+) -> String {
+    let assistant = assistant_response
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let assistant_section = match assistant {
+        Some(text) => format!("\n<assistant_response>\n{text}\n</assistant_response>\n"),
+        None => String::new(),
+    };
+    let had_assistant_placeholder = template.contains("{assistant_section}")
+        || template.contains("{assistant_response}");
+
+    let mut filled = template
+        .replace("{message}", message)
+        .replace("{assistant_section}", &assistant_section)
+        .replace("{assistant_response}", assistant.unwrap_or(""));
+
+    // Custom prompts without the new placeholders still get assistant context on regenerate.
+    if assistant.is_some() && !had_assistant_placeholder {
+        filled.push_str(&assistant_section);
+    }
+    filled
 }
 
 /// Successful session rename result (for event emission)
@@ -165,13 +252,14 @@ Respond with ONLY the raw JSON object, no markdown, no code fences, no explanati
 {"session_name": "Your session name here", "branch_name": "your-branch-name-here"}
 </output_format>"#;
 
-const NAMING_PROMPT_SESSION_ONLY: &str = r#"<task>Generate a short, human-friendly name for this chat session based on the user's request.</task>
+const NAMING_PROMPT_SESSION_ONLY: &str = r#"<task>Generate a short, human-friendly name for this chat session based on the user's request and, when provided, the assistant's first reply.</task>
 
 <rules>
 - Maximum 4-5 words total
 - Use sentence case (only capitalize first word)
 - Be descriptive but concise
 - Focus on the main topic or goal
+- When an assistant reply is present, prefer the clarified topic over a vague opening request
 - No special characters or punctuation
 - No generic names like "Chat session" or "New task"
 - Do NOT use commit-style prefixes like "Add", "Fix", "Update", "Refactor"
@@ -180,7 +268,7 @@ const NAMING_PROMPT_SESSION_ONLY: &str = r#"<task>Generate a short, human-friend
 <user_request>
 {message}
 </user_request>
-
+{assistant_section}
 <output_format>
 Respond with ONLY the raw JSON object, no markdown, no code fences, no explanation:
 {"session_name": "Your session name here"}
@@ -336,7 +424,11 @@ fn generate_names(app: &AppHandle, request: &NamingRequest) -> Result<NamingOutp
             .filter(|p| !p.trim().is_empty())
             .map(|s| s.as_str())
             .unwrap_or(NAMING_PROMPT_SESSION_ONLY);
-        template.replace("{message}", &request.first_message)
+        fill_session_naming_prompt(
+            template,
+            &request.first_message,
+            request.first_assistant_response.as_deref(),
+        )
     } else {
         let existing = if request.existing_branch_names.is_empty() {
             "(none)".to_string()
@@ -1249,6 +1341,94 @@ pub fn spawn_naming_task(app: AppHandle, request: NamingRequest) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn msg(role: MessageRole, content: &str) -> ChatMessage {
+        ChatMessage {
+            id: "m".into(),
+            session_id: "s".into(),
+            role,
+            content: content.into(),
+            timestamp: 0,
+            tool_calls: vec![],
+            content_blocks: vec![],
+            cancelled: false,
+            plan_approved: false,
+            model: None,
+            backend: None,
+            execution_mode: None,
+            thinking_level: None,
+            effort_level: None,
+            recovered: false,
+            usage: None,
+        }
+    }
+
+    #[test]
+    fn extract_naming_inputs_includes_first_assistant_after_user() {
+        let messages = vec![
+            msg(MessageRole::User, "help with auth"),
+            msg(MessageRole::Assistant, "I'll fix the OAuth redirect loop"),
+            msg(MessageRole::User, "thanks"),
+        ];
+        let (user, assistant) = extract_naming_inputs_from_messages(&messages).unwrap();
+        assert_eq!(user, "help with auth");
+        assert_eq!(
+            assistant.as_deref(),
+            Some("I'll fix the OAuth redirect loop")
+        );
+    }
+
+    #[test]
+    fn extract_naming_inputs_skips_empty_assistant() {
+        let mut empty_assistant = msg(MessageRole::Assistant, "");
+        empty_assistant.content_blocks = vec![ContentBlock::Thinking {
+            thinking: "hmm".into(),
+        }];
+        let messages = vec![
+            msg(MessageRole::User, "rename me"),
+            empty_assistant,
+            msg(MessageRole::Assistant, "Renaming the session title flow"),
+        ];
+        let (_, assistant) = extract_naming_inputs_from_messages(&messages).unwrap();
+        assert_eq!(
+            assistant.as_deref(),
+            Some("Renaming the session title flow")
+        );
+    }
+
+    #[test]
+    fn fill_session_naming_prompt_injects_assistant_section() {
+        let filled = fill_session_naming_prompt(
+            NAMING_PROMPT_SESSION_ONLY,
+            "help with auth",
+            Some("I'll fix the OAuth redirect loop"),
+        );
+        assert!(filled.contains("<user_request>\nhelp with auth\n</user_request>"));
+        assert!(filled.contains(
+            "<assistant_response>\nI'll fix the OAuth redirect loop\n</assistant_response>"
+        ));
+    }
+
+    #[test]
+    fn fill_session_naming_prompt_appends_when_custom_lacks_placeholder() {
+        let filled = fill_session_naming_prompt(
+            "Name this: {message}",
+            "help with auth",
+            Some("OAuth redirect fix"),
+        );
+        assert!(filled.starts_with("Name this: help with auth"));
+        assert!(filled.contains(
+            "<assistant_response>\nOAuth redirect fix\n</assistant_response>"
+        ));
+    }
+
+    #[test]
+    fn fill_session_naming_prompt_omits_assistant_when_absent() {
+        let filled =
+            fill_session_naming_prompt(NAMING_PROMPT_SESSION_ONLY, "help with auth", None);
+        assert!(filled.contains("help with auth"));
+        assert!(!filled.contains("<assistant_response>"));
+    }
 
     #[test]
     fn extract_text_prefers_structured_output_tool_call() {

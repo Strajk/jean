@@ -11,7 +11,9 @@ use serde_json::Value;
 use tauri::AppHandle;
 use uuid::Uuid;
 
-use super::naming::{spawn_naming_task, NamingRequest};
+use super::naming::{
+    extract_naming_inputs_from_messages, spawn_naming_task, NamingRequest,
+};
 use super::registry::{cancel_process, cancel_process_if_running};
 use super::run_log;
 use super::storage::{
@@ -1865,12 +1867,9 @@ pub async fn regenerate_session_name(
     // Load messages from NDJSON (load_sessions returns empty messages)
     let messages = run_log::load_session_messages(&app, &session_id)?;
 
-    // Find the first user message to use for naming
-    let first_message = messages
-        .iter()
-        .find(|m| m.role == MessageRole::User)
-        .map(|m| m.content.clone())
-        .ok_or_else(|| "No user messages in session to generate name from".to_string())?;
+    // Manual regen: first user message + first assistant reply when available
+    let (first_message, first_assistant_response) =
+        extract_naming_inputs_from_messages(&messages)?;
 
     let naming_model = model.unwrap_or_else(|| "sonnet".to_string());
 
@@ -1886,6 +1885,7 @@ pub async fn regenerate_session_name(
         worktree_id,
         worktree_path: std::path::PathBuf::from(&worktree_path),
         first_message,
+        first_assistant_response,
         model: naming_model,
         existing_branch_names: Vec::new(),
         generate_session_name: true,
@@ -2912,6 +2912,7 @@ pub async fn trigger_terminal_session_naming(
                 worktree_id: worktree_id.clone(),
                 worktree_path: PathBuf::from(&worktree_path),
                 first_message: first_prompt,
+                first_assistant_response: None,
                 model: preferences.magic_prompt_models.session_naming_model.clone(),
                 existing_branch_names,
                 generate_session_name: generate_session,
@@ -3174,6 +3175,7 @@ pub async fn send_chat_message(
                         worktree_id: worktree_id.clone(),
                         worktree_path: PathBuf::from(&worktree_path),
                         first_message: message.clone(),
+                        first_assistant_response: None,
                         model: prefs.magic_prompt_models.session_naming_model.clone(),
                         existing_branch_names: existing_names,
                         generate_session_name: generate_session,

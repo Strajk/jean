@@ -584,11 +584,21 @@ const PROMPT_SECTIONS: PromptSection[] = [
         backendKey: 'session_naming_backend',
         label: 'Session Naming',
         description:
-          'Prompt for generating session titles from the first message. Used for both auto-naming and manual regeneration.',
+          'Prompt for generating session titles. Auto-naming uses the first user message; manual regenerate (⌘⌥E) also includes the first assistant reply when available.',
         variables: [
           {
             name: '{message}',
             description: "The user's first message in the session",
+          },
+          {
+            name: '{assistant_section}',
+            description:
+              'Full <assistant_response> block when regenerating after a reply; empty for auto-naming',
+          },
+          {
+            name: '{assistant_response}',
+            description:
+              'Raw first assistant reply text (manual regenerate only); empty when unavailable',
           },
         ],
         defaultValue: DEFAULT_SESSION_NAMING_PROMPT,

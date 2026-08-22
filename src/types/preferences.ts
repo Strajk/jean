@@ -634,13 +634,14 @@ export const DEFAULT_RELEASE_NOTES_PROMPT = `Generate release notes for changes 
 - Keep it concise and user-facing (skip internal implementation details).`
 
 /** Default prompt for generating session names */
-export const DEFAULT_SESSION_NAMING_PROMPT = `<task>Generate a short, human-friendly name for this chat session based on the user's request.</task>
+export const DEFAULT_SESSION_NAMING_PROMPT = `<task>Generate a short, human-friendly name for this chat session based on the user's request and, when provided, the assistant's first reply.</task>
 
 <rules>
 - Maximum 4-5 words total
 - Use sentence case (only capitalize first word)
 - Be descriptive but concise
 - Focus on the main topic or goal
+- When an assistant reply is present, prefer the clarified topic over a vague opening request
 - No special characters or punctuation
 - No generic names like "Chat session" or "New task"
 - Do NOT use commit-style prefixes like "Add", "Fix", "Update", "Refactor"
@@ -649,7 +650,7 @@ export const DEFAULT_SESSION_NAMING_PROMPT = `<task>Generate a short, human-frie
 <user_request>
 {message}
 </user_request>
-
+{assistant_section}
 <output_format>
 Respond with ONLY the raw JSON object, no markdown, no code fences, no explanation:
 {"session_name": "Your session name here"}
