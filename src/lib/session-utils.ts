@@ -136,7 +136,10 @@ export function getSessionStatus(session: Session) {
       className: 'text-yellow-500',
     }
   }
-  if (session.scheduled_wakeup) {
+  if (
+    session.scheduled_wakeup ||
+    (session.scheduled_messages?.length ?? 0) > 0
+  ) {
     return {
       icon: CirclePause,
       label: 'Scheduled',

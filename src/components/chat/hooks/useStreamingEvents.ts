@@ -61,11 +61,13 @@ import type {
   WakeupScheduledEvent,
   WakeupCancelledEvent,
   PendingWakeupEntry,
+  ScheduledMessageChangedEvent,
   QueuedMessage,
   ContentBlock,
   ChatMessage,
 } from '@/types/chat'
 import { persistEnqueue, saveCancelledMessage } from '@/services/chat'
+import { SESSION_SCHEDULE_QUERY_KEY } from '@/lib/session-schedule'
 import { maybeEnqueuePressureFollowup } from '@/lib/pressure'
 import {
   applySessionSettingToSession,
@@ -2286,6 +2288,20 @@ export default function useStreamingEvents({
       }
     )
 
+    const unlistenScheduledMessageChanged = listen<ScheduledMessageChangedEvent>(
+      'chat:scheduled_message_changed',
+      event => {
+        const { session_id, reason } = event.payload
+        queryClient.invalidateQueries({
+          queryKey: SESSION_SCHEDULE_QUERY_KEY(session_id),
+        })
+        queryClient.invalidateQueries({ queryKey: chatQueryKeys.all })
+        if (reason === 'skipped_busy') {
+          toast.info('Skipped scheduled message — session was busy')
+        }
+      }
+    )
+
     // Handle session setting changes (backend, model, provider, thinking, execution mode)
     // Broadcast by other clients via broadcast_session_setting command
     const unlistenSettingChanged = listen<{
@@ -2416,6 +2432,7 @@ export default function useStreamingEvents({
       unlistenWakeupScheduled.then(f => f())
       unlistenWakeupCancelled.then(f => f())
       unlistenWakeupFired.then(f => f())
+      unlistenScheduledMessageChanged.then(f => f())
       unlistenSettingChanged.then(f => f())
     }
   }, [queryClient, wsConnected])

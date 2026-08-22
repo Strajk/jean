@@ -750,6 +750,24 @@ describe('computeSessionCardData', () => {
     ).toBe('permission')
   })
 
+  it('maps scheduled_messages to scheduled when otherwise idle', () => {
+    const card = computeSessionCardData(
+      createBaseSession({
+        last_run_status: 'completed',
+        scheduled_messages: [
+          {
+            id: 'sched-1',
+            prompt: 'check usage stats',
+            created_at_unix: 1,
+            next_fire_at_unix: 99,
+          },
+        ],
+      }),
+      createBaseStoreState()
+    )
+    expect(card.status).toBe('scheduled')
+  })
+
   it('maps scheduled_wakeup to scheduled when otherwise idle', () => {
     const session = createBaseSession({
       last_run_status: 'completed',

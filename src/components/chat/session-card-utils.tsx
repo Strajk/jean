@@ -624,7 +624,8 @@ export function computeSessionCardData(
     session.pending_codex_dynamic_tool_call_requests
   )
 
-  const hasScheduledWakeup = !!session.scheduled_wakeup
+  const hasScheduledWakeup =
+    !!session.scheduled_wakeup || (session.scheduled_messages?.length ?? 0) > 0
 
   // Execution mode
   const executionMode = sessionSending

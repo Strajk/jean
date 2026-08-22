@@ -92,6 +92,9 @@ export const defaultResponses: Record<string, unknown> = {
   list_archived_sessions: [],
   close_session: null,
   archive_session: null,
+  list_session_scheduled_messages: [],
+  schedule_session_message: null,
+  cancel_session_scheduled_message: false,
 
   // Git
   set_active_worktree_for_polling: null,

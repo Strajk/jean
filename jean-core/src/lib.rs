@@ -4577,6 +4577,9 @@ pub fn initialize_runtime(context: &RuntimeContext) -> Result<(), String> {
     if let Err(error) = chat::wakeup::load_all_from_disk(context) {
         log::warn!("Failed to restore scheduled wakeups: {error}");
     }
+    if let Err(error) = chat::session_schedule::load_all_from_disk(context) {
+        log::warn!("Failed to restore session scheduled messages: {error}");
+    }
     let task_manager = background_tasks::BackgroundTaskManager::new(context.clone());
     task_manager.start();
     context.manage(task_manager);

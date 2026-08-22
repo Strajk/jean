@@ -25,6 +25,11 @@ pub mod tail;
 pub mod types;
 pub mod wakeup;
 
+// [STRAJK FORK] User-scheduled delayed/repeating sends into an existing
+// session. Distinct from project crons (new session) and ScheduleWakeup
+// (Claude tool, 1h max). See `.strajk/customizations/xx-session-scheduled-messages.md`.
+pub mod session_schedule;
+
 // [STRAJK FORK] Ephemeral "ask about highlighted text" side-discussions.
 // See `.strajk/customizations/xx-highlight-ask.md` for intent.
 pub mod highlight_thread;

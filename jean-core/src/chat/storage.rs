@@ -860,6 +860,7 @@ pub fn load_sessions(
                 total_runs: 0,
                 loaded_run_start_index: 0,
                 scheduled_wakeup: None,
+                scheduled_messages: vec![],
                 highlights: vec![],
             }
         };
@@ -970,6 +971,7 @@ where
                 total_runs: 0,
                 loaded_run_start_index: 0,
                 scheduled_wakeup: None,
+                scheduled_messages: vec![],
                 highlights: vec![],
                 source: None,
                 nightshift_check_id: None,

@@ -371,6 +371,8 @@ export interface Session {
   loaded_run_start_index?: number
   /** Pending ScheduleWakeup request (one per session, last-wins) */
   scheduled_wakeup?: ScheduledWakeup
+  /** User-scheduled delayed/repeating messages for this session */
+  scheduled_messages?: SessionScheduledMessage[]
   /** User-created text highlights (persistent annotations) */
   highlights?: TextHighlight[]
 }
@@ -416,6 +418,31 @@ export interface WakeupCancelledEvent {
   session_id: string
   worktree_id: string
   tool_call_id: string | null
+}
+
+/**
+ * Repeat cadence for a user-scheduled session message.
+ * Serialized with snake_case (persisted data — Pattern A).
+ */
+export type SessionScheduleRepeat =
+  | { unit: 'hours'; n: number }
+  | { unit: 'days'; n: number }
+  | { unit: 'weeks'; n: number }
+
+export interface SessionScheduledMessage {
+  id: string
+  prompt: string
+  created_at_unix: number
+  next_fire_at_unix: number
+  repeat?: SessionScheduleRepeat
+}
+
+/** Emitted when a user-scheduled session message is created, cancelled, fired, or skipped. */
+export interface ScheduledMessageChangedEvent {
+  session_id: string
+  worktree_id: string
+  reason: 'scheduled' | 'cancelled' | 'fired' | 'skipped_busy' | string
+  item?: SessionScheduledMessage | null
 }
 
 /**

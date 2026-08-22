@@ -1263,6 +1263,7 @@ pub async fn fork_session_at_message(
         m.waiting_for_input = false;
         m.waiting_for_input_type = None;
         m.scheduled_wakeup = None;
+        m.scheduled_messages.clear();
         m.archived_at = None;
         m.archived_by_base_close = None;
     })?;
@@ -2168,6 +2169,7 @@ pub async fn close_session(
     let _ = cancel_process_if_running(&app, &session_id, &worktree_id);
 
     // Delete session data (outside lock - separate directory)
+    super::session_schedule::forget_session(&session_id);
     if let Err(e) = delete_session_data(&app, &session_id) {
         log::warn!("Failed to delete session data: {e}");
     }
@@ -2594,6 +2596,7 @@ pub async fn delete_archived_session(
     })?;
 
     // Delete session data directory (outside lock - separate directory)
+    super::session_schedule::forget_session(&session_id);
     if let Err(e) = delete_session_data(&app, &session_id) {
         log::warn!("Failed to delete session data: {e}");
     }

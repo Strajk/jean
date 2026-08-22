@@ -3383,6 +3383,45 @@ pub async fn dispatch_command(
             let entries = crate::chat::list_pending_wakeups().await?;
             to_value(entries)
         }
+        "schedule_session_message" => {
+            let session_id: String = field(&args, "sessionId", "session_id")?;
+            let worktree_id: String = field(&args, "worktreeId", "worktree_id")?;
+            let prompt: String = from_field(&args, "prompt")?;
+            let fire_at_unix: u64 = field(&args, "fireAtUnix", "fire_at_unix")?;
+            let repeat = field_opt(&args, "repeat", "repeat")?;
+            let item = crate::chat::session_schedule::schedule_session_message_cmd(
+                app.clone(),
+                session_id,
+                worktree_id,
+                prompt,
+                fire_at_unix,
+                repeat,
+            )
+            .await?;
+            emit_cache_invalidation(app, &["sessions", "session"]);
+            to_value(item)
+        }
+        "list_session_scheduled_messages" => {
+            let session_id: String = field(&args, "sessionId", "session_id")?;
+            let items = crate::chat::session_schedule::list_session_scheduled_messages_cmd(
+                app.clone(),
+                session_id,
+            )
+            .await?;
+            to_value(items)
+        }
+        "cancel_session_scheduled_message" => {
+            let session_id: String = field(&args, "sessionId", "session_id")?;
+            let item_id: String = field(&args, "itemId", "item_id")?;
+            let cleared = crate::chat::session_schedule::cancel_session_scheduled_message_cmd(
+                app.clone(),
+                session_id,
+                item_id,
+            )
+            .await?;
+            emit_cache_invalidation(app, &["sessions", "session"]);
+            to_value(cleared)
+        }
 
         // =====================================================================
         // Chat (additional)

@@ -1456,6 +1456,7 @@ fn clear_session_runtime_state(session: &mut Session) {
     session.denied_message_context = None;
     session.queued_messages.clear();
     session.scheduled_wakeup = None;
+    session.scheduled_messages.clear();
     session.last_run_status = None;
     session.last_run_execution_mode = None;
     session.last_run_started_at = None;
@@ -1527,6 +1528,7 @@ fn prepare_forked_metadata(
     metadata.waiting_for_input_type = None;
     metadata.queued_messages.clear();
     metadata.scheduled_wakeup = None;
+    metadata.scheduled_messages.clear();
     metadata
 }
 

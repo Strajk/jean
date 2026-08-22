@@ -1042,6 +1042,11 @@ pub struct Session {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scheduled_wakeup: Option<ScheduledWakeup>,
 
+    /// User-scheduled delayed/repeating messages for this session.
+    /// Distinct from `scheduled_wakeup` (Claude ScheduleWakeup tool).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub scheduled_messages: Vec<SessionScheduledMessage>,
+
     /// User-created text highlights (persistent annotations)
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub highlights: Vec<TextHighlight>,
@@ -1064,6 +1069,28 @@ pub struct ScheduledWakeup {
     pub reason: String,
     /// ID of the tool_use call that scheduled this wakeup
     pub tool_call_id: String,
+}
+
+/// Repeat cadence for a user-scheduled session message.
+/// Persisted snake_case (Pattern A) with internally-tagged `unit`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(tag = "unit", rename_all = "snake_case")]
+pub enum SessionScheduleRepeat {
+    Hours { n: u32 },
+    Days { n: u32 },
+    Weeks { n: u32 },
+}
+
+/// A user-scheduled delayed or repeating send into an existing session.
+/// Persisted on SessionMetadata so it survives app restarts.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct SessionScheduledMessage {
+    pub id: String,
+    pub prompt: String,
+    pub created_at_unix: u64,
+    pub next_fire_at_unix: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repeat: Option<SessionScheduleRepeat>,
 }
 
 /// Result of loading a window of session messages from disk.
@@ -1157,6 +1184,7 @@ impl Session {
             total_runs: 0,
             loaded_run_start_index: 0,
             scheduled_wakeup: None,
+            scheduled_messages: vec![],
             highlights: vec![],
         }
     }
@@ -1392,6 +1420,7 @@ impl SessionMetadata {
             total_runs: self.runs.len(),
             loaded_run_start_index: self.runs.len(),
             scheduled_wakeup: self.scheduled_wakeup.clone(),
+            scheduled_messages: self.scheduled_messages.clone(),
             highlights: self.highlights.clone(),
         }
     }
@@ -1461,6 +1490,8 @@ impl SessionMetadata {
         // atomic read-modify-write via with_existing_metadata_mut. Overwriting
         // here causes a TOCTOU race where stale queue data from the session
         // overwrites freshly-dequeued state, leading to double execution.
+        // Same for scheduled_messages — the scheduler writes them via
+        // with_existing_metadata_mut; a stale Session snapshot must not wipe them.
     }
 }
 
@@ -1946,6 +1977,10 @@ pub struct SessionMetadata {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scheduled_wakeup: Option<ScheduledWakeup>,
 
+    /// User-scheduled delayed/repeating messages for this session.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub scheduled_messages: Vec<SessionScheduledMessage>,
+
     /// Storage format version for migrations
     #[serde(default = "default_manifest_version")]
     pub version: u32,
@@ -2080,6 +2115,7 @@ impl SessionMetadata {
             terminal_activity_at: None,
             runs: vec![],
             scheduled_wakeup: None,
+            scheduled_messages: vec![],
             version: 1,
         }
     }

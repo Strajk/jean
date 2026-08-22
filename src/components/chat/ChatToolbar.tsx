@@ -34,6 +34,8 @@ import { ExecutionModeDropdown } from '@/components/chat/toolbar/ExecutionModeDr
 import { SendCancelButton } from '@/components/chat/toolbar/SendCancelButton'
 // [STRAJK FORK] Ephemeral (disposable) prompt trigger — see xx-ephemeral-sessions.md.
 import { EphemeralButton } from '@/components/chat/EphemeralButton'
+// [STRAJK FORK] Schedule a send into this session — see xx-session-scheduled-messages.md.
+import { ScheduleMessageButton } from '@/components/chat/ScheduleMessageButton'
 import { ContextViewerDialog } from '@/components/chat/toolbar/ContextViewerDialog'
 import {
   AlertDialog,
@@ -687,6 +689,15 @@ export const ChatToolbar = memo(function ChatToolbar({
             <EphemeralButton
               activeSessionId={activeSessionId}
               activeWorktreePath={activeWorktreePath}
+              hasInputValue={hasInputValue}
+            />
+          </div>
+
+          {/* [STRAJK FORK] Schedule a send into this session later. */}
+          <div className="shrink-0">
+            <ScheduleMessageButton
+              activeSessionId={activeSessionId}
+              worktreeId={worktreeId}
               hasInputValue={hasInputValue}
             />
           </div>
