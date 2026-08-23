@@ -368,13 +368,13 @@ CONVERSATION TRANSCRIPT:
 END OF TRANSCRIPT.
 
 Return a \`suggestions\` array of AT MOST 5 next steps, each with:
-- text: the message the user would send NEXT, written AS AN INSTRUCTION TO THE AGENT, ready to send verbatim. Address the agent directly in the imperative (e.g. "Add tests for the error path in X", "Refactor Y to Z"). Do NOT phrase it as advice to the user (never "You could...", "Consider...", "The user should...").
+- text: the message the user would send NEXT, written AS AN INSTRUCTION TO THE AGENT, ready to send verbatim. Address the agent directly in the imperative (e.g. "Add error-path tests for X", "Refactor Y to Z"). Do NOT phrase it as advice to the user (never "You could...", "Consider...", "The user should..."). MAX 10 WORDS — terse, like a button label.
 - confidence: an integer 0-100 estimating how safe it would be for the agent to carry out this instruction automatically, without the user reviewing it first. High (80-100) = obvious, low-risk, hard to get wrong. Low (0-40) = ambiguous, destructive, or needs a human decision.
 
 Rules:
 - The FIRST suggestion MUST be the single best recommended next step.
 - Make the rest DIVERSE, not variations of the first. Cover different angles, e.g.: one that pushes the original goal forward, one that goes deeper / hardens what's there (tests, edge cases, refactor), and one more lateral or out-of-the-box idea the user may not have considered.
-- Keep each \`text\` short and specific.
+- Keep each \`text\` to AT MOST 10 words — short, specific, no trailing detail.
 - If the work looks complete, still suggest wrap-up steps (e.g. review, test, commit).`
 
 /** Default prompt for resolving git conflicts */
