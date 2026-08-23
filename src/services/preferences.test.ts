@@ -1452,46 +1452,10 @@ describe('preferences service', () => {
     )
   })
 
-  describe('AppearancePane finished session animation', () => {
-    it('toggles the finished session animation preference', async () => {
-      const { invoke } = await import('@/lib/transport')
-      let storedPreferences = {
-        ...defaultPreferences,
-        finished_session_animation_enabled: true,
-      }
-      vi.mocked(invoke).mockImplementation(async (command, args) => {
-        if (command === 'load_preferences') return storedPreferences
-        if (command === 'patch_preferences') {
-          storedPreferences = {
-            ...storedPreferences,
-            ...(args as { patch: Partial<AppPreferences> }).patch,
-          }
-          return undefined
-        }
-        throw new Error(`Unexpected command ${command}`)
-      })
-
-      const user = userEvent.setup()
-      render(
-        createElement(
-          QueryClientProvider,
-          { client: queryClient },
-          createElement(AppearancePane)
-        )
-      )
-
-      const switchEl = await screen.findByRole('switch', {
-        name: 'Finished session animation',
-      })
-      expect(switchEl).toHaveAttribute('aria-checked', 'true')
-
-      await user.click(switchEl)
-
-      await waitFor(() => expect(switchEl).toHaveAttribute('aria-checked', 'false'))
-      expect(invoke).not.toHaveBeenCalledWith('patch_preferences', expect.anything())
-      expect(switchEl).toHaveAttribute('aria-checked', 'false')
-    })
-  })
+  // [STRAJK FORK] Upstream's finished-session-animation switch is not carried:
+  // lifting the session header into the titlebar band removed that Appearance
+  // control. The preference key survives only so older prefs still deserialize
+  // (see finished_session_animation_enabled in types/preferences.ts).
 
   describe('AppearancePane window vibrancy', () => {
     it('stores window vibrancy locally and applies it to the native window', async () => {
