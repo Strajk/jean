@@ -440,6 +440,13 @@ pub async fn dispatch_command(
                     .await?;
             to_value(result)
         }
+        "read_git_file" => {
+            let worktree_path: String = field(&args, "worktreePath", "worktree_path")?;
+            let file_path: String = field(&args, "filePath", "file_path")?;
+            let git_ref: Option<String> = field_opt(&args, "gitRef", "git_ref")?;
+            let result = crate::projects::read_git_file(worktree_path, file_path, git_ref).await?;
+            to_value(result)
+        }
         "get_commit_history" => {
             let worktree_path: String = field(&args, "worktreePath", "worktree_path")?;
             let branch: Option<String> = field_opt(&args, "branch", "branch")?;

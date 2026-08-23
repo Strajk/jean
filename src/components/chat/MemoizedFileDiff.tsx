@@ -4,6 +4,7 @@ import { FileDiff } from '@pierre/diffs/react'
 import type {
   SelectedLineRange,
   DiffLineAnnotation,
+  FileDiffContentsLoader,
   FileDiffMetadata,
 } from '@pierre/diffs'
 import type { EditorOptions } from '@pierre/diffs/edit'
@@ -41,10 +42,12 @@ export interface MemoizedFileDiffProps {
   syntaxThemeLight: SyntaxTheme
   diffStyle: 'split' | 'unified'
   enableLineSelection?: boolean
-  /** Enable Pierre edit mode on the new-file side (default true). */
+  /** Enable Pierre edit mode on the new-file side. Default false (read-only). */
   edit?: boolean
   /** Editor callbacks (e.g. onChange) when edit is enabled. */
   editorOptions?: EditorOptions<DiffComment>
+  /** Hydrate partial patches with full old/new file contents (hunk expansion + edit). */
+  loadDiffFiles?: FileDiffContentsLoader
   onLineSelected: (range: SelectedLineRange | null) => void
   onRemoveComment: (id: string) => void
 }
@@ -78,8 +81,9 @@ export const MemoizedFileDiff = memo(
     syntaxThemeLight,
     diffStyle,
     enableLineSelection: enableLineSelectionProp = true,
-    edit = true,
+    edit = false,
     editorOptions,
+    loadDiffFiles,
     onLineSelected,
     onRemoveComment,
   }: MemoizedFileDiffProps) {
@@ -96,6 +100,7 @@ export const MemoizedFileDiff = memo(
         enableLineSelection: enableLineSelectionProp,
         onLineSelected,
         disableFileHeader: true, // We render file info in sidebar
+        loadDiffFiles,
         unsafeCSS: PIERRE_UNSAFE_CSS,
       }),
       [
@@ -105,6 +110,7 @@ export const MemoizedFileDiff = memo(
         diffStyle,
         enableLineSelectionProp,
         onLineSelected,
+        loadDiffFiles,
       ]
     )
 
@@ -263,6 +269,7 @@ export const MemoizedFileDiff = memo(
       prevProps.diffStyle === nextProps.diffStyle &&
       prevProps.edit === nextProps.edit &&
       prevProps.editorOptions === nextProps.editorOptions &&
+      prevProps.loadDiffFiles === nextProps.loadDiffFiles &&
       prevProps.onLineSelected === nextProps.onLineSelected &&
       prevProps.onRemoveComment === nextProps.onRemoveComment
     )

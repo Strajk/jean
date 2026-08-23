@@ -7110,8 +7110,29 @@ pub async fn write_file_content(path: String, content: String) -> Result<(), Str
         ));
     }
 
-    // Write the file content
-    std::fs::write(&file_path, &content).map_err(|e| format!("Failed to write file: {e}"))
+    // Write to a sibling temp file then rename so a crash cannot leave a
+    // truncated destination. On Windows, rename does not replace.
+    let file_name = file_path
+        .file_name()
+        .ok_or_else(|| format!("Invalid file path: {path}"))?;
+    let tmp_path = file_path.with_file_name(format!(
+        ".{}.jean-{}.tmp",
+        file_name.to_string_lossy(),
+        Uuid::new_v4()
+    ));
+    std::fs::write(&tmp_path, &content).map_err(|e| format!("Failed to write file: {e}"))?;
+    let rename_result = std::fs::rename(&tmp_path, &file_path).or_else(|err| {
+        if err.kind() == std::io::ErrorKind::AlreadyExists {
+            std::fs::remove_file(&file_path).and_then(|_| std::fs::rename(&tmp_path, &file_path))
+        } else {
+            Err(err)
+        }
+    });
+    if let Err(err) = rename_result {
+        let _ = std::fs::remove_file(&tmp_path);
+        return Err(format!("Failed to write file: {err}"));
+    }
+    Ok(())
 }
 
 /// Expand `~` / `~/…` / `~\…` to the current user's home directory.

@@ -16,6 +16,7 @@ import {
   getRemotePollInterval,
   triggerImmediateRemotePoll,
   getGitDiff,
+  readGitFile,
   useGitStatus,
   useAppFocusTracking,
   useWorktreePolling,
@@ -384,6 +385,27 @@ describe('git-status service', () => {
       await expect(getGitDiff('/path', 'uncommitted')).rejects.toThrow(
         'Git diff only available in Tauri'
       )
+    })
+  })
+
+  describe('readGitFile', () => {
+    it('calls invoke with HEAD by default', async () => {
+      mockInvoke.mockResolvedValueOnce('committed\n')
+
+      const result = await readGitFile('/path/to/repo', 'src/a.ts')
+
+      expect(result).toBe('committed\n')
+      expect(mockInvoke).toHaveBeenCalledWith('read_git_file', {
+        worktreePath: '/path/to/repo',
+        filePath: 'src/a.ts',
+        gitRef: 'HEAD',
+      })
+    })
+
+    it('returns null when the path is not in HEAD', async () => {
+      mockInvoke.mockResolvedValueOnce(null)
+
+      await expect(readGitFile('/path/to/repo', 'new.ts')).resolves.toBeNull()
     })
   })
 

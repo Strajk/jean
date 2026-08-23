@@ -7296,6 +7296,19 @@ pub async fn get_git_diff(
     )
 }
 
+/// Read a text file as committed at `git_ref` (HEAD only).
+///
+/// `None` means the path is not in that ref (new/untracked, or no commits yet).
+pub async fn read_git_file(
+    worktree_path: String,
+    file_path: String,
+    git_ref: Option<String>,
+) -> Result<Option<String>, String> {
+    let git_ref = git_ref.unwrap_or_else(|| "HEAD".to_string());
+    log::trace!("Reading {git_ref}:{file_path} in {worktree_path}");
+    super::git_status::read_git_file(&worktree_path, &file_path, &git_ref)
+}
+
 /// Get paginated commit history for a branch
 pub async fn get_commit_history(
     worktree_path: String,

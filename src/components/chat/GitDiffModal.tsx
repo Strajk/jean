@@ -20,6 +20,7 @@ import {
   History,
   MessageSquarePlus,
   Pencil,
+  Save,
   X,
   Search,
   Undo2,
@@ -39,6 +40,7 @@ import {
   type DiffLineAnnotation,
   type FileDiffMetadata,
 } from '@pierre/diffs'
+import type { EditorOptions } from '@pierre/diffs/edit'
 import {
   Dialog,
   DialogContent,
@@ -67,8 +69,16 @@ import {
   revertFile,
   triggerImmediateGitPoll,
 } from '@/services/git-status'
+import {
+  canEditUncommittedDiffFile,
+  loadUncommittedDiffFiles,
+  needsDiffHydration,
+  saveUncommittedDiffFile,
+} from '@/lib/uncommitted-diff-edit'
+import { isNativeApp } from '@/lib/environment'
 import { startCommitJob } from '@/services/commit-jobs'
 import { dismissibleToast } from '@/lib/dismissible-toast'
+import { toast } from 'sonner'
 import { resolveMagicPromptProvider } from '@/types/preferences'
 import {
   ContextMenu,
@@ -221,6 +231,15 @@ const DIFF_TYPE_SHORTCUTS: Record<DiffType, string> = {
 }
 
 const COMMIT_SHORTCUT_LABEL = '⌘↵'
+const SAVE_SHORTCUT_LABEL = '⌘S'
+
+type UnsavedAction =
+  | { type: 'close' }
+  | { type: 'select-file'; fileName: string }
+  | { type: 'switch-tab'; tab: DiffType }
+  | { type: 'refresh' }
+  | { type: 'commit' }
+  | { type: 'revert'; fileName: string; fileStatus: string }
 
 function isEditableKeyboardTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false
@@ -659,6 +678,37 @@ export function GitDiffModal({
   } | null>(null)
   const [isReverting, setIsReverting] = useState(false)
 
+  // Uncommitted FileDiff edit session (new-file side only)
+  const [isDirty, setIsDirty] = useState(false)
+  const [isSaving, setIsSaving] = useState(false)
+  const [editorEpoch, setEditorEpoch] = useState(0)
+  const [unsavedAction, setUnsavedAction] = useState<UnsavedAction | null>(null)
+  const [readyToEditPath, setReadyToEditPath] = useState<string | null>(null)
+  const dirtyRef = useRef(false)
+  const baselineRef = useRef<string | null>(null)
+  const pendingContentsRef = useRef<string | null>(null)
+  const pendingPathRef = useRef<string | null>(null)
+  const selectedFileIndexRef = useRef(0)
+
+  const resetEditSession = useCallback(() => {
+    dirtyRef.current = false
+    baselineRef.current = null
+    pendingContentsRef.current = null
+    pendingPathRef.current = null
+    setReadyToEditPath(null)
+    setIsDirty(false)
+    setUnsavedAction(null)
+  }, [])
+
+  const seedBaseline = useCallback((path: string, contents: string) => {
+    baselineRef.current = contents
+    pendingContentsRef.current = contents
+    pendingPathRef.current = path
+    dirtyRef.current = false
+    setIsDirty(false)
+    setReadyToEditPath(path)
+  }, [])
+
   const scrollDiffViewer = useCallback((direction: 'up' | 'down') => {
     const container = scrollContainerRef.current
     if (!container) return
@@ -684,9 +734,12 @@ export function GitDiffModal({
   }, [theme])
 
   const loadDiff = useCallback(
-    async (request: DiffRequest, isRefresh = false) => {
+    async (
+      request: DiffRequest,
+      isRefresh = false
+    ): Promise<GitDiff | null> => {
       if (request.type !== 'uncommitted' && request.type !== 'branch') {
-        return
+        return null
       }
       setIsLoading(true)
       setError(null)
@@ -711,8 +764,10 @@ export function GitDiffModal({
         if (request.type === 'branch') setCachedBranchStats(stats)
         else if (request.type === 'uncommitted')
           setCachedUncommittedStats(stats)
+        return result
       } catch (err) {
         setError(err instanceof Error ? err.message : String(err))
+        return null
       } finally {
         setIsLoading(false)
       }
@@ -781,6 +836,8 @@ export function GitDiffModal({
         revertTarget.fileName,
         revertTarget.fileStatus
       )
+      resetEditSession()
+      setEditorEpoch(e => e + 1)
       // Refresh diff to reflect reverted file (revert only available in diff tabs)
       if (activeDiffType === 'uncommitted' || activeDiffType === 'branch') {
         await loadDiff({ ...diffRequest, type: activeDiffType }, true)
@@ -793,7 +850,7 @@ export function GitDiffModal({
       setIsReverting(false)
       setRevertTarget(null)
     }
-  }, [revertTarget, diffRequest, activeDiffType, loadDiff])
+  }, [revertTarget, diffRequest, activeDiffType, loadDiff, resetEditSession])
 
   useEffect(() => {
     if (diffRequest) {
@@ -826,11 +883,13 @@ export function GitDiffModal({
       setShowMobileSidebar(false)
       setCachedBranchStats(null)
       setCachedUncommittedStats(null)
+      resetEditSession()
+      setEditorEpoch(0)
       if (switchTimeoutRef.current) {
         clearTimeout(switchTimeoutRef.current)
       }
     }
-  }, [diffRequest, loadDiff])
+  }, [diffRequest, loadDiff, resetEditSession])
 
   // Store line selection callbacks per file to maintain stable references
   const lineSelectedCallbacksRef = useRef(
@@ -1082,6 +1141,10 @@ export function GitDiffModal({
       ? filteredFiles[selectedFileIndex]
       : null
 
+  useEffect(() => {
+    selectedFileIndexRef.current = selectedFileIndex
+  }, [selectedFileIndex])
+
   // Check if there are any files to display
   const hasFiles = flattenedFiles.length > 0
 
@@ -1090,6 +1153,124 @@ export function GitDiffModal({
     !!diff &&
     filteredFiles.length > 0 &&
     !isCommitting
+
+  const backendFileByPath = useMemo(() => {
+    const map = new Map<string, GitDiff['files'][number]>()
+    for (const file of diff?.files ?? []) {
+      map.set(file.path, file)
+    }
+    return map
+  }, [diff?.files])
+
+  const isEditableUncommittedFile =
+    activeDiffType === 'uncommitted' &&
+    !!selectedFile &&
+    canEditUncommittedDiffFile(
+      selectedFile.fileDiff,
+      backendFileByPath.get(selectedFile.fileName)
+    )
+
+  const canEditSelectedFile =
+    isEditableUncommittedFile &&
+    !!selectedFile &&
+    readyToEditPath === selectedFile.fileName
+
+  const loadDiffFiles = useMemo(() => {
+    if (!diffRequest || !isEditableUncommittedFile || !selectedFile) {
+      return undefined
+    }
+    if (!needsDiffHydration(selectedFile.fileDiff.type)) return undefined
+    const worktreePath = diffRequest.worktreePath
+    return async (fileDiff: FileDiffMetadata) => {
+      try {
+        const loaded = await loadUncommittedDiffFiles(worktreePath, fileDiff)
+        seedBaseline(loaded.newFile.name, loaded.newFile.contents)
+        return loaded
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err)
+        toast.error(`Cannot edit ${fileDiff.name}: ${message}`)
+        throw err
+      }
+    }
+  }, [diffRequest, isEditableUncommittedFile, seedBaseline, selectedFile])
+
+  useEffect(() => {
+    if (!diffRequest || !selectedFile || !isEditableUncommittedFile) return
+    if (needsDiffHydration(selectedFile.fileDiff.type)) return
+
+    const path = selectedFile.fileName
+    const fileDiff = selectedFile.fileDiff
+    const worktreePath = diffRequest.worktreePath
+    let cancelled = false
+    void loadUncommittedDiffFiles(worktreePath, fileDiff)
+      .then(loaded => {
+        if (cancelled) return
+        seedBaseline(loaded.newFile.name, loaded.newFile.contents)
+      })
+      .catch(err => {
+        if (cancelled) return
+        const message = err instanceof Error ? err.message : String(err)
+        toast.error(`Cannot edit ${path}: ${message}`)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [diffRequest, isEditableUncommittedFile, seedBaseline, selectedFile])
+
+  const editorOptions = useMemo((): EditorOptions<DiffComment> => {
+    return {
+      persistState: false,
+      onChange: nextFile => {
+        pendingContentsRef.current = nextFile.contents
+        pendingPathRef.current = nextFile.name
+        if (baselineRef.current === null) return
+        const nextDirty = nextFile.contents !== baselineRef.current
+        if (dirtyRef.current !== nextDirty) {
+          dirtyRef.current = nextDirty
+          setIsDirty(nextDirty)
+        }
+      },
+    }
+  }, [])
+
+  const saveCurrentFile = useCallback(async (): Promise<boolean> => {
+    if (!diffRequest) return false
+    if (!dirtyRef.current) return true
+    const contents = pendingContentsRef.current
+    const relativePath = pendingPathRef.current ?? selectedFile?.fileName
+    if (contents === null || !relativePath) return false
+
+    setIsSaving(true)
+    try {
+      await saveUncommittedDiffFile(
+        diffRequest.worktreePath,
+        relativePath,
+        contents
+      )
+      baselineRef.current = contents
+      dirtyRef.current = false
+      setIsDirty(false)
+      setEditorEpoch(e => e + 1)
+      triggerImmediateGitPoll()
+      const result = await loadDiff(
+        { ...diffRequest, type: 'uncommitted' },
+        true
+      )
+      if (result && !result.files.some(file => file.path === relativePath)) {
+        selectedFileIndexRef.current = 0
+        setSelectedFileIndex(0)
+        setReadyToEditPath(null)
+      }
+      toast.success('File saved')
+      return true
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err)
+      toast.error(`Failed to save: ${message}`)
+      return false
+    } finally {
+      setIsSaving(false)
+    }
+  }, [diffRequest, selectedFile?.fileName, loadDiff])
 
   // Vim-style quick focus for the file filter. Keep it scoped to the diff
   // modal and preserve normal typing/selection behavior.
@@ -1132,7 +1313,7 @@ export function GitDiffModal({
   // Commit selected (or all) uncommitted files with Cmd+Enter from the diff modal.
   // Preserve normal copy behavior while typing or when any text is selected.
   const onCommitFromDiffKey = useEffectEvent(() => {
-    handleCommitFromDiff()
+    requestCommitFromDiff()
   })
 
   useEffect(() => {
@@ -1201,26 +1382,66 @@ export function GitDiffModal({
 
   // Handle file selection from sidebar
   // Use transition to keep sidebar responsive while diff renders
-  const handleSelectFile = useCallback((index: number) => {
-    // Clear any pending timeout
-    if (switchTimeoutRef.current) {
-      clearTimeout(switchTimeoutRef.current)
+  const handleSelectFile = useCallback(
+    (index: number) => {
+      // Clear any pending timeout
+      if (switchTimeoutRef.current) {
+        clearTimeout(switchTimeoutRef.current)
+      }
+
+      selectedFileIndexRef.current = index
+      resetEditSession()
+      setSelectedRange(null)
+      setShowCommentInput(false)
+      setIsSwitching(true)
+      setShowMobileSidebar(false)
+
+      startTransition(() => {
+        setSelectedFileIndex(index)
+      })
+
+      // Ensure minimum visible duration of 150ms for visual feedback
+      switchTimeoutRef.current = setTimeout(() => {
+        setIsSwitching(false)
+      }, 150)
+    },
+    [resetEditSession]
+  )
+
+  const confirmIfDirty = useCallback(
+    (action: UnsavedAction, run: () => void) => {
+      if (!dirtyRef.current) {
+        run()
+        return
+      }
+      setUnsavedAction(action)
+    },
+    []
+  )
+
+  const requestSelectFile = useCallback(
+    (index: number) => {
+      const file = filteredFiles[index]
+      if (!file) return
+      if (index === selectedFileIndexRef.current) return
+      confirmIfDirty({ type: 'select-file', fileName: file.fileName }, () =>
+        handleSelectFile(index)
+      )
+    },
+    [confirmIfDirty, filteredFiles, handleSelectFile]
+  )
+
+  const onSelectFileKey = useEffectEvent((index: number) => {
+    requestSelectFile(index)
+  })
+
+  const onRevertFileKey = useEffectEvent(
+    (fileName: string, fileStatus: string) => {
+      confirmIfDirty({ type: 'revert', fileName, fileStatus }, () =>
+        setRevertTarget({ fileName, fileStatus })
+      )
     }
-
-    setSelectedRange(null)
-    setShowCommentInput(false)
-    setIsSwitching(true)
-    setShowMobileSidebar(false)
-
-    startTransition(() => {
-      setSelectedFileIndex(index)
-    })
-
-    // Ensure minimum visible duration of 150ms for visual feedback
-    switchTimeoutRef.current = setTimeout(() => {
-      setIsSwitching(false)
-    }, 150)
-  }, [])
+  )
 
   // Keyboard navigation for file list
   useEffect(() => {
@@ -1239,39 +1460,24 @@ export function GitDiffModal({
 
       if (e.key === 'ArrowDown' || e.key === 'j') {
         e.preventDefault()
-        if (switchTimeoutRef.current) clearTimeout(switchTimeoutRef.current)
-        setSelectedRange(null)
-        setShowCommentInput(false)
-        setIsSwitching(true)
-        startTransition(() => {
-          setSelectedFileIndex(i => Math.min(i + 1, filteredFiles.length - 1))
-        })
-        switchTimeoutRef.current = setTimeout(() => setIsSwitching(false), 150)
+        onSelectFileKey(
+          Math.min(selectedFileIndexRef.current + 1, filteredFiles.length - 1)
+        )
       } else if (e.key === 'Backspace' && activeDiffType === 'uncommitted') {
         e.preventDefault()
-        const file = filteredFiles[selectedFileIndex]
+        const file = filteredFiles[selectedFileIndexRef.current]
         if (file) {
-          setRevertTarget({
-            fileName: file.fileName,
-            fileStatus: diffTypeToStatus(file.fileDiff.type),
-          })
+          onRevertFileKey(file.fileName, diffTypeToStatus(file.fileDiff.type))
         }
       } else if (e.key === ' ' && activeDiffType === 'uncommitted') {
         e.preventDefault()
-        const file = filteredFiles[selectedFileIndex]
+        const file = filteredFiles[selectedFileIndexRef.current]
         if (file) {
           useUIStore.getState().toggleGitDiffSelectedFile(file.fileName)
         }
       } else if (e.key === 'ArrowUp' || e.key === 'k') {
         e.preventDefault()
-        if (switchTimeoutRef.current) clearTimeout(switchTimeoutRef.current)
-        setSelectedRange(null)
-        setShowCommentInput(false)
-        setIsSwitching(true)
-        startTransition(() => {
-          setSelectedFileIndex(i => Math.max(i - 1, 0))
-        })
-        switchTimeoutRef.current = setTimeout(() => setIsSwitching(false), 150)
+        onSelectFileKey(Math.max(selectedFileIndexRef.current - 1, 0))
       }
     }
 
@@ -1328,7 +1534,9 @@ export function GitDiffModal({
   const handleSwitchDiffType = useCallback(
     (type: DiffType) => {
       if (!diffRequest || type === activeDiffType) return
+      resetEditSession()
       setActiveDiffType(type)
+      selectedFileIndexRef.current = 0
       setSelectedFileIndex(0)
       setFileFilter('')
       setSelectedRange(null)
@@ -1339,13 +1547,131 @@ export function GitDiffModal({
         loadDiff({ ...diffRequest, type }, false)
       }
     },
-    [diffRequest, activeDiffType, loadDiff]
+    [diffRequest, activeDiffType, loadDiff, resetEditSession]
   )
+
+  const requestSwitchDiffType = useCallback(
+    (type: DiffType) => {
+      if (type === activeDiffType) return
+      confirmIfDirty({ type: 'switch-tab', tab: type }, () =>
+        handleSwitchDiffType(type)
+      )
+    },
+    [activeDiffType, confirmIfDirty, handleSwitchDiffType]
+  )
+
+  const requestClose = useCallback(() => {
+    confirmIfDirty({ type: 'close' }, onClose)
+  }, [confirmIfDirty, onClose])
+
+  const requestRefresh = useCallback(() => {
+    if (
+      !diffRequest ||
+      activeDiffType === 'commits' ||
+      activeDiffType === 'checkpoints'
+    ) {
+      return
+    }
+    confirmIfDirty({ type: 'refresh' }, () => {
+      loadDiff({ ...diffRequest, type: activeDiffType }, true)
+    })
+  }, [activeDiffType, confirmIfDirty, diffRequest, loadDiff])
+
+  const requestCommitFromDiff = useCallback(() => {
+    confirmIfDirty({ type: 'commit' }, () => {
+      void handleCommitFromDiff()
+    })
+  }, [confirmIfDirty, handleCommitFromDiff])
+
+  const runUnsavedAction = useCallback(
+    (action: UnsavedAction) => {
+      switch (action.type) {
+        case 'close':
+          onClose()
+          break
+        case 'select-file': {
+          const index = filteredFiles.findIndex(
+            file => file.fileName === action.fileName
+          )
+          if (index >= 0) handleSelectFile(index)
+          break
+        }
+        case 'revert':
+          setRevertTarget({
+            fileName: action.fileName,
+            fileStatus: action.fileStatus,
+          })
+          break
+        case 'switch-tab':
+          handleSwitchDiffType(action.tab)
+          break
+        case 'refresh':
+          if (
+            diffRequest &&
+            (activeDiffType === 'uncommitted' || activeDiffType === 'branch')
+          ) {
+            loadDiff({ ...diffRequest, type: activeDiffType }, true)
+          }
+          break
+        case 'commit':
+          void handleCommitFromDiff()
+          break
+      }
+    },
+    [
+      activeDiffType,
+      diffRequest,
+      filteredFiles,
+      handleCommitFromDiff,
+      handleSelectFile,
+      handleSwitchDiffType,
+      loadDiff,
+      onClose,
+    ]
+  )
+
+  const handleUnsavedSave = useCallback(async () => {
+    const action = unsavedAction
+    const ok = await saveCurrentFile()
+    if (!ok) return
+    setUnsavedAction(null)
+    if (action) runUnsavedAction(action)
+  }, [runUnsavedAction, saveCurrentFile, unsavedAction])
+
+  const handleUnsavedDiscard = useCallback(() => {
+    const action = unsavedAction
+    resetEditSession()
+    setEditorEpoch(e => e + 1)
+    if (action) runUnsavedAction(action)
+  }, [resetEditSession, runUnsavedAction, unsavedAction])
+
+  // Cmd/Ctrl+S saves the current uncommitted file. Steal the chord from the
+  // session-label shortcut while this modal is open.
+  useEffect(() => {
+    if (!diffRequest || activeDiffType !== 'uncommitted') return
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (!eventMatchesShortcut(e, 'mod+s')) return
+      if (!canEditSelectedFile || !dirtyRef.current || isSaving) return
+      e.preventDefault()
+      e.stopPropagation()
+      void saveCurrentFile()
+    }
+
+    document.addEventListener('keydown', handleKeyDown, true)
+    return () => document.removeEventListener('keydown', handleKeyDown, true)
+  }, [
+    activeDiffType,
+    canEditSelectedFile,
+    diffRequest,
+    isSaving,
+    saveCurrentFile,
+  ])
 
   // Keyboard shortcuts for switching diff tabs
   const onSwitchDiffTypeKey = useEffectEvent(
     (shortcutType: 'uncommitted' | 'branch' | 'commits' | 'checkpoints') => {
-      handleSwitchDiffType(shortcutType)
+      requestSwitchDiffType(shortcutType)
     }
   )
 
@@ -1405,7 +1731,10 @@ export function GitDiffModal({
 
   return (
     <>
-      <Dialog open={!!diffRequest} onOpenChange={open => !open && onClose()}>
+      <Dialog
+        open={!!diffRequest}
+        onOpenChange={open => !open && requestClose()}
+      >
         <DialogContent
           ref={dialogContentRef}
           showCloseButton={false}
@@ -1427,9 +1756,11 @@ export function GitDiffModal({
             if (showCommentInput) {
               e.preventDefault()
               handleCancelComment()
+            } else if (unsavedAction) {
+              e.preventDefault()
             } else {
               e.preventDefault()
-              onClose()
+              requestClose()
             }
           }}
         >
@@ -1439,7 +1770,7 @@ export function GitDiffModal({
                 <div className="flex w-full min-w-0 items-center bg-muted rounded-lg p-1 sm:w-auto sm:shrink">
                   <button
                     type="button"
-                    onClick={() => handleSwitchDiffType('uncommitted')}
+                    onClick={() => requestSwitchDiffType('uncommitted')}
                     className={cn(
                       'flex flex-1 items-center justify-center gap-1.5 px-2 py-1 rounded-md text-xs font-medium transition-colors sm:flex-none sm:shrink-0 sm:px-3',
                       activeDiffType === 'uncommitted'
@@ -1457,7 +1788,7 @@ export function GitDiffModal({
                   </button>
                   <button
                     type="button"
-                    onClick={() => handleSwitchDiffType('branch')}
+                    onClick={() => requestSwitchDiffType('branch')}
                     className={cn(
                       'flex flex-1 items-center justify-center gap-1.5 px-2 py-1 rounded-md text-xs font-medium transition-colors sm:flex-none sm:shrink-0 sm:px-3',
                       activeDiffType === 'branch'
@@ -1475,7 +1806,7 @@ export function GitDiffModal({
                   </button>
                   <button
                     type="button"
-                    onClick={() => handleSwitchDiffType('commits')}
+                    onClick={() => requestSwitchDiffType('commits')}
                     className={cn(
                       'flex flex-1 items-center justify-center gap-1.5 px-2 py-1 rounded-md text-xs font-medium transition-colors sm:flex-none sm:shrink-0 sm:px-3',
                       activeDiffType === 'commits'
@@ -1491,7 +1822,7 @@ export function GitDiffModal({
                   </button>
                   <button
                     type="button"
-                    onClick={() => handleSwitchDiffType('checkpoints')}
+                    onClick={() => requestSwitchDiffType('checkpoints')}
                     className={cn(
                       'flex flex-1 items-center justify-center gap-1.5 px-2 py-1 rounded-md text-xs font-medium transition-colors sm:flex-none sm:shrink-0 sm:px-3',
                       activeDiffType === 'checkpoints'
@@ -1573,6 +1904,40 @@ export function GitDiffModal({
                 </div>
               )}
               {activeDiffType === 'uncommitted' &&
+                canEditSelectedFile &&
+                isDirty && (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <button
+                        type="button"
+                        disabled={isSaving}
+                        onClick={() => {
+                          void saveCurrentFile()
+                        }}
+                        className="flex h-7 flex-1 items-center justify-center gap-1.5 px-2.5 bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50 rounded-md text-xs font-medium transition-colors sm:flex-none sm:shrink-0 sm:px-3"
+                      >
+                        {isSaving ? (
+                          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+                        ) : (
+                          <Save className="h-3.5 w-3.5 shrink-0" />
+                        )}
+                        <span>Save</span>
+                        {isNativeApp() && (
+                          <Kbd className="hidden h-4 min-w-4 bg-primary-foreground/15 px-1 text-[10px] text-primary-foreground/80 sm:inline-flex">
+                            {SAVE_SHORTCUT_LABEL}
+                          </Kbd>
+                        )}
+                      </button>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      <div className="flex items-center gap-2">
+                        <span>Save file</span>
+                        <Kbd>{SAVE_SHORTCUT_LABEL}</Kbd>
+                      </div>
+                    </TooltipContent>
+                  </Tooltip>
+                )}
+              {activeDiffType === 'uncommitted' &&
                 diff &&
                 filteredFiles.length > 0 && (
                   <Tooltip>
@@ -1580,7 +1945,7 @@ export function GitDiffModal({
                       <button
                         type="button"
                         disabled={isCommitting}
-                        onClick={handleCommitFromDiff}
+                        onClick={requestCommitFromDiff}
                         className="flex h-7 flex-1 items-center justify-center gap-1.5 px-2.5 bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50 rounded-md text-xs font-medium transition-colors sm:flex-none sm:shrink-0 sm:px-3"
                       >
                         {isCommitting ? (
@@ -1628,15 +1993,7 @@ export function GitDiffModal({
                     variant="ghost"
                     size="icon"
                     className="h-7 w-7 shrink-0 p-0"
-                    onClick={() => {
-                      if (
-                        !diffRequest ||
-                        activeDiffType === 'commits' ||
-                        activeDiffType === 'checkpoints'
-                      )
-                        return
-                      loadDiff({ ...diffRequest, type: activeDiffType }, true)
-                    }}
+                    onClick={requestRefresh}
                     disabled={
                       isLoading ||
                       activeDiffType === 'commits' ||
@@ -1650,7 +2007,7 @@ export function GitDiffModal({
                 </TooltipTrigger>
                 <TooltipContent>Refresh diff</TooltipContent>
               </Tooltip>
-              <ModalCloseButton onClick={onClose} />
+              <ModalCloseButton onClick={requestClose} />
             </div>
           </DialogTitle>
           <DialogDescription className="sr-only">
@@ -1804,7 +2161,7 @@ export function GitDiffModal({
                               gitDiffSelectedFiles={gitDiffSelectedFiles}
                               collapsedDirs={collapsedDirs}
                               filterActive={!!fileFilter}
-                              onSelectFile={handleSelectFile}
+                              onSelectFile={requestSelectFile}
                               onToggleDir={handleToggleDir}
                               onSetRevertTarget={setRevertTarget}
                             />
@@ -1821,7 +2178,7 @@ export function GitDiffModal({
                                 <div
                                   key={file.key}
                                   data-index={index}
-                                  onClick={() => handleSelectFile(index)}
+                                  onClick={() => requestSelectFile(index)}
                                   className={cn(
                                     'w-full flex items-center gap-2 px-3 py-2.5 text-left transition-colors cursor-pointer',
                                     'hover:bg-muted/50',
@@ -1923,7 +2280,7 @@ export function GitDiffModal({
                         {selectedFile ? (
                           <div className="px-1">
                             <MemoizedFileDiff
-                              key={selectedFile.key}
+                              key={`${selectedFile.fileName}:${editorEpoch}`}
                               fileDiff={selectedFile.fileDiff}
                               fileName={selectedFile.fileName}
                               rootPath={diffRequest?.worktreePath}
@@ -1946,6 +2303,11 @@ export function GitDiffModal({
                                 'github-light'
                               }
                               diffStyle={diffStyle}
+                              edit={canEditSelectedFile}
+                              editorOptions={
+                                canEditSelectedFile ? editorOptions : undefined
+                              }
+                              loadDiffFiles={loadDiffFiles}
                               onLineSelected={getLineSelectedCallback(
                                 selectedFile.fileName
                               )}
@@ -2041,7 +2403,7 @@ export function GitDiffModal({
                                 gitDiffSelectedFiles={gitDiffSelectedFiles}
                                 collapsedDirs={collapsedDirs}
                                 filterActive={!!fileFilter}
-                                onSelectFile={handleSelectFile}
+                                onSelectFile={requestSelectFile}
                                 onToggleDir={handleToggleDir}
                                 onSetRevertTarget={setRevertTarget}
                               />
@@ -2059,7 +2421,7 @@ export function GitDiffModal({
                                 const fileButton = (
                                   <div
                                     data-index={index}
-                                    onClick={() => handleSelectFile(index)}
+                                    onClick={() => requestSelectFile(index)}
                                     className={cn(
                                       'w-full flex items-center gap-2 px-3 py-2 text-left transition-colors cursor-pointer',
                                       'hover:bg-muted/50',
@@ -2178,7 +2540,7 @@ export function GitDiffModal({
                           {selectedFile ? (
                             <div className="px-2">
                               <MemoizedFileDiff
-                                key={selectedFile.key}
+                                key={`${selectedFile.fileName}:${editorEpoch}`}
                                 fileDiff={selectedFile.fileDiff}
                                 fileName={selectedFile.fileName}
                                 rootPath={diffRequest?.worktreePath}
@@ -2201,6 +2563,13 @@ export function GitDiffModal({
                                   'github-light'
                                 }
                                 diffStyle={diffStyle}
+                                edit={canEditSelectedFile}
+                                editorOptions={
+                                  canEditSelectedFile
+                                    ? editorOptions
+                                    : undefined
+                                }
+                                loadDiffFiles={loadDiffFiles}
                                 onLineSelected={getLineSelectedCallback(
                                   selectedFile.fileName
                                 )}
@@ -2264,6 +2633,50 @@ export function GitDiffModal({
                 </>
               ) : (
                 'Revert'
+              )}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog
+        open={!!unsavedAction}
+        onOpenChange={open => !open && setUnsavedAction(null)}
+      >
+        <AlertDialogContent onKeyDown={e => e.stopPropagation()}>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Unsaved changes</AlertDialogTitle>
+            <AlertDialogDescription>
+              Save edits to{' '}
+              <span className="break-all font-mono font-semibold">
+                {selectedFile?.fileName}
+              </span>{' '}
+              before continuing? Discarding cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isSaving}>Cancel</AlertDialogCancel>
+            <Button
+              variant="outline"
+              disabled={isSaving}
+              onClick={handleUnsavedDiscard}
+            >
+              Discard
+            </Button>
+            <AlertDialogAction
+              disabled={isSaving}
+              onClick={e => {
+                e.preventDefault()
+                void handleUnsavedSave()
+              }}
+            >
+              {isSaving ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Saving...
+                </>
+              ) : (
+                'Save'
               )}
             </AlertDialogAction>
           </AlertDialogFooter>

@@ -987,6 +987,110 @@ fn has_head_commit(repo_path: &str) -> bool {
         .unwrap_or(false)
 }
 
+const GIT_FILE_MAX_BYTES: usize = 10 * 1024 * 1024;
+
+/// Reject absolute paths and `..` so `git show REF:path` cannot escape the repo.
+pub fn validate_repo_relative_path(path: &str) -> Result<(), String> {
+    let trimmed = path.trim();
+    if trimmed.is_empty() {
+        return Err("File path is empty".to_string());
+    }
+    if trimmed.contains('\0') {
+        return Err("Invalid file path".to_string());
+    }
+
+    let normalized = trimmed.replace('\\', "/");
+    let as_path = Path::new(&normalized);
+    if as_path.is_absolute() {
+        return Err("File path must be relative to the repository".to_string());
+    }
+
+    // Windows drive paths (`C:/...`) are absolute on Windows but not always
+    // reported as such when this code is compiled on Unix.
+    let bytes = trimmed.as_bytes();
+    if bytes.len() >= 2 && bytes[1] == b':' && bytes[0].is_ascii_alphabetic() {
+        return Err("File path must be relative to the repository".to_string());
+    }
+
+    for component in as_path.components() {
+        match component {
+            std::path::Component::ParentDir => {
+                return Err("File path must not contain '..'".to_string());
+            }
+            std::path::Component::Prefix(_) | std::path::Component::RootDir => {
+                return Err("File path must be relative to the repository".to_string());
+            }
+            _ => {}
+        }
+    }
+
+    Ok(())
+}
+
+fn git_command(repo_path: &str) -> std::process::Command {
+    let mut cmd = wsl_aware_command("git", Some(Path::new(repo_path)));
+    // Keep git's diagnostics in English so callers can classify them, and
+    // so missing-object checks are not locale-dependent.
+    cmd.env("LC_ALL", "C");
+    cmd.env("GIT_TERMINAL_PROMPT", "0");
+    cmd
+}
+
+/// Read a text file as it exists at `git_ref` (HEAD only).
+///
+/// Returns `Ok(None)` when the path is not in that ref (new/untracked file, or
+/// a repo with no commits). Binary files and oversized blobs error.
+pub fn read_git_file(
+    repo_path: &str,
+    file_path: &str,
+    git_ref: &str,
+) -> Result<Option<String>, String> {
+    validate_repo_relative_path(file_path)?;
+    if git_ref != "HEAD" {
+        return Err("Only HEAD is supported".to_string());
+    }
+
+    if !has_head_commit(repo_path) {
+        return Ok(None);
+    }
+
+    let git_path = file_path.replace('\\', "/");
+    let spec = format!("HEAD:{git_path}");
+
+    // Exit-code existence check — do not parse localized `git show` stderr.
+    let exists = git_command(repo_path)
+        .args(["cat-file", "-e", &spec])
+        .output()
+        .map_err(|e| format!("Failed to run git cat-file: {e}"))?;
+    if !exists.status.success() {
+        return Ok(None);
+    }
+
+    let output = git_command(repo_path)
+        .args(["show", &spec])
+        .output()
+        .map_err(|e| format!("Failed to run git show: {e}"))?;
+
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        return Err(format!("Failed to read {spec}: {stderr}"));
+    }
+
+    if output.stdout.len() > GIT_FILE_MAX_BYTES {
+        return Err(format!(
+            "File too large: {} bytes (max {GIT_FILE_MAX_BYTES} bytes)",
+            output.stdout.len()
+        ));
+    }
+    if output.stdout.contains(&0) {
+        return Err("Binary file".to_string());
+    }
+
+    String::from_utf8(output.stdout)
+        .map(Some)
+        .map_err(|_| "Binary file".to_string())
+}
+
 // ============================================================================
 // Branch Status
 // ============================================================================
@@ -1553,5 +1657,89 @@ mod tests {
         assert_eq!(diff.files[0].path, filename);
         assert_eq!(diff.files[0].status, "untracked");
         assert!(diff.raw_patch.contains(filename));
+    }
+
+    #[test]
+    fn validate_repo_relative_path_rejects_escape() {
+        assert!(validate_repo_relative_path("src/main.rs").is_ok());
+        assert!(validate_repo_relative_path("file with spaces.txt").is_ok());
+        assert!(validate_repo_relative_path("日本語.md").is_ok());
+        assert!(validate_repo_relative_path("").is_err());
+        assert!(validate_repo_relative_path("../secret").is_err());
+        assert!(validate_repo_relative_path("foo/../../etc/passwd").is_err());
+        assert!(validate_repo_relative_path("/etc/passwd").is_err());
+        assert!(validate_repo_relative_path("C:/Windows/notepad.exe").is_err());
+        assert!(validate_repo_relative_path("C:\\Windows\\notepad.exe").is_err());
+    }
+
+    #[test]
+    fn read_git_file_returns_head_contents() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let repo = temp.path();
+        run_test_git(repo, &["init"]);
+        run_test_git(repo, &["config", "user.email", "test@example.com"]);
+        run_test_git(repo, &["config", "user.name", "Test"]);
+        std::fs::write(repo.join("hello.txt"), "committed\n").expect("write");
+        run_test_git(repo, &["add", "."]);
+        run_test_git(repo, &["commit", "-m", "add hello"]);
+        std::fs::write(repo.join("hello.txt"), "dirty\n").expect("modify");
+
+        let contents = read_git_file(repo.to_str().unwrap(), "hello.txt", "HEAD")
+            .expect("read HEAD file")
+            .expect("file exists at HEAD");
+        assert_eq!(contents, "committed\n");
+    }
+
+    #[test]
+    fn read_git_file_returns_none_for_untracked() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let repo = temp.path();
+        run_test_git(repo, &["init"]);
+        run_test_git(repo, &["config", "user.email", "test@example.com"]);
+        run_test_git(repo, &["config", "user.name", "Test"]);
+        std::fs::write(repo.join("tracked.txt"), "ok\n").expect("write");
+        run_test_git(repo, &["add", "."]);
+        run_test_git(repo, &["commit", "-m", "base"]);
+        std::fs::write(repo.join("new.txt"), "untracked\n").expect("write new");
+
+        let contents = read_git_file(repo.to_str().unwrap(), "new.txt", "HEAD")
+            .expect("untracked should not error");
+        assert_eq!(contents, None);
+    }
+
+    #[test]
+    fn read_git_file_returns_none_before_first_commit() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let repo = temp.path();
+        run_test_git(repo, &["init"]);
+        std::fs::write(repo.join("hello.txt"), "hello\n").expect("write");
+
+        let contents = read_git_file(repo.to_str().unwrap(), "hello.txt", "HEAD")
+            .expect("empty repo should not error");
+        assert_eq!(contents, None);
+    }
+
+    #[test]
+    fn read_git_file_rejects_path_escape_and_non_head_ref() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let repo = temp.path().to_str().unwrap();
+        assert!(read_git_file(repo, "../secret", "HEAD").is_err());
+        assert!(read_git_file(repo, "hello.txt", "main").is_err());
+    }
+
+    #[test]
+    fn read_git_file_rejects_binary() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let repo = temp.path();
+        run_test_git(repo, &["init"]);
+        run_test_git(repo, &["config", "user.email", "test@example.com"]);
+        run_test_git(repo, &["config", "user.name", "Test"]);
+        std::fs::write(repo.join("blob.bin"), b"a\0b").expect("write binary");
+        run_test_git(repo, &["add", "."]);
+        run_test_git(repo, &["commit", "-m", "binary"]);
+
+        let err = read_git_file(repo.to_str().unwrap(), "blob.bin", "HEAD")
+            .expect_err("binary should error");
+        assert!(err.to_lowercase().contains("binary"), "got: {err}");
     }
 }

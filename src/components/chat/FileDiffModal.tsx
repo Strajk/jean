@@ -20,11 +20,7 @@ import {
   TooltipTrigger,
   TooltipContent,
 } from '@/components/ui/tooltip'
-import {
-  PierreEditProvider,
-  PIERRE_UNSAFE_CSS,
-  pierreThemePair,
-} from '@/components/ui/pierre-edit'
+import { PIERRE_UNSAFE_CSS, pierreThemePair } from '@/components/ui/pierre-edit'
 
 interface FileDiffModalProps {
   /** Absolute path to the file to show diff for, or null to close */
@@ -297,14 +293,11 @@ export function FileDiffModal({
                     </span>
                   )}
               </div>
-              {/* Diff render — Pierre edit mode for review & correct */}
-              <PierreEditProvider>
-                <FileDiff
-                  fileDiff={matchingFile.fileDiff}
-                  options={fileDiffOptions}
-                  edit
-                />
-              </PierreEditProvider>
+              {/* Read-only: persistence lives in GitDiffModal's uncommitted tab */}
+              <FileDiff
+                fileDiff={matchingFile.fileDiff}
+                options={fileDiffOptions}
+              />
             </div>
           )}
         </div>

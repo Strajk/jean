@@ -687,6 +687,25 @@ export async function revertFile(
   return invoke('revert_file', { worktreePath, filePath, fileStatus })
 }
 
+/**
+ * Read a text file as it exists at a git ref (HEAD only).
+ * `null` means the path is not in that ref (new/untracked, or no commits).
+ */
+export async function readGitFile(
+  worktreePath: string,
+  filePath: string,
+  gitRef: 'HEAD' = 'HEAD'
+): Promise<string | null> {
+  if (!isTauri()) {
+    throw new Error('Git file read only available in Tauri')
+  }
+  return invoke<string | null>('read_git_file', {
+    worktreePath,
+    filePath,
+    gitRef,
+  })
+}
+
 // ============================================================================
 // Query Keys
 // ============================================================================

@@ -12,32 +12,65 @@ vi.mock('@/hooks/use-theme', () => ({
   useTheme: () => ({ theme: 'light' }),
 }))
 
-vi.mock('./MemoizedFileDiff', () => ({
-  MemoizedFileDiff: ({
-    fileName,
-    onLineSelected,
-  }: {
-    fileName: string
-    onLineSelected?: (selection: {
-      start: number
-      end: number
-      side: 'additions'
-    }) => void
-  }) => (
-    <div data-testid="file-diff">
-      {fileName}
-      <button
-        type="button"
-        onClick={() =>
-          onLineSelected?.({ start: 1, end: 1, side: 'additions' })
-        }
-      >
-        Select line
-      </button>
-    </div>
-  ),
-  getStatusColor: () => 'text-blue-500',
-}))
+vi.mock('./MemoizedFileDiff', async () => {
+  const { useEffect } = await import('react')
+  return {
+    MemoizedFileDiff: ({
+      fileName,
+      fileDiff,
+      edit,
+      editorOptions,
+      loadDiffFiles,
+      onLineSelected,
+    }: {
+      fileName: string
+      fileDiff?: unknown
+      edit?: boolean
+      editorOptions?: {
+        onChange?: (file: { name: string; contents: string }) => void
+      }
+      loadDiffFiles?: (fileDiff: unknown) => Promise<unknown>
+      onLineSelected?: (selection: {
+        start: number
+        end: number
+        side: 'additions'
+      }) => void
+    }) => {
+      useEffect(() => {
+        if (!loadDiffFiles || !fileDiff) return
+        void loadDiffFiles(fileDiff).catch(() => undefined)
+      }, [fileDiff, loadDiffFiles])
+
+      return (
+        <div data-testid="file-diff" data-edit={String(edit === true)}>
+          {fileName}
+          <button
+            type="button"
+            onClick={() =>
+              onLineSelected?.({ start: 1, end: 1, side: 'additions' })
+            }
+          >
+            Select line
+          </button>
+          {edit === true && (
+            <button
+              type="button"
+              onClick={() =>
+                editorOptions?.onChange?.({
+                  name: fileName,
+                  contents: 'edited from test',
+                })
+              }
+            >
+              Simulate edit
+            </button>
+          )}
+        </div>
+      )
+    },
+    getStatusColor: () => 'text-blue-500',
+  }
+})
 
 const mockDiff: GitDiff = {
   diff_type: 'uncommitted',
@@ -56,6 +89,15 @@ const mockDiff: GitDiff = {
       is_binary: false,
       hunks: [],
     },
+    {
+      path: 'src/second.ts',
+      old_path: null,
+      status: 'modified',
+      additions: 1,
+      deletions: 0,
+      is_binary: false,
+      hunks: [],
+    },
   ],
 }
 
@@ -63,10 +105,14 @@ vi.mock('@/services/git-status', () => ({
   getGitDiff: vi.fn(async () => mockDiff),
   revertFile: vi.fn(),
   triggerImmediateGitPoll: vi.fn(),
+  readGitFile: vi.fn(async () => 'head contents\n'),
 }))
 
 vi.mock('@/lib/transport', () => ({
-  invoke: vi.fn(),
+  invoke: vi.fn(async (cmd: string) => {
+    if (cmd === 'read_file_content') return 'original from disk'
+    return undefined
+  }),
 }))
 
 function renderGitDiffModal() {
@@ -253,5 +299,103 @@ describe('GitDiffModal diff comment actions', () => {
     const addToPrompt = screen.getByRole('button', { name: /add to prompt/i })
     expect(addToPrompt.className).toContain('bg-primary')
     expect(addToPrompt.className).toContain('text-primary-foreground')
+  })
+})
+
+describe('GitDiffModal uncommitted file editing', () => {
+  beforeEach(() => {
+    globalThis.ResizeObserver = class ResizeObserver {
+      observe = vi.fn()
+      unobserve = vi.fn()
+      disconnect = vi.fn()
+    }
+  })
+
+  it('enables Pierre edit on the uncommitted tab only', async () => {
+    const user = userEvent.setup()
+    renderGitDiffModal()
+
+    await waitFor(() => {
+      expect(screen.getByTestId('file-diff')).toHaveAttribute(
+        'data-edit',
+        'true'
+      )
+    })
+
+    await user.click(screen.getByRole('button', { name: /branch/i }))
+
+    await waitFor(() => {
+      expect(screen.getByTestId('file-diff')).toHaveAttribute(
+        'data-edit',
+        'false'
+      )
+    })
+  })
+
+  it('saves dirty uncommitted edits through write_file_content', async () => {
+    const { invoke } = await import('@/lib/transport')
+    const invokeMock = vi.mocked(invoke)
+    invokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === 'read_file_content') return 'original from disk'
+      return undefined
+    })
+
+    const user = userEvent.setup()
+    renderGitDiffModal()
+
+    await user.click(
+      await screen.findByRole('button', { name: 'Simulate edit' })
+    )
+    expect(
+      await screen.findByRole('button', { name: /save/i })
+    ).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /save/i }))
+
+    await waitFor(() => {
+      expect(invokeMock).toHaveBeenCalledWith('write_file_content', {
+        path: '/tmp/worktree/database/migrations/2026_07_08_105014_add_uuid_to_cloud_init_scripts_table.php',
+        content: 'edited from test',
+      })
+    })
+  })
+
+  it('asks before switching files with unsaved edits', async () => {
+    const user = userEvent.setup()
+    render(
+      <GitDiffModal
+        diffRequest={{
+          type: 'uncommitted',
+          worktreePath: '/tmp/worktree',
+          baseBranch: 'main',
+        }}
+        onClose={vi.fn()}
+      />
+    )
+
+    await user.click(
+      await screen.findByRole('button', { name: 'Simulate edit' })
+    )
+    fireEvent.keyDown(document, { key: 'j' })
+
+    expect(await screen.findByText('Unsaved changes')).toBeInTheDocument()
+  })
+
+  it('keeps edit off when the working-tree file cannot be read', async () => {
+    const { invoke } = await import('@/lib/transport')
+    vi.mocked(invoke).mockRejectedValue(new Error('File too large: 99 bytes'))
+
+    renderGitDiffModal()
+
+    await screen.findByTestId('file-diff')
+    await waitFor(() => {
+      expect(screen.getByTestId('file-diff')).toHaveAttribute(
+        'data-edit',
+        'false'
+      )
+    })
+    expect(
+      screen.queryByRole('button', { name: 'Simulate edit' })
+    ).not.toBeInTheDocument()
   })
 })

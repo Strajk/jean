@@ -106,6 +106,7 @@ export const defaultResponses: Record<string, unknown> = {
   get_remote_poll_interval: 60,
   trigger_immediate_git_poll: null,
   trigger_immediate_remote_poll: null,
+  read_git_file: null,
   fetch_worktrees_status: null,
 
   // MCP
