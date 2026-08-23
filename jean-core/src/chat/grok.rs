@@ -20,6 +20,7 @@ use std::path::Path;
 use std::path::PathBuf;
 use std::process::{Child, ChildStdin, ChildStdout, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::AppHandle;
@@ -1682,6 +1683,77 @@ struct AcpTerminal {
 /// returns JSON-RPC -32601 Method not found.
 pub(crate) const GROK_ACP_INTERJECT_METHOD: &str = "_x.ai/interject";
 
+/// Grok ACP extension that copies a session on disk into a new id.
+///
+/// Same underscore-prefix convention as [`GROK_ACP_INTERJECT_METHOD`]. Bare
+/// `x.ai/session/fork` is Method not found on agent stdio.
+pub(crate) const GROK_ACP_FORK_METHOD: &str = "_x.ai/session/fork";
+const GROK_FORK_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// Resume id to point a Jean fork at. Per-run Grok ids win; session-level is
+/// the OpenCode-style fallback when older runs never persisted one.
+pub(crate) fn grok_session_id_for_fork(
+    last_run: Option<&RunEntry>,
+    session_level: Option<&str>,
+) -> Option<String> {
+    last_run
+        .and_then(|run| run.grok_session_id.clone())
+        .filter(|id| !id.is_empty())
+        .or_else(|| {
+            session_level
+                .map(str::trim)
+                .filter(|id| !id.is_empty())
+                .map(str::to_string)
+        })
+}
+
+/// Inclusive 0-based Grok user-prompt index for `x.ai/session/fork`.
+///
+/// Each Jean Grok run that stored a resume id is one user prompt on Grok's
+/// side. Forking at assistant message N keeps prompts `0..=N-1` of those
+/// runs (`count.saturating_sub(1)`). Non-Grok runs in a mixed session do
+/// not increment the index.
+pub(crate) fn grok_fork_target_prompt_index(kept_runs: &[RunEntry]) -> usize {
+    let grok_turns = kept_runs
+        .iter()
+        .filter(|run| {
+            run.grok_session_id
+                .as_deref()
+                .is_some_and(|id| !id.is_empty())
+        })
+        .count();
+    if grok_turns > 0 {
+        grok_turns.saturating_sub(1)
+    } else {
+        kept_runs.len().saturating_sub(1)
+    }
+}
+
+pub(crate) fn build_grok_fork_params(
+    source_session_id: &str,
+    cwd: &str,
+    target_prompt_index: usize,
+) -> Value {
+    serde_json::json!({
+        "sourceSessionId": source_session_id,
+        "sourceCwd": cwd,
+        "newCwd": cwd,
+        "sessionKind": "fork",
+        "targetPromptIndex": target_prompt_index,
+    })
+}
+
+pub(crate) fn extract_grok_fork_session_id(value: &Value) -> Option<String> {
+    let result = value.get("result").unwrap_or(value);
+    result
+        .get("newSessionId")
+        .or_else(|| result.get("new_session_id"))
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|id| !id.is_empty())
+        .map(str::to_string)
+}
+
 /// Stdin + request-id counter shared so mid-turn `_x.ai/interject` can write
 /// while the prompt loop holds the connection mutex for reading stdout.
 struct GrokAcpWriter {
@@ -3074,6 +3146,172 @@ fn acp_auth_method(init: &Value) -> Option<String> {
         return Some("cached_token".to_string());
     }
     None
+}
+
+fn read_acp_jsonrpc_by_id(
+    rx: &mpsc::Receiver<String>,
+    request_id: i64,
+    deadline: Instant,
+    context: &str,
+) -> Result<Value, String> {
+    loop {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        match rx.recv_timeout(remaining) {
+            Ok(line) => {
+                let Ok(value) = serde_json::from_str::<Value>(line.trim()) else {
+                    continue;
+                };
+                if value.get("id").and_then(Value::as_i64) != Some(request_id) {
+                    continue;
+                }
+                if let Some(error) = value.get("error") {
+                    return Err(format!("Grok ACP {context} failed: {error}"));
+                }
+                return Ok(value);
+            }
+            Err(RecvTimeoutError::Timeout) => {
+                return Err(format!("Grok ACP {context} timed out"));
+            }
+            Err(RecvTimeoutError::Disconnected) => {
+                return Err(format!("Grok ACP exited before {context} completed"));
+            }
+        }
+    }
+}
+
+/// Copy a Grok CLI session truncated at `target_prompt_index` (inclusive) into
+/// a new ACP session id via `_x.ai/session/fork`.
+///
+/// Returns `Ok(None)` when Grok is missing or the copy cannot be completed so
+/// the Jean fork can still proceed (degraded: share the source id).
+pub(crate) fn fork_grok_cli_session(
+    app: &AppHandle,
+    worktree_path: &str,
+    source_session_id: &str,
+    target_prompt_index: usize,
+) -> Result<Option<String>, String> {
+    let cli_path = crate::grok_cli::resolve_cli_binary(app);
+    if !crate::grok_cli::binary_exists(&cli_path) {
+        return Ok(None);
+    }
+
+    let args = build_grok_agent_args(None, Some("plan"), None);
+    let mut child =
+        crate::platform::cli_command(&cli_path.to_string_lossy(), Some(Path::new(worktree_path)))
+            .args(&args)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|e| format!("Failed to spawn Grok ACP for session fork: {e}"))?;
+
+    let mut stdin = match child.stdin.take() {
+        Some(stdin) => stdin,
+        None => {
+            let _ = child.kill();
+            return Err("Failed to open Grok ACP stdin for session fork".to_string());
+        }
+    };
+    let stdout = match child.stdout.take() {
+        Some(stdout) => stdout,
+        None => {
+            let _ = child.kill();
+            return Err("Failed to open Grok ACP stdout for session fork".to_string());
+        }
+    };
+    if let Some(mut stderr) = child.stderr.take() {
+        std::thread::spawn(move || {
+            let mut buf = String::new();
+            let _ = stderr.read_to_string(&mut buf);
+        });
+    }
+
+    let reader = BufReader::new(stdout);
+    let (tx, rx) = mpsc::channel::<String>();
+    std::thread::spawn(move || {
+        for line in reader.lines() {
+            match line {
+                Ok(line) => {
+                    if tx.send(line).is_err() {
+                        break;
+                    }
+                }
+                Err(_) => break,
+            }
+        }
+    });
+
+    let deadline = Instant::now() + GROK_FORK_TIMEOUT;
+    let finish = |mut child: Child| {
+        let _ = child.kill();
+        let _ = child.wait();
+    };
+
+    if send_acp_request(
+        &mut stdin,
+        1,
+        "initialize",
+        serde_json::json!({
+            "protocolVersion": 1,
+            "clientCapabilities": grok_client_capabilities(),
+        }),
+    )
+    .is_err()
+        || stdin.flush().is_err()
+    {
+        finish(child);
+        return Err("Failed to write Grok ACP initialize request".to_string());
+    }
+    let init_value = match read_acp_jsonrpc_by_id(&rx, 1, deadline, "initialize") {
+        Ok(value) => value,
+        Err(error) => {
+            finish(child);
+            return Err(error);
+        }
+    };
+    let Some(init) = init_value.get("result") else {
+        finish(child);
+        return Err("Grok ACP did not return initialize result".to_string());
+    };
+    let Some(method_id) = acp_auth_method(init) else {
+        finish(child);
+        return Err("Run `grok login` first, or set XAI_API_KEY.".to_string());
+    };
+
+    if send_acp_request(
+        &mut stdin,
+        2,
+        "authenticate",
+        serde_json::json!({ "methodId": method_id, "_meta": { "headless": true } }),
+    )
+    .is_err()
+        || stdin.flush().is_err()
+    {
+        finish(child);
+        return Err("Failed to write Grok ACP authenticate request".to_string());
+    }
+    if let Err(error) = read_acp_jsonrpc_by_id(&rx, 2, deadline, "authenticate") {
+        finish(child);
+        return Err(error);
+    }
+
+    let params = build_grok_fork_params(source_session_id, worktree_path, target_prompt_index);
+    if send_acp_request(&mut stdin, 3, GROK_ACP_FORK_METHOD, params).is_err()
+        || stdin.flush().is_err()
+    {
+        finish(child);
+        return Err("Failed to write Grok ACP session fork request".to_string());
+    }
+    let fork_value = match read_acp_jsonrpc_by_id(&rx, 3, deadline, "session fork") {
+        Ok(value) => value,
+        Err(error) => {
+            finish(child);
+            return Err(error);
+        }
+    };
+    finish(child);
+
+    Ok(extract_grok_fork_session_id(&fork_value))
 }
 
 fn selected_permission_option(params: &Value, allow: bool) -> Option<String> {
@@ -5549,6 +5787,138 @@ Ship the feature end-to-end with tests and clear handoff notes for YOLO.
             GROK_ACP_INTERJECT_METHOD.starts_with("_x.ai/"),
             "expected underscore-prefixed xAI ACP extension method"
         );
+    }
+
+    fn run_with_grok_id(id: Option<&str>) -> RunEntry {
+        RunEntry {
+            run_id: "run".into(),
+            user_message_id: "u".into(),
+            user_message: "hi".into(),
+            model: None,
+            execution_mode: None,
+            thinking_level: None,
+            effort_level: None,
+            backend: None,
+            custom_profile_name: None,
+            started_at: 1,
+            ended_at: Some(2),
+            status: crate::chat::types::RunStatus::Completed,
+            assistant_message_id: Some("a".into()),
+            cancelled: false,
+            recovered: false,
+            claude_session_id: None,
+            pid: None,
+            usage: None,
+            codex_thread_id: None,
+            codex_turn_id: None,
+            cursor_chat_id: None,
+            grok_session_id: id.map(str::to_string),
+            kimi_session_id: None,
+            antigravity_session_id: None,
+            checkpoint_id: None,
+        }
+    }
+
+    #[test]
+    fn grok_acp_fork_method_uses_underscore_extension_prefix() {
+        assert_eq!(GROK_ACP_FORK_METHOD, "_x.ai/session/fork");
+        assert!(GROK_ACP_FORK_METHOD.starts_with("_x.ai/"));
+    }
+
+    #[test]
+    fn grok_session_id_for_fork_prefers_last_run_then_session() {
+        let run = run_with_grok_id(Some("run-sid"));
+        assert_eq!(
+            grok_session_id_for_fork(Some(&run), Some("session-sid")).as_deref(),
+            Some("run-sid")
+        );
+        let empty_run = run_with_grok_id(None);
+        assert_eq!(
+            grok_session_id_for_fork(Some(&empty_run), Some("session-sid")).as_deref(),
+            Some("session-sid")
+        );
+        assert_eq!(
+            grok_session_id_for_fork(None, Some("session-sid")).as_deref(),
+            Some("session-sid")
+        );
+        assert_eq!(grok_session_id_for_fork(None, Some("")), None);
+        assert_eq!(grok_session_id_for_fork(None, None), None);
+    }
+
+    #[test]
+    fn grok_fork_target_prompt_index_counts_grok_turns_inclusive() {
+        assert_eq!(grok_fork_target_prompt_index(&[]), 0);
+        assert_eq!(
+            grok_fork_target_prompt_index(&[run_with_grok_id(Some("g"))]),
+            0
+        );
+        assert_eq!(
+            grok_fork_target_prompt_index(&[
+                run_with_grok_id(Some("g")),
+                run_with_grok_id(Some("g")),
+                run_with_grok_id(Some("g")),
+            ]),
+            2
+        );
+        // Mixed-backend history: only Grok turns increment the prompt index.
+        assert_eq!(
+            grok_fork_target_prompt_index(&[
+                run_with_grok_id(None),
+                run_with_grok_id(Some("g")),
+                run_with_grok_id(Some("g")),
+            ]),
+            1
+        );
+    }
+
+    #[test]
+    fn build_grok_fork_params_uses_acp_camel_case_and_inclusive_cut() {
+        let params = build_grok_fork_params("src-sid", "/tmp/wt", 2);
+        assert_eq!(
+            params.get("sourceSessionId").and_then(Value::as_str),
+            Some("src-sid")
+        );
+        assert_eq!(
+            params.get("sourceCwd").and_then(Value::as_str),
+            Some("/tmp/wt")
+        );
+        assert_eq!(
+            params.get("newCwd").and_then(Value::as_str),
+            Some("/tmp/wt")
+        );
+        assert_eq!(
+            params.get("sessionKind").and_then(Value::as_str),
+            Some("fork")
+        );
+        assert_eq!(
+            params.get("targetPromptIndex").and_then(Value::as_u64),
+            Some(2)
+        );
+    }
+
+    #[test]
+    fn extract_grok_fork_session_id_reads_jsonrpc_result() {
+        let wrapped = serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": 3,
+            "result": { "newSessionId": "forked-uuid" }
+        });
+        assert_eq!(
+            extract_grok_fork_session_id(&wrapped).as_deref(),
+            Some("forked-uuid")
+        );
+        let bare = serde_json::json!({ "newSessionId": "bare-id" });
+        assert_eq!(
+            extract_grok_fork_session_id(&bare).as_deref(),
+            Some("bare-id")
+        );
+        let snake = serde_json::json!({ "result": { "new_session_id": "snake-id" } });
+        assert_eq!(
+            extract_grok_fork_session_id(&snake).as_deref(),
+            Some("snake-id")
+        );
+        let empty = serde_json::json!({ "result": { "newSessionId": "" } });
+        assert_eq!(extract_grok_fork_session_id(&empty), None);
     }
 
     #[test]

@@ -1066,7 +1066,7 @@ pub async fn create_session(
 // (and including) the run that produced `message_id`. The new session inherits
 // the source's selected model/mode/thinking/provider so the next message uses
 // the same settings the user had in flight. The CLI session IDs (claude /
-// codex / cursor) of the LAST kept run become the new session's resume
+// codex / cursor / grok) of the LAST kept run become the new session's resume
 // pointers, so when the user sends a follow-up the underlying CLI actually
 // continues from that point — not display-only history.
 //
@@ -1121,7 +1121,7 @@ pub async fn fork_session_at_message(
         })
         .sum();
 
-    // The last kept run carries the per-run CLI session IDs Claude/Codex/Cursor
+    // The last kept run carries the per-run CLI session IDs Claude/Codex/Cursor/Grok
     // assigned at that point. Promoting them to session-level fields lets the
     // next send resume the actual CLI conversation from the fork point.
     let last_run = kept_runs.last().cloned();
@@ -1130,6 +1130,10 @@ pub async fn fork_session_at_message(
     let new_cursor_chat_id = last_run.as_ref().and_then(|r| r.cursor_chat_id.clone());
     // OpenCode tracks session at session-level (not per-run); inherit as-is.
     let new_opencode_session_id = source_metadata.opencode_session_id.clone();
+    let mut new_grok_session_id = super::grok::grok_session_id_for_fork(
+        last_run.as_ref(),
+        source_metadata.grok_session_id.as_deref(),
+    );
 
     let source_dir = get_session_dir(&app, &source_session_id)?;
 
@@ -1139,8 +1143,12 @@ pub async fn fork_session_at_message(
     // shared CLI conversation — their contexts mingle, and concurrent runs
     // interleave writes in one file. Materialize a real CLI-side fork instead:
     // copy the transcript truncated at the fork point under a fresh session
-    // id and point the fork at it. Codex/Cursor/OpenCode pointers are still
-    // shared tip-resumes (no equivalent file-level fork implemented yet).
+    // id and point the fork at it. Grok has an official ACP `x.ai/session/fork`
+    // that copies the CLI session (including compaction) truncated at a
+    // prompt index — without it the Jean fork would show truncated history
+    // but the next send would `session/new` with empty Grok context.
+    // Codex/Cursor/OpenCode pointers are still shared tip-resumes (no
+    // equivalent file-level fork implemented yet).
     if let (Some(source_claude_sid), Some(last)) = (new_claude_session_id.clone(), &last_run) {
         let anchor = super::claude::last_assistant_message_id_in_run_log(
             &source_dir.join(format!("{}.jsonl", last.run_id)),
@@ -1172,6 +1180,40 @@ pub async fn fork_session_at_message(
         }
     }
 
+    if let Some(source_grok_sid) = new_grok_session_id.clone() {
+        let target_prompt_index = super::grok::grok_fork_target_prompt_index(&kept_runs);
+        let grok_fork_app = app.clone();
+        let grok_fork_cwd = worktree_path.clone();
+        let grok_fork_source = source_grok_sid.clone();
+        let grok_fork_result = tokio::task::spawn_blocking(move || {
+            super::grok::fork_grok_cli_session(
+                &grok_fork_app,
+                &grok_fork_cwd,
+                &grok_fork_source,
+                target_prompt_index,
+            )
+        })
+        .await
+        .unwrap_or_else(|e| Err(format!("Grok fork task joined with error: {e}")));
+        match grok_fork_result {
+            Ok(Some(forked_sid)) => {
+                for run in &mut kept_runs {
+                    if run.grok_session_id.as_deref() == Some(source_grok_sid.as_str()) {
+                        run.grok_session_id = Some(forked_sid.clone());
+                    }
+                }
+                log::info!(
+                    "Forked Grok CLI session {source_grok_sid} -> {forked_sid} at prompt {target_prompt_index}"
+                );
+                new_grok_session_id = Some(forked_sid);
+            }
+            Ok(None) => log::warn!(
+                "Fork: Grok CLI session {source_grok_sid} was not copied; fork will share the source Grok session"
+            ),
+            Err(e) => log::warn!("Fork: failed to fork Grok CLI session: {e}"),
+        }
+    }
+
     let backend_for_session = source_metadata.backend.clone();
     let source_name = source_metadata.name.clone();
 
@@ -1194,6 +1236,7 @@ pub async fn fork_session_at_message(
         session.codex_thread_id = new_codex_thread_id.clone();
         session.cursor_chat_id = new_cursor_chat_id.clone();
         session.opencode_session_id = new_opencode_session_id.clone();
+        session.grok_session_id = new_grok_session_id.clone();
         session.message_count = Some(fork_message_count);
         // Genealogy pointer for sidebar/tab adjacency sort: fork clusters
         // immediately after its source. See frontend `sortWithForkAdjacency`.
@@ -1231,6 +1274,7 @@ pub async fn fork_session_at_message(
         m.codex_thread_id = new_codex_thread_id;
         m.cursor_chat_id = new_cursor_chat_id;
         m.opencode_session_id = new_opencode_session_id;
+        m.grok_session_id = new_grok_session_id;
         // Genealogy (set on Session above; reaffirm on metadata for persistence
         // across reloads — update_from_session may not have run yet).
         m.forked_from_session_id = Some(source_session_id.clone());

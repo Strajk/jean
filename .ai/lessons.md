@@ -78,6 +78,17 @@
 - `switch_mode_*` defaults are macOS Cmd+Ctrl on the `switch_model_*` keys.
   Off macOS both mods fold into `mod`, so those chords are not distinct.
 
+## Fork resume IDs must cover every backend that can resume
+
+- `fork_session_at_message` only used to promote Claude/Codex/Cursor/OpenCode
+  pointers. Grok (and other later backends) were dropped, so the Jean fork
+  showed truncated history while the next send started a blank CLI session.
+- When a backend has a native fork/copy (Claude transcript file, Grok
+  `_x.ai/session/fork`), use it and re-point kept runs. Sharing the source
+  resume id is the degraded fallback, not the happy path.
+- Adding a backend means adding it here too: last-run promotion, session
+  metadata, and any CLI-side copy.
+
 ## Register live and history parsers together
 
 - A new streaming backend needs two parser paths: the live response parser and the run-log reconstruction parser.
