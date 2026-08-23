@@ -570,6 +570,9 @@ fn spawn_send(app: &AppHandle, entry: &ScheduleEntry) {
             None,
             None,
             None,
+            // include_recap: None keeps upstream's default (recap on) for
+            // scheduled sends.
+            None,
         )
         .await
         {
