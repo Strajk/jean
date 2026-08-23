@@ -129,17 +129,18 @@ describe('ToolCallInline', () => {
       'php artisan test --compact tests/Unit/DockerStopCo'
     )
     expect(command.closest('.tool-call-row')).toHaveClass('select-none')
+    // [STRAJK FORK] xx-pretty-print-shell-tool renders the expanded command as a
+    // pretty-printed highlighted block, not upstream's plain `$ <cmd>` text, so
+    // the collapsed pill is the only occurrence until the row expands.
     expect(
-      screen.queryByText(
-        '$ php artisan test --compact tests/Unit/DockerStopCo'
-      )
-    ).not.toBeInTheDocument()
+      screen.getAllByText('php artisan test --compact tests/Unit/DockerStopCo')
+    ).toHaveLength(1)
 
     fireEvent.click(command)
 
     expect(
-      screen.getByText('$ php artisan test --compact tests/Unit/DockerStopCo')
-    ).toBeInTheDocument()
+      screen.getAllByText('php artisan test --compact tests/Unit/DockerStopCo')
+    ).toHaveLength(2)
   })
 
   it('opens the file from the icon without expanding the row', () => {
