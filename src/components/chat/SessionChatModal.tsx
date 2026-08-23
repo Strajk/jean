@@ -48,8 +48,6 @@ import {
   useSessions,
   useClearSessionHistory,
   useRenameSession,
-  reconnectNativeCliSession,
-  canReconnectSession,
 } from '@/services/chat'
 import { usePreferences } from '@/services/preferences'
 import {
