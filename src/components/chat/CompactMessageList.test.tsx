@@ -267,6 +267,54 @@ describe('CompactMessageList', () => {
     expect(screen.queryByText('Polling VM.')).not.toBeInTheDocument()
   })
 
+  it('renders follow-up chips next to the surfaced recap instead of burying them in the activity row', () => {
+    renderCompact([
+      message('user-1', 'user', 100, 'make the change'),
+      message(
+        'assistant-1',
+        'assistant',
+        104,
+        'Done.\n\n## Recap\n\nChanged chat UI.\n\n## Follow-ups\n\nDo the recommended trio (smallest change, covers the reported bug)\nDeploy to staging (ready to ship)\n\n<notification-recap>Changed chat UI.</notification-recap>',
+        {
+          tool_calls: [
+            {
+              id: 'tool-1',
+              name: 'FileChange',
+              input: [
+                {
+                  path: 'src/components/chat/CompactMessageList.tsx',
+                  diff: '@@ -1 +1 @@\n-old\n+new\n',
+                },
+              ],
+            },
+          ],
+          content_blocks: [
+            { type: 'tool_use', tool_call_id: 'tool-1' },
+            {
+              type: 'text',
+              text: 'Done.\n\n## Recap\n\nChanged chat UI.\n\n## Follow-ups\n\nDo the recommended trio (smallest change, covers the reported bug)\nDeploy to staging (ready to ship)\n\n<notification-recap>Changed chat UI.</notification-recap>',
+            },
+          ],
+        }
+      ),
+    ])
+
+    expect(screen.getByText('Changed chat UI.')).toBeVisible()
+    expect(
+      screen.getByRole('button', { name: /^Do the recommended trio/ })
+    ).toBeVisible()
+    expect(
+      screen.getByRole('button', { name: /^Deploy to staging/ })
+    ).toBeVisible()
+    expect(screen.queryByText('Follow-ups')).not.toBeInTheDocument()
+    expect(screen.queryByText(/notification-recap/i)).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /1 step/ }))
+    expect(
+      screen.getAllByRole('button', { name: /^Deploy to staging/ })
+    ).toHaveLength(1)
+  })
+
   it('shows edited files after an externally surfaced recap', () => {
     renderCompact([
       message('user-1', 'user', 100, 'make the change'),

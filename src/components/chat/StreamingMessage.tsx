@@ -40,6 +40,8 @@ import { logger } from '@/lib/logger'
 import { MessageThreadContextMenu } from './message-thread-context-menu'
 import { AssistantTextPart } from './assistant-text-part'
 import { usePreferences } from '@/services/preferences'
+import { FollowUps } from './FollowUps'
+import { extractFollowUps, stripFollowUpsFromText } from './follow-ups-utils'
 
 function WorkingVisualRow() {
   return (
@@ -131,6 +133,22 @@ export const StreamingMessage = memo(function StreamingMessage({
       getIntroTextBeforeDuplicatePlan(streamingContent, resolvedPlan.content),
     [streamingContent, resolvedPlan.content]
   )
+  const followUps = useMemo(() => {
+    const texts: string[] = []
+    for (const block of contentBlocks) {
+      if (block.type === 'text' && block.text.trim()) texts.push(block.text)
+    }
+    if (texts.length === 0 && streamingContent.trim()) {
+      texts.push(streamingContent)
+    }
+    return extractFollowUps(texts.join('\n\n'))
+  }, [contentBlocks, streamingContent])
+  const visibleFallbackPrePlanText = fallbackPrePlanText
+    ? stripFollowUpsFromText(fallbackPrePlanText)
+    : ''
+  const visibleStreamingContent = streamingContent
+    ? stripFollowUpsFromText(streamingContent)
+    : ''
 
   // Timeline construction is O(blocks + tools) and runs on every streaming
   // frame otherwise — memoize on the immutable store slices it derives from.
@@ -181,7 +199,8 @@ export const StreamingMessage = memo(function StreamingMessage({
       .flatMap(block => (block.type === 'text' ? [block.text] : []))
       .join('\n')
       .trim()
-    return fromBlocks || streamingContent.trim()
+    const raw = fromBlocks || streamingContent.trim()
+    return raw ? stripFollowUpsFromText(raw) : raw
   }, [contentBlocks, streamingContent])
 
   const handleCopyStreamingResponse = useCallback(() => {
@@ -224,12 +243,15 @@ export const StreamingMessage = memo(function StreamingMessage({
                   ? streamingContent
                   : null))
               : null
+            const visibleFallbackIntro = fallbackStreamingIntro
+              ? stripFollowUpsFromText(fallbackStreamingIntro)
+              : null
 
             return (
               <>
-                {fallbackStreamingIntro && (
+                {visibleFallbackIntro && (
                   <AssistantTextPart>
-                    <Markdown streaming>{fallbackStreamingIntro}</Markdown>
+                    <Markdown streaming>{visibleFallbackIntro}</Markdown>
                   </AssistantTextPart>
                 )}
                 {/* Build timeline preserving order of text and tools */}
@@ -280,10 +302,14 @@ export const StreamingMessage = memo(function StreamingMessage({
                                     ) {
                                       return null
                                     }
+                                    const visibleText = stripFollowUpsFromText(
+                                      item.text
+                                    )
+                                    if (!visibleText.trim()) return null
                                     return (
                                       <AssistantTextPart>
                                         <Markdown streaming>
-                                          {item.text}
+                                          {visibleText}
                                         </Markdown>
                                       </AssistantTextPart>
                                     )
@@ -437,8 +463,8 @@ export const StreamingMessage = memo(function StreamingMessage({
           })()
         ) : (
           <>
-            {fallbackPrePlanText && (
-              <Markdown streaming>{fallbackPrePlanText}</Markdown>
+            {visibleFallbackPrePlanText && (
+              <Markdown streaming>{visibleFallbackPrePlanText}</Markdown>
             )}
             {/* Fallback: Collapsible tool calls during streaming (old behavior) */}
             <ToolCallsDisplay
@@ -460,16 +486,19 @@ export const StreamingMessage = memo(function StreamingMessage({
               </div>
             )}
             {/* Streaming content */}
-            {streamingContent &&
+            {visibleStreamingContent &&
               !isDuplicatePlanTextBlock(
                 streamingContent,
                 resolvedPlan.content
-              ) && <Markdown streaming>{streamingContent}</Markdown>}
+              ) && <Markdown streaming>{visibleStreamingContent}</Markdown>}
           </>
         )}
 
         {/* Show edited files during streaming */}
         <EditedFilesDisplay toolCalls={toolCalls} />
+        {followUps.length > 0 && (
+          <FollowUps items={followUps} sessionId={sessionId} />
+        )}
       </div>
     </MessageThreadContextMenu>
   )

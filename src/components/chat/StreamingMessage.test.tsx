@@ -493,4 +493,28 @@ describe('StreamingMessage', () => {
     expect(onCopySteeredText).toHaveBeenCalledTimes(1)
     expect(onCopySteeredText).toHaveBeenCalledWith('copy the live steer')
   })
+
+  it('turns a streaming Follow-ups section into chips and hides the raw heading/tag', () => {
+    render(
+      <StreamingMessage
+        {...baseProps}
+        contentBlocks={[
+          {
+            type: 'text',
+            text: 'Done.\n\n## Recap\n\nFixed it.\n\n## Follow-ups\n\n- Add error-path tests\n- Deploy to staging\n\n<notification-recap>Fixed it.</notification-recap>',
+          },
+        ]}
+      />
+    )
+
+    expect(screen.getByText('Fixed it.')).toBeVisible()
+    expect(
+      screen.getByRole('button', { name: /Add error-path tests/ })
+    ).toBeVisible()
+    expect(
+      screen.getByRole('button', { name: /Deploy to staging/ })
+    ).toBeVisible()
+    expect(screen.queryByText('Follow-ups')).not.toBeInTheDocument()
+    expect(screen.queryByText(/notification-recap/i)).not.toBeInTheDocument()
+  })
 })

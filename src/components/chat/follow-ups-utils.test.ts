@@ -65,6 +65,33 @@ describe('extractFollowUps', () => {
     const text = '## Follow-ups\n\n- keep this\n\n## Other\n\n- drop this'
     expect(extractFollowUps(text)).toEqual(['keep this'])
   })
+
+  it('accepts a trailing colon on the heading', () => {
+    const text = '## Follow-ups:\n\n- Add tests\n- Deploy'
+    expect(extractFollowUps(text)).toEqual(['Add tests', 'Deploy'])
+  })
+
+  it('treats bare one-decision-per-line items as follow-ups', () => {
+    const text = `## Follow-ups
+
+Do the recommended trio (smallest change, covers the reported bug)
+Do everything (one pass now, no second review round)
+Rethink from other angles (current framing may be wrong)`
+    expect(extractFollowUps(text)).toEqual([
+      'Do the recommended trio (smallest change, covers the reported bug)',
+      'Do everything (one pass now, no second review round)',
+      'Rethink from other angles (current framing may be wrong)',
+    ])
+  })
+
+  it('does not turn notification-recap inner text into a chip', () => {
+    const text = `## Follow-ups
+
+- Add tests
+
+<notification-recap>Fixed the bug and shipped it.</notification-recap>`
+    expect(extractFollowUps(text)).toEqual(['Add tests'])
+  })
 })
 
 describe('stripFollowUpsFromText', () => {
@@ -85,6 +112,12 @@ describe('stripFollowUpsFromText', () => {
       '## Recap\n\nJust a recap'
     )
   })
+
+  it('removes a Follow-ups heading that has a trailing colon', () => {
+    expect(
+      stripFollowUpsFromText('Done.\n\n## Follow-ups:\n\n- Add tests')
+    ).toBe('Done.')
+  })
 })
 
 describe('stripFollowUpsFromMessage', () => {
@@ -100,6 +133,22 @@ describe('stripFollowUpsFromMessage', () => {
   it('returns the same reference when nothing to strip', () => {
     const msg = assistantMessage('## Recap\n\nnothing else')
     expect(stripFollowUpsFromMessage(msg)).toBe(msg)
+  })
+
+  it('strips a Follow-ups section split across consecutive text blocks', () => {
+    const msg: ChatMessage = {
+      ...assistantMessage('Done.'),
+      content: '',
+      content_blocks: [
+        { type: 'text', text: 'Done.\n\n## Recap\n\nFixed.\n\n## Follow-ups' },
+        { type: 'text', text: '\n- Add tests\n- Deploy' },
+      ],
+    }
+    const stripped = stripFollowUpsFromMessage(msg)
+    expect(stripped.content_blocks).toEqual([
+      { type: 'text', text: 'Done.\n\n## Recap\n\nFixed.' },
+    ])
+    expect(extractFollowUpsFromMessage(msg)).toEqual(['Add tests', 'Deploy'])
   })
 })
 

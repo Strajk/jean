@@ -63,6 +63,12 @@ import {
   extractRecapSection,
   stripRecapFromMessage,
 } from './recap-utils'
+import { FollowUps } from './FollowUps'
+import {
+  extractFollowUpsFromMessage,
+  stripFollowUpsFromMessage,
+  stripFollowUpsFromText,
+} from './follow-ups-utils'
 
 const SCROLL_THRESHOLD = 300
 
@@ -126,6 +132,7 @@ type RenderItem =
       messages: { message: ChatMessage; globalIndex: number }[]
       key: string
       latestText: string | null
+      followUps: string[]
     }
   | { kind: 'question'; message: ChatMessage; globalIndex: number }
   | {
@@ -257,10 +264,25 @@ function findLatestAssistantText(
     const combined = texts.join('\n\n')
     if (!combined.trim()) continue
     const recap = extractRecapSection(combined)
-    if (recap) return recap
-    return texts[texts.length - 1] ?? null
+    // Recap extraction stops at the next h1/h2, so `## Follow-ups` is excluded
+    // — but a notification-recap tag with no Follow-ups heading sits inside the
+    // recap and must still be stripped. Non-recap latest text can include both.
+    if (recap) return stripFollowUpsFromText(recap)
+    const last = texts[texts.length - 1]
+    return last ? stripFollowUpsFromText(last) : null
   }
   return null
+}
+
+/** Follow-up chips for the latest assistant message in a compact group. */
+function findLatestFollowUps(group: { message: ChatMessage }[]): string[] {
+  for (let g = group.length - 1; g >= 0; g--) {
+    const message = group[g]?.message
+    if (!message || message.role !== 'assistant') continue
+    const items = extractFollowUpsFromMessage(message)
+    if (items.length > 0) return items
+  }
+  return []
 }
 
 /**
@@ -423,6 +445,9 @@ interface CompactActivityRowProps {
    * strip it from the latest assistant message inside the expanded body to
    * avoid duplicating the recap. */
   recapShownExternally?: boolean
+  /** When true, follow-up chips are rendered under the row; strip them from
+   * the expanded body so they are not duplicated as MessageItem chips. */
+  followUpsShownExternally?: boolean
   simplifyShellToolCommands: boolean
 }
 
@@ -433,6 +458,7 @@ function CompactActivityRow({
   hasFollowUpFor,
   durationFor,
   recapShownExternally,
+  followUpsShownExternally,
   simplifyShellToolCommands,
 }: CompactActivityRowProps) {
   const [isOpen, setIsOpen] = useState(false)
@@ -457,7 +483,7 @@ function CompactActivityRow({
   }, [group, durationFor])
 
   const renderGroup = useMemo(() => {
-    if (!recapShownExternally) return group
+    if (!recapShownExternally && !followUpsShownExternally) return group
     let stripped = false
     return group
       .slice()
@@ -465,10 +491,15 @@ function CompactActivityRow({
       .map(item => {
         if (stripped || item.message.role !== 'assistant') return item
         stripped = true
-        return { ...item, message: stripRecapFromMessage(item.message) }
+        let message = item.message
+        if (recapShownExternally) message = stripRecapFromMessage(message)
+        if (followUpsShownExternally) {
+          message = stripFollowUpsFromMessage(message)
+        }
+        return { ...item, message }
       })
       .reverse()
-  }, [group, recapShownExternally])
+  }, [group, recapShownExternally, followUpsShownExternally])
 
   return (
     <Collapsible
@@ -841,6 +872,7 @@ export const CompactMessageList = memo(
             messages: buffer,
             key: compactKey,
             latestText: findLatestAssistantText(buffer),
+            followUps: findLatestFollowUps(buffer),
           })
           buffer = []
         }
@@ -1258,6 +1290,7 @@ export const CompactMessageList = memo(
               Boolean(item.latestText) &&
               !(latestTextIsRecap && latestRunHasPlan)
             const surfaceRecap = latestTextIsRecap && showLatestText
+            const surfaceFollowUps = showLatestText && item.followUps.length > 0
             const surfacedLatestToolCalls = showLatestText
               ? item.messages.flatMap(({ message }) => message.tool_calls ?? [])
               : []
@@ -1270,6 +1303,7 @@ export const CompactMessageList = memo(
                   hasFollowUpFor={hasFollowUpFor}
                   durationFor={durationFor}
                   recapShownExternally={surfaceRecap}
+                  followUpsShownExternally={surfaceFollowUps}
                   simplifyShellToolCommands={simplifyShellToolCommands}
                 />
                 {showLatestText && (
@@ -1286,6 +1320,9 @@ export const CompactMessageList = memo(
                         toolCalls={surfacedLatestToolCalls}
                         worktreePath={worktreePath}
                       />
+                    )}
+                    {surfaceFollowUps && (
+                      <FollowUps items={item.followUps} sessionId={sessionId} />
                     )}
                   </div>
                 )}
