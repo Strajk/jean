@@ -311,6 +311,8 @@ async fn trigger_project_cron(app: &AppHandle, due: DueProjectCron) -> Result<()
         None,
         None,
         due.cron.backend,
+        // include_recap: None keeps upstream's default (recap on) for cron runs.
+        None,
     )
     .await?;
 
