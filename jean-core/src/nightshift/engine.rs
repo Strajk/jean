@@ -919,14 +919,8 @@ mod tests {
 
     #[test]
     fn nightshift_backend_parses_all_installed() {
-        assert_eq!(
-            Backend::from_preference("codex"),
-            Backend::Codex
-        );
-        assert_eq!(
-            Backend::from_preference("opencode"),
-            Backend::Opencode
-        );
+        assert_eq!(Backend::from_preference("codex"), Backend::Codex);
+        assert_eq!(Backend::from_preference("opencode"), Backend::Opencode);
         assert_eq!(Backend::from_preference("cursor"), Backend::Cursor);
         assert_eq!(Backend::from_preference("grok"), Backend::Grok);
         assert_eq!(Backend::from_preference("pi"), Backend::Pi);
@@ -940,7 +934,8 @@ mod tests {
             Backend::Antigravity
         );
         assert_eq!(
-            None.map(Backend::from_preference).unwrap_or(Backend::Claude),
+            None.map(Backend::from_preference)
+                .unwrap_or(Backend::Claude),
             Backend::Claude
         );
     }
