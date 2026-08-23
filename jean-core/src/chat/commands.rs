@@ -11,9 +11,7 @@ use serde_json::Value;
 use tauri::AppHandle;
 use uuid::Uuid;
 
-use super::naming::{
-    extract_naming_inputs_from_messages, spawn_naming_task, NamingRequest,
-};
+use super::naming::{extract_naming_inputs_from_messages, spawn_naming_task, NamingRequest};
 use super::registry::{cancel_process, cancel_process_if_running};
 use super::run_log;
 use super::storage::{
@@ -1913,8 +1911,7 @@ pub async fn regenerate_session_name(
     let messages = run_log::load_session_messages(&app, &session_id)?;
 
     // Manual regen: first user message + first assistant reply when available
-    let (first_message, first_assistant_response) =
-        extract_naming_inputs_from_messages(&messages)?;
+    let (first_message, first_assistant_response) = extract_naming_inputs_from_messages(&messages)?;
 
     let naming_model = model.unwrap_or_else(|| "sonnet".to_string());
 

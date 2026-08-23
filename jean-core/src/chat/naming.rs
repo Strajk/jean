@@ -101,15 +101,13 @@ fn fill_session_naming_prompt(
     message: &str,
     assistant_response: Option<&str>,
 ) -> String {
-    let assistant = assistant_response
-        .map(str::trim)
-        .filter(|s| !s.is_empty());
+    let assistant = assistant_response.map(str::trim).filter(|s| !s.is_empty());
     let assistant_section = match assistant {
         Some(text) => format!("\n<assistant_response>\n{text}\n</assistant_response>\n"),
         None => String::new(),
     };
-    let had_assistant_placeholder = template.contains("{assistant_section}")
-        || template.contains("{assistant_response}");
+    let had_assistant_placeholder =
+        template.contains("{assistant_section}") || template.contains("{assistant_response}");
 
     let mut filled = template
         .replace("{message}", message)
@@ -1417,15 +1415,12 @@ mod tests {
             Some("OAuth redirect fix"),
         );
         assert!(filled.starts_with("Name this: help with auth"));
-        assert!(filled.contains(
-            "<assistant_response>\nOAuth redirect fix\n</assistant_response>"
-        ));
+        assert!(filled.contains("<assistant_response>\nOAuth redirect fix\n</assistant_response>"));
     }
 
     #[test]
     fn fill_session_naming_prompt_omits_assistant_when_absent() {
-        let filled =
-            fill_session_naming_prompt(NAMING_PROMPT_SESSION_ONLY, "help with auth", None);
+        let filled = fill_session_naming_prompt(NAMING_PROMPT_SESSION_ONLY, "help with auth", None);
         assert!(filled.contains("help with auth"));
         assert!(!filled.contains("<assistant_response>"));
     }
