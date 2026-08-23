@@ -8,6 +8,18 @@
 
 This repository is a template with sensible defaults for building Tauri React apps.
 
+## Chat backends
+
+Jean talks to multiple CLI/API backends: Claude, Codex, OpenCode, Cursor, PI, Command Code, Grok, Kimi, and Antigravity (`Backend` in `jean-core/src/chat/types.rs` and `src/types/chat.ts`).
+
+Grok, Codex, OpenCode, PI, and Kimi are open source. Local clones live under `.strajk/inspo/` as symlinks for protocol/reference reading:
+
+- `.strajk/inspo/grok` → `xai-org/grok-build` (Apache-2.0)
+- `.strajk/inspo/codex` → `openai/codex` (Apache-2.0)
+- `.strajk/inspo/opencode` → `anomalyco/opencode` (MIT)
+- `.strajk/inspo/pi` → `badlogic/pi-mono` (MIT; upstream is now `earendil-works/pi`)
+- `.strajk/inspo/kimi` → `MoonshotAI/kimi-code` (MIT)
+
 ## Core Rules
 
 ### Codex App Server schema

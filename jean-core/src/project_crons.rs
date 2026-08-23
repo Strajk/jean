@@ -361,9 +361,58 @@ pub fn read_project_crons(
     };
     let raw = std::fs::read_to_string(&path)
         .map_err(|e| format!("Failed to read {}: {e}", path.display()))?;
-    let parsed: ProjectCronFile = serde_yaml::from_str(&raw)
-        .map_err(|e| format!("Failed to parse {}: {e}", path.display()))?;
+    parse_project_crons_yaml(&raw).map_err(|e| format!("Failed to parse {}: {e}", path.display()))
+}
+
+fn parse_project_crons_yaml(raw: &str) -> Result<BTreeMap<String, ProjectCronConfig>, String> {
+    let value: serde_yaml::Value = serde_yaml::from_str(raw).map_err(|e| e.to_string())?;
+    let parsed: ProjectCronFile =
+        serde_yaml::from_value(expand_yaml_merge(value)).map_err(|e| e.to_string())?;
     Ok(parsed.into_crons())
+}
+
+/// Expand YAML merge keys (`<<: *anchor`) that serde_yaml 0.9 leaves as a
+/// literal `<<` mapping. Aliases are already inlined by the parser.
+fn expand_yaml_merge(value: serde_yaml::Value) -> serde_yaml::Value {
+    match value {
+        serde_yaml::Value::Mapping(map) => expand_yaml_merge_mapping(map),
+        serde_yaml::Value::Sequence(seq) => {
+            serde_yaml::Value::Sequence(seq.into_iter().map(expand_yaml_merge).collect())
+        }
+        other => other,
+    }
+}
+
+fn expand_yaml_merge_mapping(map: serde_yaml::Mapping) -> serde_yaml::Value {
+    let mut merged = serde_yaml::Mapping::new();
+    let mut rest = serde_yaml::Mapping::new();
+    for (key, value) in map {
+        if key.as_str() == Some("<<") {
+            apply_yaml_merge(&mut merged, expand_yaml_merge(value));
+        } else {
+            rest.insert(key, expand_yaml_merge(value));
+        }
+    }
+    for (key, value) in rest {
+        merged.insert(key, value);
+    }
+    serde_yaml::Value::Mapping(merged)
+}
+
+fn apply_yaml_merge(into: &mut serde_yaml::Mapping, from: serde_yaml::Value) {
+    match from {
+        serde_yaml::Value::Mapping(map) => {
+            for (key, value) in map {
+                into.insert(key, value);
+            }
+        }
+        serde_yaml::Value::Sequence(seq) => {
+            for item in seq {
+                apply_yaml_merge(into, item);
+            }
+        }
+        _ => {}
+    }
 }
 
 /// Locate `.agents/crons.yaml` / `.yml` and, when `cron_id` is still present,
@@ -725,6 +774,50 @@ off:
         let crons = read_project_crons(dir.path()).unwrap();
         assert_eq!(crons["off"].enabled, Some(false));
         assert!(crons["off"].is_disabled());
+    }
+
+    #[test]
+    fn parses_yaml_merge_keys() {
+        let dir = tempfile::tempdir().unwrap();
+        let agents = dir.path().join(".agents");
+        std::fs::create_dir_all(&agents).unwrap();
+        std::fs::write(
+            agents.join("crons.yaml"),
+            r#"
+base: &inspo
+  schedule: "0 9 * * 1"
+  title: "Inspo: grok"
+  execution_mode: yolo
+  catch_up: true
+  catch_up_days: 7
+  prompt: "Check grok"
+other:
+  <<: *inspo
+  title: "Inspo: codex"
+  prompt: "Check codex"
+"#,
+        )
+        .unwrap();
+        let crons = read_project_crons(dir.path()).unwrap();
+        assert_eq!(crons["other"].schedule, "0 9 * * 1");
+        assert_eq!(crons["other"].title.as_deref(), Some("Inspo: codex"));
+        assert_eq!(crons["other"].prompt, "Check codex");
+        assert_eq!(crons["other"].execution_mode.as_deref(), Some("yolo"));
+        assert!(crons["other"].catch_up);
+        assert_eq!(crons["other"].catch_up_days, Some(7));
+        assert_eq!(crons["base"].prompt, "Check grok");
+    }
+
+    #[test]
+    fn repo_crons_yaml_parses_inspo_merges() {
+        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../.agents/crons.yaml");
+        let raw = std::fs::read_to_string(&path).unwrap();
+        let crons = parse_project_crons_yaml(&raw).unwrap();
+        assert_eq!(crons["inspo-kimi"].schedule, "0 9 * * 1");
+        assert_eq!(crons["inspo-kimi"].title.as_deref(), Some("Inspo: kimi"));
+        assert_eq!(crons["inspo-kimi"].prompt, crons["inspo-grok"].prompt);
+        assert!(crons["inspo-kimi"].prompt.contains(".strajk/inspo/<name>"));
+        assert_eq!(crons["inspo-grok"].execution_mode.as_deref(), Some("yolo"));
     }
 
     #[test]

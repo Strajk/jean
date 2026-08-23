@@ -45,3 +45,31 @@ jean-whatsnew:
     - If the window is empty (no commits/issues worth noting), still add a one-line dated note that the window was clean, so the next agent knows the brief ran.
     - In the chat brief, explicitly say that `sync-notes.md` was updated (or that the window was clean and you wrote the empty-window note).
     - Only after the brief is written *and* `sync-notes.md` is updated, write the new ISO timestamp to `.agents/cron-state/jean-whatsnew-last-check.txt`.
+
+# One cron per OSS backend clone under `.strajk/inspo/`.
+# Shared fields + prompt via YAML merge (`<<: *inspo`); only title differs.
+# Cron id is `inspo-<name>` (also in the trigger header).
+inspo-grok: &inspo
+  schedule: "0 9 * * 1"
+  title: "Inspo: grok"
+  execution_mode: yolo
+  catch_up: true
+  catch_up_days: 7
+  prompt: |
+    Cron id is `inspo-<name>`. Fetch `.strajk/inspo/<name>` and summarize new upstream commits this week. Then check Jean's matching adapter (`jean-core/src/chat/<name>.rs`, `jean-core/src/<name>_cli/`) for CLI/protocol drift. Brief: notable changes, any drift, or "quiet".
+
+inspo-codex:
+  <<: *inspo
+  title: "Inspo: codex"
+
+inspo-opencode:
+  <<: *inspo
+  title: "Inspo: opencode"
+
+inspo-pi:
+  <<: *inspo
+  title: "Inspo: pi"
+
+inspo-kimi:
+  <<: *inspo
+  title: "Inspo: kimi"
