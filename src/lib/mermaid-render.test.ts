@@ -10,7 +10,7 @@ describe('mermaid-render', () => {
     // The types beautiful-mermaid implements. Keeping this list explicit means a
     // future version that silently stops handling one of them shows up as a test
     // failure rather than an unexplained switch to the heavier engine.
-    const BEAUTIFUL_TYPES: Array<[string, string]> = [
+    const BEAUTIFUL_TYPES: [string, string][] = [
       ['flowchart', 'flowchart TD\n  A[Start] --> B{Ok?}\n  B -->|yes| C[Done]'],
       ['graph shorthand', 'graph LR\n  A --> B --> C'],
       ['stateDiagram-v2', 'stateDiagram-v2\n  [*] --> a\n  a --> [*]'],
