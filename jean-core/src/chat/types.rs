@@ -1354,7 +1354,7 @@ impl SessionMetadata {
             last_message_at,
             messages: vec![], // Loaded separately from JSONL files
             message_count: Some(self.to_index_entry().message_count),
-            backend: self.backend.clone(),
+            backend: self.backend,
             claude_session_id: self.claude_session_id.clone(),
             codex_thread_id: self.codex_thread_id.clone(),
             codex_goal: self.codex_goal.clone(),
@@ -1430,7 +1430,7 @@ impl SessionMetadata {
         self.name = session.name.clone();
         self.order = session.order;
         self.forked_from_session_id = session.forked_from_session_id.clone();
-        self.backend = session.backend.clone();
+        self.backend = session.backend;
         self.claude_session_id = session.claude_session_id.clone();
         self.codex_thread_id = session.codex_thread_id.clone();
         self.codex_goal = session.codex_goal.clone();

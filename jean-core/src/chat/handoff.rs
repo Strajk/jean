@@ -54,7 +54,7 @@ pub(crate) fn latest_completed_backend(metadata: &SessionMetadata) -> Option<Bac
         })
         .and_then(|run| {
             if let Some(backend) = &run.backend {
-                return Some(backend.clone());
+                return Some(*backend);
             }
             if run.cursor_chat_id.is_some()
                 || run.model.as_deref().is_some_and(crate::is_cursor_model)

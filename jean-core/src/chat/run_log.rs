@@ -409,7 +409,7 @@ pub fn start_run(
         execution_mode: execution_mode.map(|s| s.to_string()),
         thinking_level: thinking_level.map(|s| s.to_string()),
         effort_level: effort_level.map(|s| s.to_string()),
-        backend: backend.clone(),
+        backend,
         custom_profile_name: custom_profile_name.map(|s| s.to_string()),
         started_at: now,
         ended_at: None,
@@ -446,7 +446,7 @@ pub fn start_run(
             }
 
             if let Some(ref b) = backend {
-                metadata.backend = b.clone();
+                metadata.backend = *b;
             }
             metadata.runs.push(run_entry.clone());
             Ok(())
@@ -1382,7 +1382,7 @@ pub fn load_session_messages_window(
             cancelled: false,
             plan_approved: false,
             model: run.model.clone(),
-            backend: run.backend.clone(),
+            backend: run.backend,
             execution_mode: run.execution_mode.clone(),
             thinking_level: run.thinking_level.clone(),
             effort_level: run.effort_level.clone(),
@@ -2447,7 +2447,7 @@ pub fn recover_incomplete_runs(app: &tauri::AppHandle) -> Result<Vec<RecoveredRu
             Some(m) => m,
             None => continue,
         };
-        let metadata_backend = metadata.backend.clone();
+        let metadata_backend = metadata.backend;
 
         let mut modified = false;
 

@@ -1004,11 +1004,7 @@ pub async fn create_session(
         let session_number = sessions.next_session_number();
         let session_name = name.unwrap_or_else(|| format!("Session {session_number}"));
 
-        let mut session = Session::new(
-            session_name,
-            sessions.sessions.len() as u32,
-            backend_enum.clone(),
-        );
+        let mut session = Session::new(session_name, sessions.sessions.len() as u32, backend_enum);
         session.session_naming_completed = has_explicit_name;
         session.primary_surface = primary_surface.clone();
         session.terminal_command = terminal_command.clone();
@@ -1212,7 +1208,7 @@ pub async fn fork_session_at_message(
         }
     }
 
-    let backend_for_session = source_metadata.backend.clone();
+    let backend_for_session = source_metadata.backend;
     let source_name = source_metadata.name.clone();
 
     // 2. Create the empty new session via with_sessions_mut and activate it.
@@ -1220,7 +1216,7 @@ pub async fn fork_session_at_message(
         let mut session = Session::new(
             format!("{source_name} (fork)"),
             sessions.sessions.len() as u32,
-            backend_for_session.clone(),
+            backend_for_session,
         );
         // Pre-populate settings on the in-memory Session so that the metadata
         // persisted by with_sessions_mut already has them — avoids a window
@@ -3315,7 +3311,7 @@ pub async fn send_chat_message(
     // Capture session info for run log before borrowing session mutably
     let session_name = session.name.clone();
     let session_order = session.order;
-    let session_backend = session.backend.clone();
+    let session_backend = session.backend;
     let session_selected_model = session.selected_model.clone();
     let session_selected_execution_mode = session.selected_execution_mode.clone();
     let session_selected_thinking_level = session.selected_thinking_level.clone();
@@ -3352,7 +3348,7 @@ pub async fn send_chat_message(
         Some("kimi") => Backend::Kimi,
         Some("antigravity") => Backend::Antigravity,
         Some("claude") => Backend::Claude,
-        _ => session_backend.clone(),
+        _ => session_backend,
     };
     // Override backend based on model string (safety net: model always wins)
     let effective_backend = if let Some(ref m) = model {
@@ -3379,7 +3375,7 @@ pub async fn send_chat_message(
     if effective_backend != session_backend {
         with_sessions_mut(&app, &worktree_path, &worktree_id, |sessions| {
             if let Some(session) = sessions.find_session_mut(&session_id) {
-                session.backend = effective_backend.clone();
+                session.backend = effective_backend;
             }
             Ok(())
         })?;
@@ -3634,7 +3630,7 @@ pub async fn send_chat_message(
         execution_mode.as_deref(),
         run_thinking_level,
         run_effort_level,
-        Some(effective_backend.clone()),
+        Some(effective_backend),
         custom_profile_name.as_deref(),
     )?;
 
@@ -3822,7 +3818,7 @@ pub async fn send_chat_message(
         None
     };
     let thread_message = message_for_backend.clone();
-    let thread_backend = effective_backend.clone();
+    let thread_backend = effective_backend;
     let thread_include_recap = include_recap.unwrap_or(true);
     let thread_codex_search = codex_search_enabled;
     let thread_codex_multi_agent = codex_multi_agent_enabled;
@@ -5684,7 +5680,7 @@ pub async fn send_chat_message(
     let has_assistant_payload =
         !unified_response.content.is_empty() || has_tool_calls || has_content_blocks;
     let resume_id_for_log = unified_response.resume_id.clone();
-    let response_backend = unified_response.backend.clone();
+    let response_backend = unified_response.backend;
     let has_persisted_visible_codex_artifacts = unified_response.cancelled
         && response_backend == Backend::Codex
         && !has_assistant_payload
