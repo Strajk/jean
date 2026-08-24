@@ -3,7 +3,9 @@ import { describe, expect, it, vi } from 'vitest'
 import { FileContentModal } from './FileContentModal'
 
 vi.mock('@/lib/transport', () => ({
-  invoke: vi.fn(() => new Promise(() => {})),
+  // Never settles, so the modal stays in its loading state for these tests.
+  // Expression body rather than an empty block to satisfy no-empty-function.
+  invoke: vi.fn(() => new Promise<never>(() => undefined)),
 }))
 
 vi.mock('@/hooks/use-theme', () => ({
