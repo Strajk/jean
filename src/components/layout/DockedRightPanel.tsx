@@ -6,7 +6,7 @@ import {
   useCallback,
   useEffect,
   useRef,
-  type MouseEvent,
+  type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from 'react'
 import { cn } from '@/lib/utils'
@@ -28,7 +28,7 @@ interface DockedRightPanelProps {
   children: ReactNode
   'aria-label': string
   className?: string
-  onClick?: (event: MouseEvent<HTMLDivElement>) => void
+  onClick?: (event: ReactMouseEvent<HTMLDivElement>) => void
 }
 
 export function DockedRightPanel({
@@ -40,36 +40,39 @@ export function DockedRightPanel({
   const width = useUIStore(state => state.dockedRightPanelWidth)
   const containerRef = useRef<HTMLDivElement>(null)
 
-  const handleResizeStart = useCallback((event: MouseEvent<HTMLDivElement>) => {
-    if (event.button !== 0) return
-    event.preventDefault()
-    event.stopPropagation()
-    const startX = event.clientX
-    const startWidth = useUIStore.getState().dockedRightPanelWidth
-    let nextWidth = startWidth
-    const previousCursor = document.body.style.cursor
-    const previousUserSelect = document.body.style.userSelect
-    document.body.style.cursor = 'col-resize'
-    document.body.style.userSelect = 'none'
+  const handleResizeStart = useCallback(
+    (event: ReactMouseEvent<HTMLDivElement>) => {
+      if (event.button !== 0) return
+      event.preventDefault()
+      event.stopPropagation()
+      const startX = event.clientX
+      const startWidth = useUIStore.getState().dockedRightPanelWidth
+      let nextWidth = startWidth
+      const previousCursor = document.body.style.cursor
+      const previousUserSelect = document.body.style.userSelect
+      document.body.style.cursor = 'col-resize'
+      document.body.style.userSelect = 'none'
 
-    const onMove = (moveEvent: MouseEvent) => {
-      // Panel is flush to the right — drag left widens it.
-      const delta = startX - moveEvent.clientX
-      nextWidth = clampDockedRightPanelWidth(startWidth + delta)
-      if (containerRef.current) {
-        containerRef.current.style.width = `${nextWidth}px`
+      const onMove = (moveEvent: MouseEvent) => {
+        // Panel is flush to the right — drag left widens it.
+        const delta = startX - moveEvent.clientX
+        nextWidth = clampDockedRightPanelWidth(startWidth + delta)
+        if (containerRef.current) {
+          containerRef.current.style.width = `${nextWidth}px`
+        }
       }
-    }
-    const onUp = () => {
-      document.removeEventListener('mousemove', onMove)
-      document.removeEventListener('mouseup', onUp)
-      document.body.style.cursor = previousCursor
-      document.body.style.userSelect = previousUserSelect
-      useUIStore.getState().setDockedRightPanelWidth(nextWidth)
-    }
-    document.addEventListener('mousemove', onMove)
-    document.addEventListener('mouseup', onUp)
-  }, [])
+      const onUp = () => {
+        document.removeEventListener('mousemove', onMove)
+        document.removeEventListener('mouseup', onUp)
+        document.body.style.cursor = previousCursor
+        document.body.style.userSelect = previousUserSelect
+        useUIStore.getState().setDockedRightPanelWidth(nextWidth)
+      }
+      document.addEventListener('mousemove', onMove)
+      document.addEventListener('mouseup', onUp)
+    },
+    []
+  )
 
   // Keep an oversized panel inside the viewport on open and after a resize.
   useEffect(() => {
