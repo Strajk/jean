@@ -1,28 +1,28 @@
 import type { SessionCardData } from './session-card-utils'
-import { sortCardsPreservingRelativeOrderWithForks } from './session-fork-order'
+import { sortSessionCardsByCreatedAtWithForks } from './session-fork-order'
 
+/**
+ * The single session ordering rule for every surface: creation date ascending,
+ * with each fork immediately after its parent.
+ *
+ * [STRAJK FORK] Deliberately NOT upstream's behaviour. Upstream (206dcf02)
+ * orders tabs by `updated_at` descending with Code Review pinned first, which
+ * means a session physically moves the moment a run finishes or a terminal turn
+ * completes. That makes position meaningless: you cannot build muscle memory
+ * for "the third tab", and prev/next navigation lands somewhere else depending
+ * on what finished while you were reading. Creation order never moves.
+ *
+ * Surfacing finished/actionable work is the job of other UI — status dots,
+ * unread tinting, the notification centre, the unread-sessions palette — not of
+ * the ordering. Ordering's job is to be predictable.
+ *
+ * Do not reintroduce recency, status priority, or manual `order` here on a
+ * future upstream sync. See .strajk/customizations/xx-session-order.md.
+ */
 export function sortSessionCardsForTabs(
   cards: SessionCardData[]
 ): SessionCardData[] {
-  // Upstream (206dcf02) made tabs recency-ordered: Code Review first, then
-  // most-recently-updated. It also deleted STATUS_PRIORITY and manual `order`.
-  const prelim = [...cards].sort((a, b) => {
-    const aIsCodeReview = a.session.name.startsWith('Code Review')
-    const bIsCodeReview = b.session.name.startsWith('Code Review')
-    if (aIsCodeReview !== bIsCodeReview) return aIsCodeReview ? -1 : 1
-
-    if (a.session.updated_at !== b.session.updated_at) {
-      return b.session.updated_at - a.session.updated_at
-    }
-    return b.session.created_at - a.session.created_at
-  })
-
-  // [STRAJK FORK] Cluster forks immediately after their parent. Applied to the
-  // whole recency-sorted list, not per status bucket: recency-ordered rows are
-  // not contiguous by status, and the order-based fork helper would undo
-  // upstream's recency. This helper preserves the relative order of roots, so
-  // recency survives. See session-fork-order.ts / xx-fork-session.md.
-  return sortCardsPreservingRelativeOrderWithForks(prelim)
+  return sortSessionCardsByCreatedAtWithForks(cards)
 }
 
 /**

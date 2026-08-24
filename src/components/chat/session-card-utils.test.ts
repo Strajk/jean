@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   buildNativeClientSessionInput,
   computeSessionCardData,
+  groupCardsByStatus,
   getEffectiveSessionWaiting,
   getResumeArgs,
   isDedicatedEmptyCodeReviewSession,
@@ -9,6 +10,7 @@ import {
   shouldShowReviewFullWidth,
   statusConfig,
   type ChatStoreState,
+  type SessionCardData,
 } from './session-card-utils'
 import type { ContentBlock, Session } from '@/types/chat'
 
@@ -90,9 +92,7 @@ describe('native client resume sessions', () => {
     const managed =
       '/home/user/.local/share/com.jean.desktop/grok-cli/node_modules/.bin/grok'
 
-    expect(
-      getResumeArgs(grokSession, { resolvedCommand: managed })
-    ).toEqual({
+    expect(getResumeArgs(grokSession, { resolvedCommand: managed })).toEqual({
       command: managed,
       args: ['--resume', 'grok-acp-2'],
     })
@@ -841,5 +841,78 @@ describe('computeSessionCardData', () => {
     expect(card.hasQuestion).toBe(true)
     expect(card.hasExitPlanMode).toBe(true)
     expect(card.status).toBe('input_required')
+  })
+})
+
+// [STRAJK FORK] Status groups partition; they must never re-sort. See
+// .strajk/customizations/xx-session-order.md — one ordering rule everywhere.
+describe('groupCardsByStatus ordering', () => {
+  const card = (
+    id: string,
+    status: SessionCardData['status'],
+    created_at: number
+  ) => {
+    const s: Session = {
+      id,
+      name: id,
+      order: created_at,
+      created_at,
+      updated_at: created_at,
+      messages: [],
+    }
+    return { session: s, status } as SessionCardData
+  }
+
+  const forkOf = (parentId: string, c: SessionCardData) => {
+    c.session.forked_from_session_id = parentId
+    return c
+  }
+
+  it('orders each group by creation date, oldest first', () => {
+    const groups = groupCardsByStatus([
+      card('idle-late', 'idle', 30),
+      card('idle-early', 'idle', 10),
+      card('idle-mid', 'idle', 20),
+    ])
+
+    const idle = groups.find(g => g.key === 'idle')
+    expect(idle?.cards.map(c => c.session.id)).toEqual([
+      'idle-early',
+      'idle-mid',
+      'idle-late',
+    ])
+  })
+
+  it('does not reverse the in-progress group', () => {
+    const groups = groupCardsByStatus([
+      card('started-second', 'vibing', 20),
+      card('started-first', 'vibing', 10),
+    ])
+
+    const inProgress = groups.find(g => g.key === 'inProgress')
+    expect(inProgress?.cards.map(c => c.session.id)).toEqual([
+      'started-first',
+      'started-second',
+    ])
+  })
+
+  it('keeps a fork next to its parent inside a group', () => {
+    const groups = groupCardsByStatus([
+      card('other', 'idle', 20),
+      forkOf('parent', card('fork', 'idle', 30)),
+      card('parent', 'idle', 10),
+    ])
+
+    const idle = groups.find(g => g.key === 'idle')
+    expect(idle?.cards.map(c => c.session.id)).toEqual([
+      'parent',
+      'fork',
+      'other',
+    ])
+  })
+
+  it('drops empty groups', () => {
+    const groups = groupCardsByStatus([card('only', 'idle', 1)])
+    expect(groups.map(g => g.key)).toEqual(['idle'])
   })
 })

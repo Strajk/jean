@@ -30,56 +30,82 @@ function card(
 }
 
 describe('session tab ordering', () => {
-  it('always keeps the code review session first', () => {
+  it('orders by creation date, oldest first', () => {
+    const sorted = sortSessionCardsForTabs([
+      card('third', 'idle', 30),
+      card('first', 'waiting', 10),
+      card('second', 'vibing', 20),
+    ])
+
+    expect(sorted.map(item => item.session.id)).toEqual([
+      'first',
+      'second',
+      'third',
+    ])
+  })
+
+  // [STRAJK FORK] Deliberate divergence from upstream 206dcf02, which sorts by
+  // `updated_at` descending. Ordering must never move a session, so a finished
+  // run may not promote it. Other UI surfaces finished work.
+  it('ignores updated_at so a finished run never moves a session', () => {
+    const sorted = sortSessionCardsForTabs([
+      card('created-first', 'idle', 10, 9_999),
+      card('created-second', 'idle', 20, 1),
+      card('created-third', 'idle', 30, 5_000),
+    ])
+
+    expect(sorted.map(item => item.session.id)).toEqual([
+      'created-first',
+      'created-second',
+      'created-third',
+    ])
+  })
+
+  // [STRAJK FORK] Upstream pins "Code Review …" sessions to the front. That is
+  // also a move, so it is not carried: review sessions sort by creation date
+  // like everything else.
+  it('does not pin code review sessions to the front', () => {
     const review = card('review-session', 'review', 99)
     review.session.name = 'Code Review · Claude · claude-opus-4-8[1m]'
 
     const sorted = sortSessionCardsForTabs([
-      card('waiting', 'waiting', 0),
-      card('running', 'vibing', 1),
+      card('waiting', 'waiting', 10),
+      card('running', 'vibing', 20),
       review,
     ])
 
     expect(sorted.map(item => item.session.id)).toEqual([
-      'review-session',
-      'running',
       'waiting',
+      'running',
+      'review-session',
     ])
   })
 
-  it('sorts non-review sessions by most recently updated first', () => {
-    const sorted = sortSessionCardsForTabs([
-      card('old-waiting', 'waiting', 0, 100),
-      card('new-idle', 'idle', 20, 400),
-      card('middle-running', 'vibing', 10, 300),
-      card('middle-idle', 'idle', 2, 200),
-    ])
-
-    expect(sorted.map(item => item.session.id)).toEqual([
-      'new-idle',
-      'middle-running',
-      'middle-idle',
-      'old-waiting',
-    ])
-  })
-
-  // [STRAJK FORK] Fork adjacency has to survive upstream's recency sort: a fork
-  // is newer than its parent, so pure `updated_at` would float it to the top
-  // and away from the parent it belongs to.
-  it('keeps a newer fork next to its older parent instead of floating it to the top', () => {
-    const parent = card('parent', 'idle', 0, 100)
-    const other = card('other', 'idle', 1, 200)
-    const fork = card('fork', 'idle', 2, 300)
+  // [STRAJK FORK] The one intentional exception to strict creation order.
+  it('places a fork immediately after its parent, not at its own creation slot', () => {
+    const parent = card('parent', 'idle', 10)
+    const other = card('other', 'idle', 20)
+    const fork = card('fork', 'idle', 30)
     fork.session.forked_from_session_id = 'parent'
 
     const sorted = sortSessionCardsForTabs([other, fork, parent])
     expect(sorted.map(item => item.session.id)).toEqual([
-      'other',
       'parent',
       'fork',
+      'other',
     ])
   })
 
+  it('treats a fork whose parent is absent as an ordinary session', () => {
+    const orphan = card('orphan-fork', 'idle', 5)
+    orphan.session.forked_from_session_id = 'not-in-this-list'
+
+    const sorted = sortSessionCardsForTabs([card('later', 'idle', 50), orphan])
+    expect(sorted.map(item => item.session.id)).toEqual([
+      'orphan-fork',
+      'later',
+    ])
+  })
 })
 
 describe('resolveModalSessionId', () => {

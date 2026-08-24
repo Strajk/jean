@@ -145,8 +145,6 @@ import {
 import {
   type SessionCardData,
   computeSessionCardData,
-  groupCardsByStatus,
-  flattenGroups,
   isActionableWaitingStatus,
 } from '@/components/chat/session-card-utils'
 import { sortSessionCardsByCreatedAtWithForks } from '@/components/chat/session-fork-order'
@@ -1310,11 +1308,11 @@ export function ProjectCanvasView({ projectId }: ProjectCanvasViewProps) {
         return 0
       })
 
-      // Re-order by status group, or flat chronological with forks after parent
-      const groupByStatus = preferences?.sidebar_group_by_status ?? true
-      const grouped = groupByStatus
-        ? flattenGroups(groupCardsByStatus(cards))
-        : sortSessionCardsByCreatedAtWithForks(cards)
+      // [STRAJK FORK] Always creation order with forks after their parent.
+      // The status-group variant only ever got flattened here, so it bought no
+      // headers — just sessions changing position as their status changed.
+      // See .strajk/customizations/xx-session-order.md.
+      const grouped = sortSessionCardsByCreatedAtWithForks(cards)
       const latestActivityAt = getWorktreeLastActivity(
         filteredSessions,
         worktree.created_at

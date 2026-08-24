@@ -30,7 +30,7 @@ import {
   preferResolvedCliCommand,
 } from '@/services/cli-binary'
 import { findPlanFilePath, resolvePlanContent } from './tool-call-utils'
-import { sortCardsPreservingRelativeOrderWithForks } from './session-fork-order'
+import { sortSessionCardsByCreatedAtWithForks } from './session-fork-order'
 
 /**
  * Lossless session status for canvas/sidebar/tabs/summaries.
@@ -802,7 +802,8 @@ export function getResumeSessionId(session: Session): string | null {
   if (session.backend === 'pi') return session.pi_session_id ?? null
   if (session.backend === 'grok') return session.grok_session_id ?? null
   if (session.backend === 'kimi') return session.kimi_session_id ?? null
-  if (session.backend === 'antigravity') return session.antigravity_session_id ?? null
+  if (session.backend === 'antigravity')
+    return session.antigravity_session_id ?? null
   return null
 }
 
@@ -963,24 +964,23 @@ const STATUS_GROUP_ORDER: {
  * - all groups: forks cluster after their parent when both share the group
  *   (see sortWithForkAdjacency / xx-fork-session.md) */
 export function groupCardsByStatus(cards: SessionCardData[]): StatusGroup[] {
-  return STATUS_GROUP_ORDER.map(({ key, title, indicatorStatus, statuses }) => {
-    let filteredCards = cards.filter(c => statuses.includes(c.status))
-    // Reverse inProgress group so newest (most recently started) is first
-    if (key === 'inProgress') {
-      filteredCards = [...filteredCards].reverse()
-    }
-    // Sort review group by created_at (oldest first)
-    if (key === 'review') {
-      filteredCards = [...filteredCards].sort(
-        (a, b) => a.session.created_at - b.session.created_at
-      )
-    }
-    // Cluster forks after parent within this status bucket. Base order is
-    // whatever we just established (reverse for inProgress, chronological for
-    // review, input order for the rest) — adjacency preserves that among roots.
-    filteredCards = sortCardsPreservingRelativeOrderWithForks(filteredCards)
-    return { key, title, indicatorStatus, cards: filteredCards }
-  }).filter(g => g.cards.length > 0)
+  // [STRAJK FORK] Groups only partition — they never re-sort. Every group uses
+  // the one global ordering rule (creation date ascending, forks immediately
+  // after their parent), so a session's position inside its group is stable and
+  // matches the tab bar and the canvas. The old per-group special cases
+  // (inProgress reversed, review re-sorted) meant the same session sat in a
+  // different relative position depending on which bucket it happened to be in.
+  // See .strajk/customizations/xx-session-order.md.
+  return STATUS_GROUP_ORDER.map(
+    ({ key, title, indicatorStatus, statuses }) => ({
+      key,
+      title,
+      indicatorStatus,
+      cards: sortSessionCardsByCreatedAtWithForks(
+        cards.filter(c => statuses.includes(c.status))
+      ),
+    })
+  ).filter(g => g.cards.length > 0)
 }
 
 /** Flatten grouped cards back into a single array (for keyboard nav indices). */
