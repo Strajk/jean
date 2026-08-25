@@ -62,15 +62,15 @@ export const FollowUps = memo(function FollowUps({
     // follow-up actions, so the "Follow-ups" label was pure noise.
     <div className="mt-3 flex flex-col items-start gap-1">
       {items.map((item, idx) => {
-        // Trailing `(why)` is prompt markup for choosing between options;
-        // hide the parens and keep the why a notch smaller/muted. Click still
-        // sends the original bullet so the next turn keeps that context.
+        // Trailing `(why)` is display markup for choosing between options;
+        // hide the parens and keep the why a notch smaller/muted. Click and
+        // Opt/Alt+click send the action only — the why is not the next prompt.
         const { action, reason } = splitFollowUpReason(item)
         return (
           <button
             key={`${idx}-${item}`}
             type="button"
-            onClick={e => handleSelect(item, e)}
+            onClick={e => handleSelect(action, e)}
             title="Click to send · ⌥ click to edit in prompt first"
             // Deliberately NOT full-width (Steward's rows are): a plain click
             // here starts a run, so the hit area hugs the text instead of

@@ -35,7 +35,7 @@ describe('FollowUps', () => {
     ).toBeVisible()
   })
 
-  it('plain click still sends the original bullet including the parenthesized why', () => {
+  it('plain click and Opt/Alt+click send the action without the parenthesized why', () => {
     const events: CustomEvent[] = []
     const handler = (e: Event) => events.push(e as CustomEvent)
     window.addEventListener('chat:prefill-input', handler)
@@ -48,16 +48,25 @@ describe('FollowUps', () => {
           sessionId="session-1"
         />
       )
-      screen.getByRole('button', { name: /Do the recommended trio/ }).click()
+      const chip = screen.getByRole('button', { name: /Do the recommended trio/ })
+      chip.click()
+      chip.dispatchEvent(
+        new MouseEvent('click', { bubbles: true, altKey: true })
+      )
     } finally {
       window.removeEventListener('chat:prefill-input', handler)
     }
 
-    expect(events).toHaveLength(1)
+    expect(events).toHaveLength(2)
     expect(events[0]?.detail).toEqual({
-      text: 'Do the recommended trio (smallest change, covers the reported bug)',
+      text: 'Do the recommended trio',
       sessionId: 'session-1',
       send: true,
+    })
+    expect(events[1]?.detail).toEqual({
+      text: 'Do the recommended trio',
+      sessionId: 'session-1',
+      send: false,
     })
   })
 })
