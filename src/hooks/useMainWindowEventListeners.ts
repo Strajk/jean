@@ -58,6 +58,7 @@ import {
   JUMP_LAST_ASSISTANT_TEXT_EVENT,
   TOGGLE_CHAT_MINIMAP_EVENT,
 } from '@/components/chat/chat-nav-utils'
+import { cycleSessionPickerMode } from '@/components/session-picker/session-picker-tabs'
 
 const PLAN_DIALOG_APPROVAL_ACTIONS = new Set<KeybindingAction>([
   'approve_plan',
@@ -250,6 +251,16 @@ export function shouldAllowKeybindingThroughOpenOverlay(
   // The minimap is itself a dialog; the same shortcut must be able to close it.
   if (action === 'open_chat_minimap') return true
 
+  // The session picker is a dialog, so next/previous session would otherwise
+  // be swallowed. While it is open those chords cycle its tabs; when it is
+  // closed they still switch session tabs. See xx-session-surfaces.md.
+  if (
+    (action === 'next_session' || action === 'previous_session') &&
+    uiState.sessionHistoryOpen
+  ) {
+    return true
+  }
+
   // GitDiffModal is intentionally a full-screen workflow overlay, but users
   // still need the global "Open in..." picker from there (Cmd/Ctrl+O).
   if (
@@ -260,6 +271,18 @@ export function shouldAllowKeybindingThroughOpenOverlay(
   }
 
   return action === 'open_in_modal' && uiState.gitDiffModalOpen
+}
+
+/** True when next/previous session was consumed as a picker-tab cycle. */
+export function advanceSessionPickerTab(
+  direction: 'next' | 'previous'
+): boolean {
+  const ui = useUIStore.getState()
+  if (!ui.sessionHistoryOpen) return false
+  ui.setSessionPickerMode(
+    cycleSessionPickerMode(ui.sessionPickerMode, direction)
+  )
+  return true
 }
 
 /**
@@ -964,15 +987,21 @@ function executeKeybindingAction(
     }
     case 'next_session':
       logger.debug('Keybinding: next_session')
-      window.dispatchEvent(
-        new CustomEvent('switch-session', { detail: { direction: 'next' } })
-      )
+      if (!advanceSessionPickerTab('next')) {
+        window.dispatchEvent(
+          new CustomEvent('switch-session', { detail: { direction: 'next' } })
+        )
+      }
       break
     case 'previous_session':
       logger.debug('Keybinding: previous_session')
-      window.dispatchEvent(
-        new CustomEvent('switch-session', { detail: { direction: 'previous' } })
-      )
+      if (!advanceSessionPickerTab('previous')) {
+        window.dispatchEvent(
+          new CustomEvent('switch-session', {
+            detail: { direction: 'previous' },
+          })
+        )
+      }
       break
     case 'close_session_or_worktree': {
       // When terminal is focused, CMD+W should close the active terminal tab.

@@ -7,6 +7,7 @@ import { useUIStore } from '@/store/ui-store'
 import { useProjectsStore } from '@/store/projects-store'
 import {
   addTerminalTabForShortcut,
+  advanceSessionPickerTab,
   allowsKeybindingRepeat,
   applyCacheInvalidationKeys,
   applySessionRenamedToCaches,
@@ -675,6 +676,8 @@ describe('dialog overlay keybinding passthrough', () => {
     useUIStore.setState({
       gitDiffModalOpen: false,
       openInModalOpen: false,
+      sessionHistoryOpen: false,
+      sessionChatModalOpen: false,
     })
   })
 
@@ -736,6 +739,60 @@ describe('dialog overlay keybinding passthrough', () => {
         useUIStore.getState()
       )
     ).toBe(true)
+  })
+
+  it('allows next/previous session through the session picker so they cycle its tabs', () => {
+    useUIStore.setState({ sessionHistoryOpen: true })
+
+    expect(
+      shouldAllowKeybindingThroughOpenOverlay(
+        'next_session',
+        useUIStore.getState()
+      )
+    ).toBe(true)
+    expect(
+      shouldAllowKeybindingThroughOpenOverlay(
+        'previous_session',
+        useUIStore.getState()
+      )
+    ).toBe(true)
+  })
+
+  it('does not let next/previous session through other overlays', () => {
+    useUIStore.setState({ sessionHistoryOpen: false, gitDiffModalOpen: true })
+
+    expect(
+      shouldAllowKeybindingThroughOpenOverlay(
+        'next_session',
+        useUIStore.getState()
+      )
+    ).toBe(false)
+    expect(
+      shouldAllowKeybindingThroughOpenOverlay(
+        'previous_session',
+        useUIStore.getState()
+      )
+    ).toBe(false)
+  })
+})
+
+describe('advanceSessionPickerTab', () => {
+  beforeEach(() => {
+    useUIStore.setState({
+      sessionHistoryOpen: false,
+      sessionPickerMode: 'finished',
+    })
+  })
+
+  it('cycles picker tabs only while the session picker is open', () => {
+    expect(advanceSessionPickerTab('next')).toBe(false)
+    expect(useUIStore.getState().sessionPickerMode).toBe('finished')
+
+    useUIStore.setState({ sessionHistoryOpen: true })
+    expect(advanceSessionPickerTab('next')).toBe(true)
+    expect(useUIStore.getState().sessionPickerMode).toBe('history')
+    expect(advanceSessionPickerTab('previous')).toBe(true)
+    expect(useUIStore.getState().sessionPickerMode).toBe('finished')
   })
 })
 

@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { cn } from '@/lib/utils'
 import { invoke } from '@/lib/transport'
 import { useUIStore, type SessionPickerMode } from '@/store/ui-store'
+import { SESSION_PICKER_TAB_ORDER } from './session-picker-tabs'
 import { useSessionBookmarksStore } from '@/store/session-bookmarks-store'
 import { useChatStore } from '@/store/chat-store'
 import { useAllSessions } from '@/services/chat'
@@ -28,17 +29,6 @@ import {
 } from '@/lib/session-detach'
 import type { Project } from '@/types/projects'
 
-// [strajk-fork] Finished leads because it's the notification center — the tab you
-// most often open to triage. "History" is surfaced as "Recent" (clearer than the
-// generic "History"); the internal mode key stays `history` to avoid churn.
-// Bookmarks is the RTS control-group roster (slots 1-9). See xx-session-surfaces.md
-// and xx-session-bookmarks.md.
-const TAB_ORDER: SessionPickerMode[] = [
-  'finished',
-  'history',
-  'saved',
-  'bookmarks',
-]
 const TAB_LABELS: Record<SessionPickerMode, string> = {
   finished: 'Finished',
   history: 'Recent',
@@ -337,7 +327,7 @@ export function SessionPickerDialog(): React.ReactElement {
     >
       {/* Tabs */}
       <div className="flex items-center gap-1 border-b px-2 py-1.5">
-        {TAB_ORDER.map(m => (
+        {SESSION_PICKER_TAB_ORDER.map(m => (
           <button
             key={m}
             type="button"
