@@ -1,16 +1,21 @@
 // [strajk-fork] Public colleague view. Reuses Jean's Markdown renderer.
 // See xx-session-share.md.
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Check, Link as LinkIcon } from 'lucide-react'
 import { Markdown } from '@/components/ui/markdown'
+import { copyToClipboard } from '@/lib/clipboard'
 import {
   collapseShareTools,
   collectTouchedFiles,
   fileLabel,
   formatShareRelativeTime,
   groupShareTurns,
+  parseSharePermalinkHash,
   partitionShareFiles,
   partitionShareTools,
   SHARE_TOOL_CHIP_LIMIT,
+  sharePermalinkId,
+  sharePermalinkUrl,
   toolsInTurn,
   type ShareTurn,
   type SharedTool,
@@ -113,6 +118,59 @@ function ShowWork({ turn }: { turn: ShareTurn }) {
   )
 }
 
+function PermalinkButton({ messageId }: { messageId: string }) {
+  const [copied, setCopied] = useState(false)
+
+  return (
+    <button
+      type="button"
+      className="share-permalink"
+      aria-label="Copy link to this message"
+      onClick={() => {
+        void copyToClipboard(sharePermalinkUrl(messageId))
+          .then(() => {
+            setCopied(true)
+            window.setTimeout(() => setCopied(false), 1500)
+          })
+          .catch(() => undefined)
+      }}
+    >
+      {copied ? (
+        <Check className="size-3" strokeWidth={2} />
+      ) : (
+        <LinkIcon className="size-3" strokeWidth={2} />
+      )}
+    </button>
+  )
+}
+
+function ShareMessage({
+  messageId,
+  align,
+  targeted,
+  children,
+}: {
+  messageId: string
+  align: 'start' | 'end'
+  targeted: boolean
+  children: ReactNode
+}) {
+  return (
+    <div
+      id={sharePermalinkId(messageId)}
+      className={
+        (align === 'end'
+          ? 'share-msg group relative ml-auto w-fit max-w-[92%] md:max-w-[80%]'
+          : 'share-msg group relative min-w-0') +
+        (targeted ? ' share-permalink-target' : '')
+      }
+    >
+      <PermalinkButton messageId={messageId} />
+      {children}
+    </div>
+  )
+}
+
 function FilesRail({ files }: { files: string[] }) {
   if (files.length === 0) return null
   const { shown, hidden } = partitionShareFiles(files)
@@ -144,12 +202,16 @@ export function ShareTranscriptPage({ token }: { token: string }) {
   const [error, setError] = useState<string | null>(null)
   const [now, setNow] = useState(() => Date.now())
   const bottomRef = useRef<HTMLDivElement>(null)
-  const stickRef = useRef(true)
+  const stickRef = useRef(!window.location.hash)
+  const [hash, setHash] = useState(() => window.location.hash)
+  const landedHash = useRef<string | null>(null)
 
   useEffect(() => {
     let cancelled = false
     const poll = async () => {
+      const pendingPermalink = parseSharePermalinkHash(window.location.hash)
       stickRef.current =
+        (!pendingPermalink || landedHash.current === window.location.hash) &&
         window.innerHeight + window.scrollY >= document.body.scrollHeight - 80
       try {
         const response = await fetch(
@@ -188,10 +250,33 @@ export function ShareTranscriptPage({ token }: { token: string }) {
   }, [token])
 
   useEffect(() => {
+    const onHash = () => {
+      landedHash.current = null
+      setHash(window.location.hash)
+    }
+    window.addEventListener('hashchange', onHash)
+    return () => window.removeEventListener('hashchange', onHash)
+  }, [])
+
+  useEffect(() => {
     if (stickRef.current) {
       bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
     }
   }, [data])
+
+  useEffect(() => {
+    if (!data) return
+    const messageId = parseSharePermalinkHash(hash)
+    if (!messageId) return
+    const el = document.getElementById(sharePermalinkId(messageId))
+    if (!el) return
+    if (landedHash.current === hash) return
+    landedHash.current = hash
+    stickRef.current = false
+    requestAnimationFrame(() => {
+      el.scrollIntoView({ block: 'center' })
+    })
+  }, [data, hash])
 
   useEffect(() => {
     if (data?.sessionName) {
@@ -210,6 +295,7 @@ export function ShareTranscriptPage({ token }: { token: string }) {
   const updated = data?.updatedAt
     ? formatShareRelativeTime(data.updatedAt, now)
     : ''
+  const targetMessageId = parseSharePermalinkHash(hash)
 
   const shell =
     'min-h-dvh bg-[#fafaf8] font-[family-name:var(--font-family-sans)] text-neutral-900 dark:bg-[#0b0d0b] dark:text-neutral-100'
@@ -260,20 +346,29 @@ export function ShareTranscriptPage({ token }: { token: string }) {
                 {turns.map(turn => (
                   <section key={turn.id} className="min-w-0">
                     {turn.user ? (
-                      <div className="flex flex-col items-end">
-                        <div className="w-fit max-w-[92%] min-w-0 rounded-2xl rounded-br-md bg-neutral-900 px-3.5 py-2 text-[13px] text-neutral-50 break-words [overflow-wrap:anywhere] md:max-w-[80%] [&_*]:!text-neutral-50 [&_a]:!text-neutral-200 [&_code]:!bg-white/10">
+                      <ShareMessage
+                        messageId={turn.user.id}
+                        align="end"
+                        targeted={targetMessageId === turn.user.id}
+                      >
+                        <div className="min-w-0 rounded-2xl rounded-br-md bg-neutral-900 px-3.5 py-2 text-[13px] text-neutral-50 break-words [overflow-wrap:anywhere] [&_*]:!text-neutral-50 [&_a]:!text-neutral-200 [&_code]:!bg-white/10">
                           <Markdown readonly variant="user" breaks>
                             {turn.user.text}
                           </Markdown>
                         </div>
-                      </div>
+                      </ShareMessage>
                     ) : null}
                     <ShowWork turn={turn} />
                     {turn.assistants.map(entry =>
                       entry.text ? (
-                        <div key={entry.id} className="min-w-0">
+                        <ShareMessage
+                          key={entry.id}
+                          messageId={entry.id}
+                          align="start"
+                          targeted={targetMessageId === entry.id}
+                        >
                           <Markdown readonly>{entry.text}</Markdown>
-                        </div>
+                        </ShareMessage>
                       ) : null
                     )}
                   </section>

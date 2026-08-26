@@ -6,9 +6,12 @@ import {
   formatShareExpiry,
   formatShareRelativeTime,
   groupShareTurns,
+  parseSharePermalinkHash,
   partitionShareFiles,
   partitionShareTools,
   SHARE_FILES_LIMIT,
+  sharePermalinkId,
+  sharePermalinkUrl,
 } from './share-transcript-view'
 
 describe('share transcript view helpers', () => {
@@ -123,5 +126,20 @@ describe('share transcript view helpers', () => {
       { name: 'Read', target: 'src/foo.ts', count: 2 },
       { name: 'WebSearch', target: 'flight mcp', count: 1 },
     ])
+  })
+
+  it('builds and parses message permalink hashes', () => {
+    const id = '0abc-def'
+    expect(sharePermalinkId(id)).toBe('m-0abc-def')
+    expect(parseSharePermalinkHash('#m-0abc-def')).toBe(id)
+    expect(parseSharePermalinkHash('m-0abc-def')).toBe(id)
+    expect(parseSharePermalinkHash('#')).toBeNull()
+    expect(parseSharePermalinkHash('#other')).toBeNull()
+    expect(
+      sharePermalinkUrl(id, {
+        origin: 'https://share.strajk.me',
+        pathname: '/share/tok/',
+      })
+    ).toBe('https://share.strajk.me/share/tok#m-0abc-def')
   })
 })

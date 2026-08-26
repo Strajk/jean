@@ -181,3 +181,25 @@ export function partitionShareTools<T>(
     hidden: tools.length - SHARE_TOOL_CHIP_LIMIT,
   }
 }
+
+/** Hash fragment / element id. Prefix so a UUID that starts with a digit is a valid CSS id. */
+export const SHARE_PERMALINK_PREFIX = 'm-'
+
+export function sharePermalinkId(messageId: string): string {
+  return `${SHARE_PERMALINK_PREFIX}${messageId}`
+}
+
+export function parseSharePermalinkHash(hash: string): string | null {
+  const raw = hash.startsWith('#') ? hash.slice(1) : hash
+  if (!raw.startsWith(SHARE_PERMALINK_PREFIX)) return null
+  const id = raw.slice(SHARE_PERMALINK_PREFIX.length)
+  return id.length > 0 ? id : null
+}
+
+export function sharePermalinkUrl(
+  messageId: string,
+  loc: { origin: string; pathname: string } = window.location
+): string {
+  const path = loc.pathname.replace(/\/+$/, '') || '/'
+  return `${loc.origin}${path}#${sharePermalinkId(messageId)}`
+}

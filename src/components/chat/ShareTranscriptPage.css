@@ -49,3 +49,29 @@
   font-size: 8px !important;
   letter-spacing: 0.06em;
 }
+
+.share-permalink {
+  position: absolute;
+  top: 0.3rem;
+  left: -1.05rem;
+  display: flex;
+  opacity: 0;
+  color: rgb(163 163 163);
+  transition: opacity 80ms ease;
+}
+.group:hover .share-permalink,
+.group:focus-within .share-permalink,
+.share-permalink:focus-visible {
+  opacity: 1;
+}
+@media (hover: none) {
+  .share-permalink {
+    opacity: 0.4;
+  }
+}
+.share-msg:target,
+.share-msg.share-permalink-target {
+  border-radius: 0.6rem;
+  outline: 2px solid rgb(16 185 129 / 0.45);
+  outline-offset: 4px;
+}
