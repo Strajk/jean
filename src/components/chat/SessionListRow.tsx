@@ -31,6 +31,8 @@ import {
 } from './session-card-utils'
 import { SessionStatusMenu } from './SessionStatusMenu'
 import { canReconnectSession } from '@/services/chat'
+import { isSaved } from '@/lib/session-utils'
+import { SessionSavedIndicator } from './SessionSavedIndicator'
 
 export const SessionListRow = forwardRef<HTMLDivElement, SessionCardProps>(
   function SessionListRow(
@@ -137,6 +139,7 @@ export const SessionListRow = forwardRef<HTMLDivElement, SessionCardProps>(
                 {card.session.name}
               </span>
             )}
+            <SessionSavedIndicator saved={isSaved(card.session)} />
 
             {/* Blocked badge */}
             {card.hasPermissionDenials && (

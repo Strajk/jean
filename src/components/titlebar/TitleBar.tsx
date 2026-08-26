@@ -34,6 +34,7 @@ import { toast } from 'sonner'
 import { formatShortcutDisplay, DEFAULT_KEYBINDINGS } from '@/types/keybindings'
 import { isNativeApp } from '@/lib/environment'
 import { UnreadBell } from '@/components/unread/UnreadBell'
+import { SavedBell } from '@/components/saved/SavedBell'
 import { FloatingDock } from '@/components/ui/floating-dock'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { applyServerUpdate } from '@/hooks/useServerUpdateCheck'
@@ -78,8 +79,7 @@ export function TitleBar({
       DEFAULT_KEYBINDINGS.toggle_file_browser) as string
   )
   const native = isNativeApp()
-  const confineToSidebar =
-    overlayWidth != null && overlayWidth > 0 && !isMobile
+  const confineToSidebar = overlayWidth != null && overlayWidth > 0 && !isMobile
 
   const updateIndicators = !zenMode && (
     <>
@@ -91,210 +91,211 @@ export function TitleBar({
 
   return (
     <>
-    <div
-      {...(native ? { 'data-tauri-drag-region': true } : {})}
-      className={cn(
-        'absolute top-0 left-0 flex h-8 shrink-0 items-center',
-        confineToSidebar
-          ? 'bg-sidebar'
-          : 'right-0 justify-between bg-background/80 md:px-2',
-        native ? 'z-[60]' : 'z-50',
-        className
-      )}
-      style={confineToSidebar ? { width: overlayWidth } : undefined}
-    >
-      {/* Left side - Window Controls + Left Actions (hidden in zen mode) */}
       <div
-        className="flex items-center"
-        style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
+        {...(native ? { 'data-tauri-drag-region': true } : {})}
+        className={cn(
+          'absolute top-0 left-0 flex h-8 shrink-0 items-center',
+          confineToSidebar
+            ? 'bg-sidebar'
+            : 'right-0 justify-between bg-background/80 md:px-2',
+          native ? 'z-[60]' : 'z-50',
+          className
+        )}
+        style={confineToSidebar ? { width: overlayWidth } : undefined}
       >
-        {/* macOS traffic-light inset even when action buttons are hidden */}
-        {zenMode && native && isClientMacOS && (
-          <div className="pl-[80px]" aria-hidden />
-        )}
-        {/* Left Action Buttons */}
-        {!zenMode && (
-          <div
-            className={cn(
-              'relative z-10 flex items-center gap-1 pt-1',
-              native && isClientMacOS ? 'pl-[80px]' : 'pl-2'
-            )}
-          >
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  onClick={toggleLeftSidebar}
-                  variant="ghost"
-                  size="icon"
-                  className="h-6 w-6 rounded-none text-foreground/70 hover:text-foreground"
-                >
-                  {leftSidebarVisible ? (
-                    <PanelLeftClose className="size-3.5" />
-                  ) : (
-                    <PanelLeft className="size-3.5" />
-                  )}
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>
-                {leftSidebarVisible ? 'Hide' : 'Show'} Left Sidebar{' '}
-                <kbd className="ml-1 text-[0.625rem] opacity-60">
-                  {sidebarShortcut}
-                </kbd>
-              </TooltipContent>
-            </Tooltip>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  onClick={toggleFileBrowser}
-                  variant="ghost"
-                  size="icon"
-                  className={cn(
-                    'h-6 w-6 rounded-none text-foreground/70 hover:text-foreground',
-                    fileBrowserVisible && 'text-foreground bg-muted/50'
-                  )}
-                  aria-pressed={fileBrowserVisible}
-                  aria-label={
-                    fileBrowserVisible
-                      ? 'Hide file browser'
-                      : 'Show file browser'
-                  }
-                  data-testid="toggle-file-browser"
-                >
-                  <FolderTree className="size-3.5" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>
-                {fileBrowserVisible ? 'Hide' : 'Show'} File Browser{' '}
-                <kbd className="ml-1 text-[0.625rem] opacity-60">
-                  {fileBrowserShortcut}
-                </kbd>
-              </TooltipContent>
-            </Tooltip>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  onClick={commandContext.openPreferences}
-                  variant="ghost"
-                  size="icon"
-                  className="h-6 w-6 rounded-none text-foreground/70 hover:text-foreground"
-                >
-                  <Settings className="size-3.5" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>
-                Settings{' '}
-                <kbd className="ml-1 text-[0.625rem] opacity-60">
-                  {formatShortcutDisplay(
-                    (preferences?.keybindings?.open_preferences ||
-                      DEFAULT_KEYBINDINGS.open_preferences) as string
-                  )}
-                </kbd>
-              </TooltipContent>
-            </Tooltip>
-            {native && <RemoteConnectionsDialog />}
-            <UnreadBell />
-            {/* Separator between window chrome and dock actions */}
-            <div className="mx-1 h-3.5 w-px bg-border/50" />
-            <FloatingDock />
-            {confineToSidebar && updateIndicators}
-          </div>
-        )}
-      </div>
-
-      {/* Center - Title / Unread indicator (inlined left in mobile zen) */}
-      {mobileZen ? (
+        {/* Left side - Window Controls + Left Actions (hidden in zen mode) */}
         <div
-          className="relative z-10 flex min-w-0 flex-1 items-center pl-3 pr-1"
+          className="flex items-center"
           style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
         >
-          <span className="truncate text-sm font-semibold text-foreground">
-            {hideTitle ? '' : title}
-          </span>
+          {/* macOS traffic-light inset even when action buttons are hidden */}
+          {zenMode && native && isClientMacOS && (
+            <div className="pl-[80px]" aria-hidden />
+          )}
+          {/* Left Action Buttons */}
+          {!zenMode && (
+            <div
+              className={cn(
+                'relative z-10 flex items-center gap-1 pt-1',
+                native && isClientMacOS ? 'pl-[80px]' : 'pl-2'
+              )}
+            >
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    onClick={toggleLeftSidebar}
+                    variant="ghost"
+                    size="icon"
+                    className="h-6 w-6 rounded-none text-foreground/70 hover:text-foreground"
+                  >
+                    {leftSidebarVisible ? (
+                      <PanelLeftClose className="size-3.5" />
+                    ) : (
+                      <PanelLeft className="size-3.5" />
+                    )}
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>
+                  {leftSidebarVisible ? 'Hide' : 'Show'} Left Sidebar{' '}
+                  <kbd className="ml-1 text-[0.625rem] opacity-60">
+                    {sidebarShortcut}
+                  </kbd>
+                </TooltipContent>
+              </Tooltip>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    onClick={toggleFileBrowser}
+                    variant="ghost"
+                    size="icon"
+                    className={cn(
+                      'h-6 w-6 rounded-none text-foreground/70 hover:text-foreground',
+                      fileBrowserVisible && 'text-foreground bg-muted/50'
+                    )}
+                    aria-pressed={fileBrowserVisible}
+                    aria-label={
+                      fileBrowserVisible
+                        ? 'Hide file browser'
+                        : 'Show file browser'
+                    }
+                    data-testid="toggle-file-browser"
+                  >
+                    <FolderTree className="size-3.5" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>
+                  {fileBrowserVisible ? 'Hide' : 'Show'} File Browser{' '}
+                  <kbd className="ml-1 text-[0.625rem] opacity-60">
+                    {fileBrowserShortcut}
+                  </kbd>
+                </TooltipContent>
+              </Tooltip>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    onClick={commandContext.openPreferences}
+                    variant="ghost"
+                    size="icon"
+                    className="h-6 w-6 rounded-none text-foreground/70 hover:text-foreground"
+                  >
+                    <Settings className="size-3.5" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>
+                  Settings{' '}
+                  <kbd className="ml-1 text-[0.625rem] opacity-60">
+                    {formatShortcutDisplay(
+                      (preferences?.keybindings?.open_preferences ||
+                        DEFAULT_KEYBINDINGS.open_preferences) as string
+                    )}
+                  </kbd>
+                </TooltipContent>
+              </Tooltip>
+              {native && <RemoteConnectionsDialog />}
+              <UnreadBell />
+              <SavedBell />
+              {/* Separator between window chrome and dock actions */}
+              <div className="mx-1 h-3.5 w-px bg-border/50" />
+              <FloatingDock />
+              {confineToSidebar && updateIndicators}
+            </div>
+          )}
         </div>
-      ) : null}
 
-      {/* Right side - update indicators + Windows/Linux window controls */}
-      <div
-        className={cn('flex items-center pt-1', isMobile && 'pr-2')}
-        style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
-      >
-        {mobileZen && (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                onClick={toggleZenMode}
-                variant="ghost"
-                size="icon"
-                className="h-6 w-6 rounded-none text-foreground/70 hover:text-foreground"
-                aria-label="Exit zen mode"
-                data-testid="toggle-zen-mode"
-              >
-                <Minimize2 className="size-3.5" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>
-              Exit zen mode{' '}
-              <kbd className="ml-1 text-[0.625rem] opacity-60">
-                {formatShortcutDisplay(
-                  (preferences?.keybindings?.toggle_zen_mode ||
-                    DEFAULT_KEYBINDINGS.toggle_zen_mode) as string
-                )}
-              </kbd>
-            </TooltipContent>
-          </Tooltip>
-        )}
-        {/* Recent sessions + search triggers on mobile — the mod+shift+h and
+        {/* Center - Title / Unread indicator (inlined left in mobile zen) */}
+        {mobileZen ? (
+          <div
+            className="relative z-10 flex min-w-0 flex-1 items-center pl-3 pr-1"
+            style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
+          >
+            <span className="truncate text-sm font-semibold text-foreground">
+              {hideTitle ? '' : title}
+            </span>
+          </div>
+        ) : null}
+
+        {/* Right side - update indicators + Windows/Linux window controls */}
+        <div
+          className={cn('flex items-center pt-1', isMobile && 'pr-2')}
+          style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
+        >
+          {mobileZen && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  onClick={toggleZenMode}
+                  variant="ghost"
+                  size="icon"
+                  className="h-6 w-6 rounded-none text-foreground/70 hover:text-foreground"
+                  aria-label="Exit zen mode"
+                  data-testid="toggle-zen-mode"
+                >
+                  <Minimize2 className="size-3.5" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>
+                Exit zen mode{' '}
+                <kbd className="ml-1 text-[0.625rem] opacity-60">
+                  {formatShortcutDisplay(
+                    (preferences?.keybindings?.toggle_zen_mode ||
+                      DEFAULT_KEYBINDINGS.toggle_zen_mode) as string
+                  )}
+                </kbd>
+              </TooltipContent>
+            </Tooltip>
+          )}
+          {/* Recent sessions + search triggers on mobile — the mod+shift+h and
             mod+p shortcuts have no keyboard equivalent on touch devices */}
-        {isMobile && (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                onClick={() => {
-                  // [STRAJK FORK] Pin to the History tab of the unified picker.
-                  useUIStore.getState().setSessionPickerMode('history')
-                  useUIStore.getState().setSessionHistoryOpen(true)
-                }}
-                variant="ghost"
-                size="icon"
-                className="h-6 w-6 rounded-none text-foreground/70 hover:text-foreground"
-              >
-                <History className="size-3.5" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>Recent sessions</TooltipContent>
-          </Tooltip>
-        )}
-        {isMobile && (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                onClick={() =>
-                  useUIStore.getState().setSessionPaletteOpen(true)
-                }
-                variant="ghost"
-                size="icon"
-                className="h-6 w-6 rounded-none text-foreground/70 hover:text-foreground"
-              >
-                <Search className="size-3.5" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>Search sessions</TooltipContent>
-          </Tooltip>
-        )}
-        {!confineToSidebar && updateIndicators}
-        {!confineToSidebar && native && isClientLinux && (
+          {isMobile && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  onClick={() => {
+                    // [STRAJK FORK] Pin to the History tab of the unified picker.
+                    useUIStore.getState().setSessionPickerMode('history')
+                    useUIStore.getState().setSessionHistoryOpen(true)
+                  }}
+                  variant="ghost"
+                  size="icon"
+                  className="h-6 w-6 rounded-none text-foreground/70 hover:text-foreground"
+                >
+                  <History className="size-3.5" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Recent sessions</TooltipContent>
+            </Tooltip>
+          )}
+          {isMobile && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  onClick={() =>
+                    useUIStore.getState().setSessionPaletteOpen(true)
+                  }
+                  variant="ghost"
+                  size="icon"
+                  className="h-6 w-6 rounded-none text-foreground/70 hover:text-foreground"
+                >
+                  <Search className="size-3.5" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Search sessions</TooltipContent>
+            </Tooltip>
+          )}
+          {!confineToSidebar && updateIndicators}
+          {!confineToSidebar && native && isClientLinux && (
+            <LinuxWindowControls />
+          )}
+        </div>
+      </div>
+      {confineToSidebar && native && isClientLinux && (
+        <div
+          className="absolute top-0 right-0 z-[60] flex h-8 items-center"
+          style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
+        >
           <LinuxWindowControls />
-        )}
-      </div>
-    </div>
-    {confineToSidebar && native && isClientLinux && (
-      <div
-        className="absolute top-0 right-0 z-[60] flex h-8 items-center"
-        style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
-      >
-        <LinuxWindowControls />
-      </div>
-    )}
+        </div>
+      )}
     </>
   )
 }

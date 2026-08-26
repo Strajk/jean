@@ -11,9 +11,8 @@ describe('web connection header', () => {
     expect(source).not.toContain('useWsConnectionStatus')
     expect(source).not.toContain('Reconnecting…')
     expect(source).not.toContain('Loader2')
-    expect(source).toContain(
-      '<UnreadBell />'
-    )
+    expect(source).toContain('<UnreadBell />')
+    expect(source).toContain('<SavedBell />')
   })
 
   it('uses the client platform for native window chrome', () => {
@@ -31,6 +30,7 @@ describe('web connection header', () => {
 
   it('keeps the finished-session count in the left chrome without version or promo icons', () => {
     expect(source).toContain('<UnreadBell />')
+    expect(source).toContain('<SavedBell />')
     expect(source).not.toContain('VersionIndicator')
     expect(source).not.toContain('coollabsio/jean')
     expect(source).not.toContain('jean.build/sponsorships')

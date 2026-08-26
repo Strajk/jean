@@ -238,6 +238,61 @@ describe('SessionPickerDialog', () => {
     expect(await screen.findByText('Read session')).toBeInTheDocument()
   })
 
+  it('lists saved sessions with a count badge on the Saved tab', async () => {
+    mocks.mode = 'saved'
+    const entry = allSessions.entries[0]
+    if (!entry) throw new Error('expected a worktree entry')
+    entry.sessions.push(
+      session({
+        id: 'saved-1',
+        name: 'Parked session',
+        saved_at: 9_000,
+      })
+    )
+    renderDialog()
+
+    expect(await screen.findByText('Parked session')).toBeInTheDocument()
+    expect(screen.queryByText('Read session')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /saved/i })).toHaveTextContent(
+      '1'
+    )
+  })
+
+  it('marks saved sessions in mixed lists with a saved-for-later glyph', async () => {
+    const entry = allSessions.entries[0]
+    if (!entry) throw new Error('expected a worktree entry')
+    entry.sessions[0] = session({
+      id: 'read-1',
+      name: 'Read session',
+      saved_at: 9_000,
+    })
+    renderDialog()
+
+    await screen.findByText('Read session')
+    expect(screen.getByLabelText('Saved for later')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /saved/i })).toHaveTextContent(
+      '1'
+    )
+  })
+
+  it('keeps the active session visible on the Saved tab', async () => {
+    mocks.mode = 'saved'
+    const entry = allSessions.entries[0]
+    if (!entry) throw new Error('expected a worktree entry')
+    entry.sessions[0] = session({
+      id: 'read-1',
+      name: 'Read session',
+      saved_at: 9_000,
+    })
+    useChatStore.setState({
+      activeWorktreeId: 'worktree-1',
+      activeSessionIds: { 'worktree-1': 'read-1' },
+    })
+    renderDialog()
+
+    expect(await screen.findByText('Read session')).toBeInTheDocument()
+  })
+
   it('explains how to assign when no bookmarks exist', async () => {
     mocks.mode = 'bookmarks'
     renderDialog()

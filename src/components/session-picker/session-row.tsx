@@ -2,10 +2,12 @@ import type { ReactNode } from 'react'
 import { CheckCircle2, PanelTopOpen } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { ProjectAvatar } from '@/components/ui/project-avatar'
+import { SessionSavedIndicator } from '@/components/chat/SessionSavedIndicator'
 import {
   type SessionListItem,
   formatRelativeTime,
   getSessionStatus,
+  isSaved,
 } from '@/lib/session-utils'
 import type { Project } from '@/types/projects'
 
@@ -115,7 +117,7 @@ interface SessionRowProps {
 /**
  * The shared session row rendered by every session surface (History, Finished,
  * and the Cmd+P Go-to-Session palette) so a session always looks the same and is
- * quick to scan: [project icon+name] [status] name [branch] … time [detach].
+ * quick to scan: [project icon+name] [status] name [saved] [branch] … time [detach].
  *
  * Renders only the *inner content* of a row — callers wrap it in their own
  * `CommandItem` (cmdk) so filtering/selection semantics stay per-surface.
@@ -175,6 +177,7 @@ export function SessionRow({
       <span className="min-w-0 flex-1 truncate">
         <Highlight text={item.session.name} query={highlightQuery} />
       </span>
+      <SessionSavedIndicator saved={isSaved(item.session)} />
       {/* Branch/worktree — secondary, so drop it on the smallest widths. */}
       <span className="hidden max-w-[10rem] shrink-0 truncate text-xs text-muted-foreground sm:inline">
         <Highlight text={item.worktreeName} query={highlightQuery} />

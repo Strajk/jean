@@ -36,6 +36,7 @@ import { CloseWorktreeDialog } from '@/components/chat/CloseWorktreeDialog'
 import { useSessionArchive } from '@/components/chat/hooks/useSessionArchive'
 import { LabelModal } from '@/components/chat/LabelModal'
 import { SessionBookmarkIndicator } from '@/components/chat/SessionBookmarkIndicator'
+import { SessionSavedIndicator } from '@/components/chat/SessionSavedIndicator'
 import { SessionSourceIndicator } from '@/components/chat/SessionSourceIndicator'
 import { middleClickClose } from '@/lib/middle-click'
 import {
@@ -56,7 +57,7 @@ import {
   collapsedForkDisplayName,
   parentNameInList,
 } from '@/components/chat/session-fork-title'
-import { isUnread } from '@/lib/session-utils'
+import { isSaved, isUnread } from '@/lib/session-utils'
 import { useCanvasStoreState } from '@/components/chat/hooks/useCanvasStoreState'
 import {
   useGitStatus,
@@ -1160,6 +1161,9 @@ export function WorktreeItem({
                                   sessionName={card.session.name}
                                   projectPath={projectPath}
                                 />
+                                <SessionSavedIndicator
+                                  saved={isSaved(card.session)}
+                                />
                                 <SessionBookmarkIndicator
                                   sessionId={card.session.id}
                                   className="ml-auto"
@@ -1268,6 +1272,9 @@ export function WorktreeItem({
                             cronId={card.session.cron_id}
                             sessionName={card.session.name}
                             projectPath={projectPath}
+                          />
+                          <SessionSavedIndicator
+                            saved={isSaved(card.session)}
                           />
                           <SessionBookmarkIndicator
                             sessionId={card.session.id}

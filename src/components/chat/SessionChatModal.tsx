@@ -33,6 +33,7 @@ import {
 } from '@/components/ui/tooltip'
 import { DismissButton } from '@/components/ui/dismiss-button'
 import { StatusLegendTooltip } from '@/components/chat/StatusLegendTooltip'
+import { SessionSavedIndicator } from '@/components/chat/SessionSavedIndicator'
 import { SessionSourceIndicator } from '@/components/chat/SessionSourceIndicator'
 import { GitStatusBadges } from '@/components/ui/git-status-badges'
 import { NewIssuesBadge } from '@/components/shared/NewIssuesBadge'
@@ -122,6 +123,7 @@ import {
   resolveStackedOnPr,
 } from './worktree-branch-badge'
 import { isUnreadSession } from '@/components/unread/unread-utils'
+import { isSaved } from '@/lib/session-utils'
 
 /** Track whether any waiting tabs are off-screen to the left or right */
 function useOffScreenWaiting(
@@ -1395,10 +1397,7 @@ export function SessionChatModal({
                     const config = statusConfig[status]
                     const forkTitle = collapsedForkDisplayName(
                       session.name,
-                      parentNameInList(
-                        session.forked_from_session_id,
-                        sessions
-                      )
+                      parentNameInList(session.forked_from_session_id, sessions)
                     )
                     return (
                       <ContextMenu key={session.id}>
@@ -1439,6 +1438,7 @@ export function SessionChatModal({
                               sessionName={session.name}
                               projectPath={project?.path}
                             />
+                            <SessionSavedIndicator saved={isSaved(session)} />
                             {renamingSessionId === session.id ? (
                               <input
                                 ref={renameInputRef}
