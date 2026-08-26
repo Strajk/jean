@@ -13,6 +13,7 @@ import {
   type KeybindingsMap,
 } from '@/types/keybindings'
 import { TOGGLE_CHAT_MINIMAP_EVENT } from './chat-nav-utils'
+import { KeyboardCheatsheetOverlay } from '@/components/keyboard-cheatsheet/KeyboardCheatsheetOverlay'
 
 interface DetachedSessionWindowProps {
   params: DetachedSessionParams
@@ -37,13 +38,15 @@ function useDetachedScratchpadShortcuts() {
       const keybindings = keybindingsRef.current
       const wantsReferences = shortcut === keybindings.toggle_session_references
       const wantsMinimap = shortcut === keybindings.open_chat_minimap
+      const wantsCheatsheet = shortcut === keybindings.open_keyboard_cheatsheet
       let scope: 'session' | 'project' | null = null
       if (shortcut === keybindings.toggle_session_scratchpad) {
         scope = 'session'
       } else if (shortcut === keybindings.toggle_project_scratchpad) {
         scope = 'project'
       }
-      if (!wantsReferences && !scope && !wantsMinimap) return
+      if (!wantsReferences && !scope && !wantsMinimap && !wantsCheatsheet)
+        return
 
       const activeElement = document.activeElement
       if (
@@ -61,6 +64,10 @@ function useDetachedScratchpadShortcuts() {
       }
       if (wantsMinimap) {
         window.dispatchEvent(new CustomEvent(TOGGLE_CHAT_MINIMAP_EVENT))
+        return
+      }
+      if (wantsCheatsheet) {
+        useUIStore.getState().toggleKeyboardCheatsheet()
         return
       }
       if (scope) useUIStore.getState().toggleScratchpad(scope)
@@ -128,6 +135,7 @@ export function DetachedSessionWindow({ params }: DetachedSessionWindowProps) {
       />
       {shouldRenderScratchpad && <Scratchpad />}
       {shouldRenderReferencesPanel && <SessionReferencesPanel />}
+      <KeyboardCheatsheetOverlay />
     </div>
   )
 }

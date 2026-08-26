@@ -250,6 +250,9 @@ export function shouldAllowKeybindingThroughOpenOverlay(
 ): boolean {
   // The minimap is itself a dialog; the same shortcut must be able to close it.
   if (action === 'open_chat_minimap') return true
+  // Same for the shortcuts overlay — ⌘/ must toggle it while it (or another
+  // dialog) is open. Native-only; see xx-keyboard-cheatsheet.md.
+  if (action === 'open_keyboard_cheatsheet') return true
 
   // The session picker is a dialog, so next/previous session would otherwise
   // be swallowed. While it is open those chords cycle its tabs; when it is
@@ -835,6 +838,13 @@ function executeKeybindingAction(
     case 'open_preferences':
       logger.debug('Keybinding: open_preferences')
       commandContext.openPreferences()
+      break
+    case 'open_keyboard_cheatsheet':
+      // Native-only lookup card. Web access keeps the keybinding in Settings
+      // but this no-ops so Cmd+/ is not swallowed there.
+      if (!isNativeApp()) break
+      logger.debug('Keybinding: open_keyboard_cheatsheet')
+      useUIStore.getState().toggleKeyboardCheatsheet()
       break
     case 'open_commit_modal':
       logger.debug('Keybinding: open_commit_modal')
@@ -1569,7 +1579,8 @@ export function useMainWindowEventListeners() {
         if (
           shortcut !== keybindings.toggle_session_scratchpad &&
           shortcut !== keybindings.toggle_project_scratchpad &&
-          shortcut !== keybindings.open_scratchpad_browser
+          shortcut !== keybindings.open_scratchpad_browser &&
+          shortcut !== keybindings.open_keyboard_cheatsheet
         ) {
           return
         }
@@ -1642,7 +1653,8 @@ export function useMainWindowEventListeners() {
             shortcut === kb.toggle_terminal ||
             shortcut === kb.toggle_browser ||
             shortcut === kb.open_new_session_modal ||
-            shortcut === kb.cancel_prompt
+            shortcut === kb.cancel_prompt ||
+            shortcut === kb.open_keyboard_cheatsheet
           ) {
             // Let these fall through to the normal keybinding handler below
           } else {
@@ -1730,6 +1742,10 @@ export function useMainWindowEventListeners() {
       // Look up matching action in keybindings
       if (matchedAction) {
         const action = matchedAction
+        // Don't eat ⌘/ in web access — the overlay is native-only.
+        if (action === 'open_keyboard_cheatsheet' && !isNativeApp()) {
+          return
+        }
         if (
           shouldLetPlanDialogHandleAction(
             action,

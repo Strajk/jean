@@ -39,6 +39,7 @@ function keyboardKey(token: string): { key: string; code: string } {
   const named: Record<string, { key: string; code: string }> = {
     comma: { key: ',', code: 'Comma' },
     period: { key: '.', code: 'Period' },
+    slash: { key: '/', code: 'Slash' },
     backquote: { key: '`', code: 'Backquote' },
     enter: { key: 'Enter', code: 'Enter' },
     backspace: { key: 'Backspace', code: 'Backspace' },
@@ -282,6 +283,7 @@ describe('eventToShortcutString', () => {
     expect(formatShortcutDisplay('ctrl+l')).toBe('⌃ + L')
     expect(formatShortcutDisplay('mod+l')).toBe('⌘ + L')
     expect(formatShortcutDisplay('mod+ctrl+semicolon')).toBe('⌘ + ⌃ + ;')
+    expect(formatShortcutDisplay('mod+slash', { compact: true })).toBe('⌘/')
   })
 
   it('treats Control as mod on macOS web (browser intercepts Cmd)', () => {
@@ -317,6 +319,7 @@ describe('eventToShortcutString', () => {
     expect(eventToShortcutString(cmdCtrlSemicolon)).toBe('mod+ctrl+semicolon')
     expect(formatShortcutDisplay('mod+ctrl+semicolon')).toBe('⌃ + ⌘ + ;')
     expect(formatShortcutDisplay('mod+t')).toBe('⌃ + T')
+    expect(formatShortcutDisplay('mod+slash', { compact: true })).toBe('⌃/')
   })
 
   it('keeps the settings definitions aligned with every default shortcut', () => {

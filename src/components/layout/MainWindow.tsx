@@ -17,6 +17,7 @@ import { DevModeBanner } from './DevModeBanner'
 import { SidebarWidthProvider } from './SidebarWidthContext'
 import { MainWindowContent } from './MainWindowContent'
 import { CommandPalette } from '@/components/command-palette/CommandPalette'
+import { KeyboardCheatsheetOverlay } from '@/components/keyboard-cheatsheet/KeyboardCheatsheetOverlay'
 import { SessionPalette } from '@/components/command-palette/SessionPalette'
 // [strajk-fork] AI session search palette (mod+alt+p)
 import { AiSessionPalette } from '@/components/command-palette/AiSessionPalette'
@@ -625,8 +626,7 @@ export function MainWindow() {
         title={windowTitle}
         overlayWidth={
           !isMobile && leftSidebarVisible && isInitialized
-            ? leftSidebarSize +
-              (fileBrowserVisible ? fileBrowserSize + 1 : 0)
+            ? leftSidebarSize + (fileBrowserVisible ? fileBrowserSize + 1 : 0)
             : undefined
         }
       />
@@ -742,6 +742,9 @@ export function MainWindow() {
 
       {/* Global UI Components (hidden until triggered) */}
       <CommandPalette />
+      {/* [strajk-fork] Native-only shortcuts encyclopedia. See
+          xx-keyboard-cheatsheet.md. */}
+      <KeyboardCheatsheetOverlay />
       <SessionPalette />
       {/* [strajk-fork] AI session search palette (mod+alt+p) */}
       <AiSessionPalette />

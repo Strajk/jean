@@ -23,6 +23,7 @@ export function dismissTransientUi(): void {
   // the viewport; navigation state is restored on reconnect/reload.
   useUIStore.setState({
     commandPaletteOpen: false,
+    keyboardCheatsheetOpen: false,
     preferencesOpen: false,
     preferencesPane: null,
     commitModalOpen: false,

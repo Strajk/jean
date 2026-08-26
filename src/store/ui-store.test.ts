@@ -150,6 +150,25 @@ describe('UIStore', () => {
     expect(useUIStore.getState().commandPaletteOpen).toBe(false)
   })
 
+  it('toggles the keyboard cheatsheet and keeps palettes exclusive', () => {
+    useUIStore.setState({
+      commandPaletteOpen: true,
+      sessionPaletteOpen: true,
+      aiSessionPaletteOpen: true,
+      keyboardCheatsheetOpen: false,
+    })
+
+    useUIStore.getState().toggleKeyboardCheatsheet()
+    expect(useUIStore.getState().keyboardCheatsheetOpen).toBe(true)
+    expect(useUIStore.getState().commandPaletteOpen).toBe(false)
+    expect(useUIStore.getState().sessionPaletteOpen).toBe(false)
+    expect(useUIStore.getState().aiSessionPaletteOpen).toBe(false)
+
+    useUIStore.getState().toggleCommandPalette()
+    expect(useUIStore.getState().commandPaletteOpen).toBe(true)
+    expect(useUIStore.getState().keyboardCheatsheetOpen).toBe(false)
+  })
+
   it('toggles the session references panel without no-op churn', () => {
     useUIStore.setState({ referencesPanelOpen: false })
     const { toggleReferencesPanel, setReferencesPanelOpen } =

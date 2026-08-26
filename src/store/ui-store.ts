@@ -105,6 +105,9 @@ interface UIState {
   sessionPaletteOpen: boolean
   // [strajk-fork] AI session search palette (mod+alt+p)
   aiSessionPaletteOpen: boolean
+  // [strajk-fork] Native-only shortcuts encyclopedia. See
+  // xx-keyboard-cheatsheet.md.
+  keyboardCheatsheetOpen: boolean
   preferencesOpen: boolean
   preferencesPane: PreferencePane | null
   commitModalOpen: boolean
@@ -234,6 +237,8 @@ interface UIState {
   setSessionPaletteOpen: (open: boolean) => void
   // [strajk-fork] AI session search palette (mod+alt+p)
   setAiSessionPaletteOpen: (open: boolean) => void
+  toggleKeyboardCheatsheet: () => void
+  setKeyboardCheatsheetOpen: (open: boolean) => void
   togglePreferences: () => void
   setPreferencesOpen: (open: boolean) => void
   openPreferencesPane: (pane: PreferencePane) => void
@@ -409,6 +414,7 @@ export const useUIStore = create<UIState>()(
       commandPaletteOpen: false,
       sessionPaletteOpen: false,
       aiSessionPaletteOpen: false, // [strajk-fork]
+      keyboardCheatsheetOpen: false, // [strajk-fork] xx-keyboard-cheatsheet.md
       preferencesOpen: false,
       preferencesPane: null,
       commitModalOpen: false,
@@ -598,33 +604,93 @@ export const useUIStore = create<UIState>()(
 
       toggleCommandPalette: () =>
         set(
-          state => ({ commandPaletteOpen: !state.commandPaletteOpen }),
+          state => ({
+            commandPaletteOpen: !state.commandPaletteOpen,
+            // Palettes and the cheatsheet are both dialogs; opening one
+            // must close the other so focus traps don't stack.
+            ...(!state.commandPaletteOpen
+              ? { keyboardCheatsheetOpen: false }
+              : {}),
+          }),
           undefined,
           'toggleCommandPalette'
         ),
 
       setCommandPaletteOpen: open =>
         set(
-          state =>
-            state.commandPaletteOpen === open
-              ? state
-              : { commandPaletteOpen: open },
+          state => {
+            if (state.commandPaletteOpen === open) {
+              if (!open || !state.keyboardCheatsheetOpen) return state
+              return { keyboardCheatsheetOpen: false }
+            }
+            return {
+              commandPaletteOpen: open,
+              ...(open ? { keyboardCheatsheetOpen: false } : {}),
+            }
+          },
           undefined,
           'setCommandPaletteOpen'
         ),
 
       setSessionPaletteOpen: open =>
-        set({ sessionPaletteOpen: open }, undefined, 'setSessionPaletteOpen'),
+        set(
+          state =>
+            state.sessionPaletteOpen === open &&
+            (!open || !state.keyboardCheatsheetOpen)
+              ? state
+              : {
+                  sessionPaletteOpen: open,
+                  ...(open ? { keyboardCheatsheetOpen: false } : {}),
+                },
+          undefined,
+          'setSessionPaletteOpen'
+        ),
 
       // [strajk-fork] AI session search palette (mod+alt+p)
       setAiSessionPaletteOpen: open =>
         set(
           state =>
-            state.aiSessionPaletteOpen === open
+            state.aiSessionPaletteOpen === open &&
+            (!open || !state.keyboardCheatsheetOpen)
               ? state
-              : { aiSessionPaletteOpen: open },
+              : {
+                  aiSessionPaletteOpen: open,
+                  ...(open ? { keyboardCheatsheetOpen: false } : {}),
+                },
           undefined,
           'setAiSessionPaletteOpen'
+        ),
+
+      toggleKeyboardCheatsheet: () =>
+        set(
+          state => {
+            const open = !state.keyboardCheatsheetOpen
+            if (!open) return { keyboardCheatsheetOpen: false }
+            return {
+              keyboardCheatsheetOpen: true,
+              commandPaletteOpen: false,
+              sessionPaletteOpen: false,
+              aiSessionPaletteOpen: false,
+            }
+          },
+          undefined,
+          'toggleKeyboardCheatsheet'
+        ),
+
+      setKeyboardCheatsheetOpen: open =>
+        set(
+          state => {
+            if (state.keyboardCheatsheetOpen === open) return state
+            if (!open) return { keyboardCheatsheetOpen: false }
+            return {
+              keyboardCheatsheetOpen: true,
+              commandPaletteOpen: false,
+              sessionPaletteOpen: false,
+              aiSessionPaletteOpen: false,
+            }
+          },
+          undefined,
+          'setKeyboardCheatsheetOpen'
         ),
 
       togglePreferences: () =>

@@ -2,6 +2,14 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import type { CommandContext, AppCommand } from './types'
 import { useUIStore } from '@/store/ui-store'
 
+const environmentMocks = vi.hoisted(() => ({
+  isNativeApp: true,
+}))
+
+vi.mock('@/lib/environment', () => ({
+  isNativeApp: () => environmentMocks.isNativeApp,
+}))
+
 const { registerCommands, getAllCommands, executeCommand, clearRegistry } =
   await import('./registry')
 const { notificationCommands } = await import('./notification-commands')
@@ -191,11 +199,13 @@ describe('Project Commands', () => {
     clearRegistry()
     mockContext = createMockContext()
     registerCommands(projectCommands)
+    environmentMocks.isNativeApp = true
     useUIStore.setState({
       featureTourOpen: false,
       onboardingOpen: false,
       onboardingManuallyTriggered: false,
       onboardingDismissed: true,
+      keyboardCheatsheetOpen: false,
     })
   })
 
@@ -226,6 +236,28 @@ describe('Project Commands', () => {
     expect(useUIStore.getState().featureTourOpen).toBe(true)
     expect(useUIStore.getState().onboardingOpen).toBe(false)
     expect(useUIStore.getState().onboardingManuallyTriggered).toBe(false)
+  })
+
+  it('keyboard shortcuts command opens the cheatsheet on native desktop', async () => {
+    environmentMocks.isNativeApp = true
+    useUIStore.setState({ keyboardCheatsheetOpen: false })
+
+    const result = await executeCommand('help.keyboard-shortcuts', mockContext)
+
+    expect(result.success).toBe(true)
+    expect(useUIStore.getState().keyboardCheatsheetOpen).toBe(true)
+  })
+
+  it('hides the keyboard shortcuts command in web access', async () => {
+    environmentMocks.isNativeApp = false
+    const commands = getAllCommands(mockContext)
+    expect(
+      commands.find(command => command.id === 'help.keyboard-shortcuts')
+    ).toBeUndefined()
+
+    const result = await executeCommand('help.keyboard-shortcuts', mockContext)
+    expect(result.success).toBe(false)
+    environmentMocks.isNativeApp = true
   })
 
   it('backend setup command opens onboarding in manual install mode', async () => {

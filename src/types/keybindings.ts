@@ -7,6 +7,10 @@ export type KeybindingAction =
   | 'toggle_left_sidebar'
   | 'toggle_file_browser'
   | 'open_preferences'
+  // [strajk-fork] Native-only shortcuts encyclopedia. See
+  // xx-keyboard-cheatsheet.md. Default mod+/ (ChatGPT/Sheets); bare slash is
+  // already canvas search.
+  | 'open_keyboard_cheatsheet'
   | 'open_commit_modal'
   | 'open_git_diff'
   | 'execute_run'
@@ -121,6 +125,7 @@ export const DEFAULT_KEYBINDINGS: KeybindingsMap = {
   toggle_left_sidebar: 'mod+b',
   toggle_file_browser: 'mod+shift+b',
   open_preferences: 'mod+comma',
+  open_keyboard_cheatsheet: 'mod+slash',
   open_commit_modal: 'mod+shift+c',
   open_git_diff: 'mod+g',
   execute_run: 'mod+r',
@@ -257,6 +262,16 @@ export const KEYBINDING_DEFINITIONS: KeybindingDefinition[] = [
     label: 'Open preferences',
     description: 'Open the preferences dialog',
     default_shortcut: 'mod+comma',
+    category: 'navigation',
+  },
+  {
+    // [strajk-fork] See xx-keyboard-cheatsheet.md. Native desktop only for now
+    // — the overlay is a lookup card, not the Settings editor.
+    action: 'open_keyboard_cheatsheet',
+    label: 'Keyboard shortcuts',
+    description:
+      'Show every shortcut in a condensed overlay (native desktop only)',
+    default_shortcut: 'mod+slash',
     category: 'navigation',
   },
   {
@@ -816,13 +831,18 @@ export const KEYBINDING_DEFINITIONS: KeybindingDefinition[] = [
 
 // Helper to convert shortcut string to display format
 export function formatShortcutDisplay(
-  shortcut: ShortcutString | undefined | null
+  shortcut: ShortcutString | undefined | null,
+  options?: { compact?: boolean }
 ): string {
   if (!shortcut) return ''
 
   // On macOS web, Cmd shortcuts are intercepted by the browser.
   // Ctrl+key already works (both map to "mod"), so show ⌃ instead of ⌘.
   const useMacCtrl = isClientMacOS && !isNativeApp()
+  const compact = options?.compact === true
+  // Compact encyclopedia: ⌘/ on Mac, Ctrl+/ on Windows. Spaced form stays
+  // the default so Settings and tooltips don't change.
+  const joiner = compact ? (isClientMacOS ? '' : '+') : ' + '
 
   return shortcut
     .split('+')
@@ -883,7 +903,7 @@ export function formatShortcutDisplay(
           return part.toUpperCase()
       }
     })
-    .join(' + ')
+    .join(joiner)
 }
 
 /**

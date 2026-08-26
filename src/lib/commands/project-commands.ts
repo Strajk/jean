@@ -12,6 +12,7 @@ import {
   RotateCcw,
 } from 'lucide-react'
 import type { AppCommand } from './types'
+import { isNativeApp } from '@/lib/environment'
 import { useUIStore } from '@/store/ui-store'
 
 export const projectCommands: AppCommand[] = [
@@ -94,6 +95,29 @@ export const projectCommands: AppCommand[] = [
         onboardingOpen: false,
         onboardingManuallyTriggered: false,
       })
+    },
+  },
+
+  {
+    // [strajk-fork] See xx-keyboard-cheatsheet.md.
+    id: 'help.keyboard-shortcuts',
+    label: 'Keyboard shortcuts',
+    description: 'Show every shortcut in a condensed overlay',
+    icon: Keyboard,
+    group: 'help',
+    shortcut: 'mod+slash',
+    keywords: [
+      'shortcuts',
+      'hotkeys',
+      'keybindings',
+      'cheatsheet',
+      'help',
+      'keyboard',
+      'overlay',
+    ],
+    isAvailable: () => isNativeApp(),
+    execute: () => {
+      useUIStore.getState().toggleKeyboardCheatsheet()
     },
   },
 

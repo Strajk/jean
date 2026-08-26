@@ -41,6 +41,8 @@ describe('detached session window integration', () => {
     expect(detachedWindowSource).toContain('toggle_project_scratchpad')
     expect(detachedWindowSource).toContain('toggle_session_references')
     expect(detachedWindowSource).toContain('open_chat_minimap')
+    expect(detachedWindowSource).toContain('open_keyboard_cheatsheet')
+    expect(detachedWindowSource).toContain('<KeyboardCheatsheetOverlay />')
     expect(detachedWindowSource).toContain('<Scratchpad />')
     expect(detachedWindowSource).toContain('<SessionReferencesPanel />')
   })

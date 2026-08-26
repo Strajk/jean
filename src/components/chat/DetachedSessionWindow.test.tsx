@@ -15,6 +15,10 @@ vi.mock('@/components/chat/SessionReferencesPanel', () => ({
   SessionReferencesPanel: () => <div data-testid="references-panel" />,
 }))
 
+vi.mock('@/components/keyboard-cheatsheet/KeyboardCheatsheetOverlay', () => ({
+  KeyboardCheatsheetOverlay: () => <div data-testid="keyboard-cheatsheet" />,
+}))
+
 vi.mock('@/hooks/useSessionStatePersistence', () => ({
   useSessionStatePersistence: vi.fn(),
 }))
@@ -27,6 +31,7 @@ vi.mock('@/services/preferences', () => ({
         toggle_project_scratchpad: 'mod+shift+j',
         toggle_session_references: 'mod+shift+l',
         open_chat_minimap: 'mod+alt+o',
+        open_keyboard_cheatsheet: 'mod+slash',
       },
     },
   }),
@@ -103,5 +108,18 @@ describe('DetachedSessionWindow scratchpad shortcuts', () => {
 
     expect(listener).toHaveBeenCalledTimes(1)
     window.removeEventListener('toggle-chat-minimap', listener)
+  })
+
+  it('opens the keyboard cheatsheet from the detached window shortcut', () => {
+    useUIStore.setState({ keyboardCheatsheetOpen: false })
+    render(<DetachedSessionWindow params={params} />)
+
+    fireEvent.keyDown(document, {
+      key: '/',
+      code: 'Slash',
+      ctrlKey: true,
+    })
+
+    expect(useUIStore.getState().keyboardCheatsheetOpen).toBe(true)
   })
 })

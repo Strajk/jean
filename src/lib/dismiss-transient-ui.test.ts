@@ -42,6 +42,7 @@ describe('dismissTransientUi', () => {
   it('closes store-managed dialogs and modals', () => {
     useUIStore.setState({
       commandPaletteOpen: true,
+      keyboardCheatsheetOpen: true,
       preferencesOpen: true,
       preferencesPane: 'general',
       onboardingOpen: true,
@@ -61,6 +62,7 @@ describe('dismissTransientUi', () => {
 
     const ui = useUIStore.getState()
     expect(ui.commandPaletteOpen).toBe(false)
+    expect(ui.keyboardCheatsheetOpen).toBe(false)
     expect(ui.preferencesOpen).toBe(false)
     expect(ui.preferencesPane).toBeNull()
     expect(ui.onboardingOpen).toBe(false)

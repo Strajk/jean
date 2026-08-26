@@ -741,6 +741,15 @@ describe('dialog overlay keybinding passthrough', () => {
     ).toBe(true)
   })
 
+  it('allows the keyboard cheatsheet shortcut through open overlays so it can toggle', () => {
+    expect(
+      shouldAllowKeybindingThroughOpenOverlay(
+        'open_keyboard_cheatsheet',
+        useUIStore.getState()
+      )
+    ).toBe(true)
+  })
+
   it('allows next/previous session through the session picker so they cycle its tabs', () => {
     useUIStore.setState({ sessionHistoryOpen: true })
 
