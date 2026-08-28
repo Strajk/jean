@@ -7,12 +7,16 @@ import {
   useRef,
   useState,
 } from 'react'
-import { Check, Code, Copy, Download, Maximize2, Workflow } from 'lucide-react'
+import { Check, Code, Copy, Download, Image, Maximize2, Workflow } from 'lucide-react'
 import { toast } from 'sonner'
 import { copyToClipboard } from '@/lib/clipboard'
-import { saveDiagramPng } from '@/lib/mermaid-export'
+import { copyDiagramPng, saveDiagramPng } from '@/lib/mermaid-export'
 import { cn } from '@/lib/utils'
 import { useTheme } from '@/hooks/use-theme'
+import {
+  useResolvedSyntaxTheme,
+  useSyntaxHighlighting,
+} from '@/hooks/useSyntaxHighlighting'
 import {
   Tooltip,
   TooltipContent,
@@ -100,7 +104,9 @@ export const MermaidBlock = memo(function MermaidBlock({
   const [showSource, setShowSource] = useState(false)
   const [viewerOpen, setViewerOpen] = useState(false)
   const [copied, setCopied] = useState(false)
+  const [copiedPng, setCopiedPng] = useState(false)
   const [exporting, setExporting] = useState(false)
+  const [copyingPng, setCopyingPng] = useState(false)
 
   useEffect(() => {
     const cached =
@@ -164,6 +170,21 @@ export const MermaidBlock = memo(function MermaidBlock({
     }
   }, [state, exporting])
 
+  const handleCopyPng = useCallback(async () => {
+    if (state.status !== 'rendered' || copyingPng) return
+    setCopyingPng(true)
+    try {
+      await copyDiagramPng(state.result.svg)
+      toast.success('Copied PNG')
+      setCopiedPng(true)
+      setTimeout(() => setCopiedPng(false), 2000)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Failed to copy PNG')
+    } finally {
+      setCopyingPng(false)
+    }
+  }, [state, copyingPng])
+
   const isRendered = state.status === 'rendered'
   const sourceVisible = showSource || state.status === 'failed'
 
@@ -174,45 +195,55 @@ export const MermaidBlock = memo(function MermaidBlock({
       ref={rootRef}
       className="relative my-3 w-fit min-w-0 max-w-full overflow-hidden rounded-lg border border-border bg-muted"
     >
-      <div className="flex items-center justify-between gap-2 pl-2 pr-1 pt-1">
-        <span className="font-mono text-xs text-muted-foreground">mermaid</span>
-        <div className="flex items-center gap-0.5">
-          {isRendered && (
-            <>
-              <IconButton
-                label={showSource ? 'Show diagram' : 'Show source'}
-                pressed={showSource}
-                onClick={() => setShowSource(v => !v)}
-              >
-                {showSource ? (
-                  <Workflow className="size-4" />
-                ) : (
-                  <Code className="size-4" />
-                )}
-              </IconButton>
-              <IconButton
-                label="Open fullscreen"
-                onClick={() => setViewerOpen(true)}
-              >
-                <Maximize2 className="size-4" />
-              </IconButton>
-              <IconButton
-                label="Export PNG"
-                onClick={() => void handleExportPng()}
-                disabled={exporting}
-              >
-                <Download className="size-4" />
-              </IconButton>
-            </>
+      {/* Compact icon toolbar, no language label — that word was leftover air
+          around small inline diagrams. */}
+      <div className="flex items-center justify-end gap-0 pr-0.5 pt-0.5">
+        {isRendered && (
+          <>
+            <IconButton
+              label={showSource ? 'Show diagram' : 'Show source'}
+              pressed={showSource}
+              onClick={() => setShowSource(v => !v)}
+            >
+              {showSource ? (
+                <Workflow className="size-3" />
+              ) : (
+                <Code className="size-3" />
+              )}
+            </IconButton>
+            <IconButton
+              label="Open fullscreen"
+              onClick={() => setViewerOpen(true)}
+            >
+              <Maximize2 className="size-3" />
+            </IconButton>
+            <IconButton
+              label="Copy PNG"
+              onClick={() => void handleCopyPng()}
+              disabled={copyingPng}
+            >
+              {copiedPng ? (
+                <Check className="size-3" />
+              ) : (
+                <Image className="size-3" />
+              )}
+            </IconButton>
+            <IconButton
+              label="Export PNG"
+              onClick={() => void handleExportPng()}
+              disabled={exporting}
+            >
+              <Download className="size-3" />
+            </IconButton>
+          </>
+        )}
+        <IconButton label="Copy diagram source" onClick={handleCopy}>
+          {copied ? (
+            <Check className="size-3" />
+          ) : (
+            <Copy className="size-3" />
           )}
-          <IconButton label="Copy diagram source" onClick={handleCopy}>
-            {copied ? (
-              <Check className="size-4" />
-            ) : (
-              <Copy className="size-4" />
-            )}
-          </IconButton>
-        </div>
+        </IconButton>
       </div>
 
       {state.status === 'failed' && (
@@ -244,11 +275,7 @@ export const MermaidBlock = memo(function MermaidBlock({
         </div>
       )}
 
-      {sourceVisible && (
-        <pre className="max-w-full overflow-x-auto px-2 pb-2 pt-1 text-sm">
-          <code className="language-mermaid">{source}</code>
-        </pre>
-      )}
+      {sourceVisible && <HighlightedMermaidSource source={source} />}
 
       {isRendered && (
         <MermaidViewer
@@ -285,7 +312,7 @@ function IconButton({
           onClick={onClick}
           disabled={disabled}
           className={cn(
-            'cursor-pointer rounded-md p-1.5 text-muted-foreground opacity-50 transition-opacity hover:bg-background/80 hover:text-foreground hover:opacity-100 disabled:cursor-progress disabled:opacity-30',
+            'cursor-pointer rounded-md p-1 text-muted-foreground opacity-50 transition-opacity hover:bg-background/80 hover:text-foreground hover:opacity-100 disabled:cursor-progress disabled:opacity-30',
             pressed && 'opacity-100'
           )}
         >
@@ -294,5 +321,25 @@ function IconButton({
       </TooltipTrigger>
       <TooltipContent>{label}</TooltipContent>
     </Tooltip>
+  )
+}
+
+function HighlightedMermaidSource({ source }: { source: string }) {
+  const syntaxTheme = useResolvedSyntaxTheme()
+  const { html, error } = useSyntaxHighlighting(source, 'mermaid', syntaxTheme)
+
+  if (error || !html) {
+    return (
+      <pre className="max-w-full overflow-x-auto px-2 pb-2 pt-1 text-sm">
+        <code className="language-mermaid">{source}</code>
+      </pre>
+    )
+  }
+
+  return (
+    <div
+      className="max-w-full overflow-x-auto px-2 pb-2 pt-1 text-sm font-mono [&_code]:!bg-transparent [&_pre]:!m-0 [&_pre]:!bg-transparent [&_pre]:!p-0"
+      dangerouslySetInnerHTML={{ __html: html }}
+    />
   )
 }

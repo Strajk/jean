@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const invokeMock = vi.fn()
 
@@ -13,6 +13,7 @@ vi.mock('./transport', () => ({
 const {
   copyToClipboard,
   copyHtmlToClipboard,
+  copyImageToClipboard,
   normalizeClipboardForTerminal,
   readFromClipboard,
 } = await import('./clipboard')
@@ -102,6 +103,50 @@ describe('copyHtmlToClipboard', () => {
 
     expect(write).not.toHaveBeenCalled()
     expect(document.execCommand).toHaveBeenCalledWith('copy')
+  })
+})
+
+describe('copyImageToClipboard', () => {
+  beforeEach(() => {
+    invokeMock.mockReset()
+    invokeMock.mockResolvedValue(null)
+    setSecureContext(true)
+    class FakeClipboardItem {
+      constructor(public items: Record<string, unknown>) {}
+    }
+    vi.stubGlobal('ClipboardItem', FakeClipboardItem)
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('writes a PNG ClipboardItem on a secure web context', async () => {
+    const write = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { write },
+    })
+
+    const blob = new Blob(['png'], { type: 'image/png' })
+    await copyImageToClipboard(blob)
+
+    expect(write).toHaveBeenCalledOnce()
+    const item = write.mock.calls[0]?.[0]?.[0]
+    expect(item).toBeInstanceOf(ClipboardItem)
+    expect(invokeMock).not.toHaveBeenCalled()
+  })
+
+  it('does not write to the server clipboard from web access', async () => {
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: undefined,
+    })
+
+    await expect(
+      copyImageToClipboard(new Blob(['png'], { type: 'image/png' }))
+    ).rejects.toThrow(/browser.*clipboard|permission/i)
+    expect(invokeMock).not.toHaveBeenCalled()
   })
 })
 

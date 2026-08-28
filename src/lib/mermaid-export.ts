@@ -1,3 +1,4 @@
+import { copyImageToClipboard } from '@/lib/clipboard'
 import { isNativeApp } from '@/lib/environment'
 import { parseSvgSize } from '@/lib/mermaid-render'
 
@@ -171,4 +172,9 @@ export async function saveDiagramPng(
 
   downloadBlob(blob, filename)
   return 'saved'
+}
+
+/** Rasterize at 2× and put the PNG on the clipboard. */
+export async function copyDiagramPng(svg: string): Promise<void> {
+  await copyImageToClipboard(svgToPngBlob(svg))
 }

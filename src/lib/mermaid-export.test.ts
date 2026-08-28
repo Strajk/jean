@@ -12,6 +12,7 @@ import {
   replaceCssVariables,
   saveDiagramPng,
   svgToPngBlob,
+  copyDiagramPng,
 } from './mermaid-export'
 
 describe('replaceCssVariables', () => {
@@ -169,5 +170,51 @@ describe('saveDiagramPng', () => {
 
   it('keeps the default filename', () => {
     expect(DEFAULT_PNG_FILENAME).toBe('mermaid-diagram.png')
+  })
+})
+
+describe('copyDiagramPng', () => {
+  beforeEach(() => {
+    class FakeImage {
+      onload: (() => void) | null = null
+      onerror: (() => void) | null = null
+      set src(_url: string) {
+        queueMicrotask(() => this.onload?.())
+      }
+    }
+    vi.stubGlobal('Image', FakeImage)
+    class FakeClipboardItem {
+      constructor(public items: Record<string, unknown>) {}
+    }
+    vi.stubGlobal('ClipboardItem', FakeClipboardItem)
+    HTMLCanvasElement.prototype.getContext = vi.fn(() => {
+      return {
+        fillRect: vi.fn(),
+        drawImage: vi.fn(),
+        fillStyle: '',
+        clearRect: vi.fn(),
+        getImageData: () => ({ data: [255, 255, 255, 255] }),
+      }
+    }) as unknown as typeof HTMLCanvasElement.prototype.getContext
+    HTMLCanvasElement.prototype.toBlob = function (cb) {
+      cb(new Blob(['png'], { type: 'image/png' }))
+    }
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  it('puts a PNG ClipboardItem on the clipboard', async () => {
+    const write = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { write },
+    })
+
+    await copyDiagramPng('<svg viewBox="0 0 8 8"></svg>')
+
+    expect(write).toHaveBeenCalledOnce()
   })
 })

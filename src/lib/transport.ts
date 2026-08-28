@@ -156,6 +156,7 @@ const DESKTOP_ONLY_COMMANDS = new Set([
   'open_detached_session_window',
   'send_native_notification',
   'read_clipboard_image',
+  'write_clipboard_image',
   'write_clipboard_text',
   'read_clipboard_text',
   'save_dropped_image',
@@ -195,6 +196,7 @@ const LOCAL_SHELL_COMMANDS = new Set([
   'set_window_vibrancy',
   'send_native_notification',
   'read_clipboard_image',
+  'write_clipboard_image',
   'write_clipboard_text',
   'read_clipboard_text',
   // Quit confirmation must query the local process registry — remote sessions

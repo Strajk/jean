@@ -3482,6 +3482,11 @@ pub async fn dispatch_command(
             crate::chat::write_clipboard_text(text).await?;
             Ok(Value::Null)
         }
+        "write_clipboard_image" => {
+            let data: String = from_field(&args, "data")?;
+            crate::chat::write_clipboard_image(data).await?;
+            Ok(Value::Null)
+        }
         "read_clipboard_text" => {
             let result = crate::chat::read_clipboard_text().await?;
             to_value(result)

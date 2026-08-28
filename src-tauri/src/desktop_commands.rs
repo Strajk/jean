@@ -135,6 +135,32 @@ pub async fn read_clipboard_image(
 }
 
 #[tauri::command]
+pub async fn write_clipboard_image(data: String) -> Result<(), String> {
+    // Same arboard path as `read_clipboard_image`. The clipboard-manager plugin
+    // wants RGBA pixels (or a Tauri Image with the `image-png` feature we don't
+    // enable); we already have PNG in memory from the diagram rasterizer.
+    tokio::task::spawn_blocking(move || {
+        let png = base64::engine::general_purpose::STANDARD
+            .decode(data)
+            .map_err(|error| format!("Invalid image data: {error}"))?;
+        let rgba = image::load_from_memory(&png)
+            .map_err(|error| error.to_string())?
+            .to_rgba8();
+        let (width, height) = rgba.dimensions();
+        let mut clipboard = arboard::Clipboard::new().map_err(|error| error.to_string())?;
+        clipboard
+            .set_image(arboard::ImageData {
+                width: width as usize,
+                height: height as usize,
+                bytes: std::borrow::Cow::Owned(rgba.into_raw()),
+            })
+            .map_err(|error| error.to_string())
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
 pub async fn write_clipboard_text(text: String) -> Result<(), String> {
     tokio::task::spawn_blocking(move || {
         let mut clipboard = arboard::Clipboard::new().map_err(|error| error.to_string())?;

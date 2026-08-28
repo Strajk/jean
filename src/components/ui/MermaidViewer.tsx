@@ -5,6 +5,7 @@ import {
   Check,
   Copy,
   Download,
+  Image,
   Maximize,
   Minus,
   Plus,
@@ -13,7 +14,7 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { copyToClipboard } from '@/lib/clipboard'
-import { saveDiagramPng } from '@/lib/mermaid-export'
+import { copyDiagramPng, saveDiagramPng } from '@/lib/mermaid-export'
 import { cn } from '@/lib/utils'
 import { parseSvgSize } from '@/lib/mermaid-render'
 import { ZOOM_PRESETS, useDiagramPanZoom } from '@/hooks/useDiagramPanZoom'
@@ -39,7 +40,9 @@ export function MermaidViewer({
   source: string
 }) {
   const [copied, setCopied] = useState(false)
+  const [copiedPng, setCopiedPng] = useState(false)
   const [exporting, setExporting] = useState(false)
+  const [copyingPng, setCopyingPng] = useState(false)
   const contentSize = useMemo(() => parseSvgSize(svg), [svg])
   const {
     viewportRef,
@@ -80,6 +83,21 @@ export function MermaidViewer({
       setExporting(false)
     }
   }, [svg, exporting])
+
+  const handleCopyPng = useCallback(async () => {
+    if (copyingPng) return
+    setCopyingPng(true)
+    try {
+      await copyDiagramPng(svg)
+      toast.success('Copied PNG')
+      setCopiedPng(true)
+      setTimeout(() => setCopiedPng(false), 2000)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Failed to copy PNG')
+    } finally {
+      setCopyingPng(false)
+    }
+  }, [svg, copyingPng])
 
   const percent = Math.round(view.scale * 100)
 
@@ -147,6 +165,17 @@ export function MermaidViewer({
             </div>
 
             <div className="flex items-center gap-0.5">
+              <ViewerButton
+                label="Copy PNG"
+                onClick={() => void handleCopyPng()}
+                disabled={copyingPng}
+              >
+                {copiedPng ? (
+                  <Check className="size-4" />
+                ) : (
+                  <Image className="size-4" />
+                )}
+              </ViewerButton>
               <ViewerButton
                 label="Export PNG"
                 onClick={() => void handleExportPng()}

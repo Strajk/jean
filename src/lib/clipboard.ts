@@ -1,4 +1,5 @@
 import { isNativeApp } from './environment'
+import { invoke } from './transport'
 
 function isInsecureWebContext(): boolean {
   // Browsers only treat HTTPS and loopback HTTP (localhost / 127.0.0.1 / ::1)
@@ -126,6 +127,72 @@ export async function copyHtmlToClipboard(
   }
 
   await copyToClipboard(fallbackPlainText)
+}
+
+/**
+ * Copy a PNG blob to the clipboard (paste into Slack, Linear, docs).
+ *
+ * Native app writes via arboard (WKWebView image clipboard is unreliable).
+ * Web access uses ClipboardItem; the blob may be a Promise so `write()` can
+ * run in the click handler and keep user activation while rasterizing.
+ */
+export async function copyImageToClipboard(
+  png: Blob | Promise<Blob>
+): Promise<void> {
+  const blobPromise = Promise.resolve(png)
+
+  if (isNativeApp()) {
+    const blob = await blobPromise
+    const data = await blobToBase64(blob)
+    await invoke('write_clipboard_image', { data })
+    return
+  }
+
+  const insecure = isInsecureWebContext()
+
+  if (
+    !insecure &&
+    typeof ClipboardItem !== 'undefined' &&
+    navigator.clipboard?.write
+  ) {
+    try {
+      await navigator.clipboard.write([
+        new ClipboardItem({ 'image/png': blobPromise }),
+      ])
+      return
+    } catch {
+      try {
+        const blob = await blobPromise
+        await navigator.clipboard.write([
+          new ClipboardItem({
+            'image/png': new Blob([blob], { type: 'image/png' }),
+          }),
+        ])
+        return
+      } catch {
+        // Fall through to the same errors as text copy.
+      }
+    }
+  }
+
+  if (insecure) {
+    throw new Error(
+      'Copy failed: browsers block the clipboard API on plain HTTP except localhost. Open Jean via HTTPS (Tailscale Serve or a reverse proxy), or use http://localhost on this machine.'
+    )
+  }
+  throw new Error(
+    'Copy failed: browser clipboard access is unavailable or permission was denied.'
+  )
+}
+
+async function blobToBase64(blob: Blob): Promise<string> {
+  const bytes = new Uint8Array(await blob.arrayBuffer())
+  let binary = ''
+  const CHUNK = 0x8000
+  for (let i = 0; i < bytes.length; i += CHUNK) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + CHUNK))
+  }
+  return btoa(binary)
 }
 
 function execCommandCopyFallback(text: string): boolean {

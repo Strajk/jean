@@ -578,11 +578,21 @@ describe('Markdown', () => {
       render(<Markdown>{DIAGRAM}</Markdown>)
 
       // The diagram block replaces the code-block chrome entirely (its own
-      // toolbar labels the language and offers a source toggle once rendered).
+      // toolbar offers source / expand / copy / export once rendered).
       expect(
         await screen.findByLabelText('Copy diagram source')
       ).toBeInTheDocument()
+      expect(await screen.findByLabelText('Copy PNG')).toBeInTheDocument()
       expect(screen.queryByLabelText('Copy code')).toBeNull()
+      expect(screen.queryByText('mermaid')).toBeNull()
+    })
+
+    it('syntax-highlights mermaid source when toggled', async () => {
+      render(<Markdown>{DIAGRAM}</Markdown>)
+
+      fireEvent.click(await screen.findByLabelText('Show source'))
+
+      expect(await screen.findByText(/flowchart/)).toBeInTheDocument()
     })
 
     it('shrink-wraps the diagram card to the SVG', async () => {

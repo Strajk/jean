@@ -1,6 +1,8 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { createHighlighter, type Highlighter, type BundledTheme } from 'shiki'
 import type { SyntaxTheme } from '@/types/preferences'
+import { useTheme } from '@/hooks/use-theme'
+import { usePreferences } from '@/services/preferences'
 
 // Singleton highlighter promise
 let highlighterPromise: Promise<Highlighter> | null = null
@@ -154,6 +156,25 @@ export function useSyntaxHighlighting(
   }, [code, language, theme])
 
   return { html, isLoading, error }
+}
+
+/** User's syntax theme for the active light/dark mode. */
+export function useResolvedSyntaxTheme(): SyntaxTheme {
+  const { theme } = useTheme()
+  const { data: preferences } = usePreferences()
+
+  const resolvedTheme = useMemo((): 'dark' | 'light' => {
+    if (theme === 'system') {
+      return window.matchMedia('(prefers-color-scheme: dark)').matches
+        ? 'dark'
+        : 'light'
+    }
+    return theme
+  }, [theme])
+
+  return resolvedTheme === 'dark'
+    ? (preferences?.syntax_theme_dark ?? 'vitesse-black')
+    : (preferences?.syntax_theme_light ?? 'github-light')
 }
 
 /**

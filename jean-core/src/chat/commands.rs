@@ -6651,6 +6651,14 @@ pub async fn write_clipboard_text(_text: String) -> Result<(), String> {
     Err("Native clipboard access is only available in the desktop app".to_string())
 }
 
+/// Write a PNG to the native system clipboard.
+///
+/// Desktop-only. The jean-server stub exists so the dispatch table stays
+/// complete; web access copies via the browser Clipboard API instead.
+pub async fn write_clipboard_image(_data: String) -> Result<(), String> {
+    Err("Native clipboard access is only available in the desktop app".to_string())
+}
+
 /// Read text from the native system clipboard.
 ///
 /// Same-machine fallback for terminal paste when the browser Clipboard API is
