@@ -61,6 +61,10 @@ const BEAUTIFUL_OPTIONS: RenderOptions = {
   line: 'var(--primary)',
   accent: 'var(--primary)',
   transparent: true,
+  // Library default is 40px, which reads as a padded poster when the diagram
+  // sits inline between chat paragraphs. 8px is enough for arrowheads/strokes
+  // without a band of empty canvas around small flowcharts.
+  padding: 8,
 }
 
 // beautiful-mermaid unconditionally injects `@import url(fonts.googleapis.com…)`
@@ -201,6 +205,16 @@ function buildMermaidConfig(): MermaidConfig {
     suppressErrorRendering: true,
     fontFamily: 'inherit',
     theme: 'base',
+    // Absolute size, not 100% of the chat column. `useMaxWidth` stretches the
+    // SVG to the card width and turns mermaid's own canvas padding into a slab
+    // of empty gray around a small pie/gantt/etc.
+    flowchart: { useMaxWidth: false, padding: 8 },
+    gantt: { useMaxWidth: false },
+    pie: { useMaxWidth: false },
+    gitGraph: { useMaxWidth: false },
+    mindmap: { useMaxWidth: false },
+    journey: { useMaxWidth: false },
+    timeline: { useMaxWidth: false },
     themeVariables: {
       darkMode: document.documentElement.classList.contains('dark'),
       background,

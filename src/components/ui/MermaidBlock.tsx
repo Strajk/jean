@@ -168,11 +168,13 @@ export const MermaidBlock = memo(function MermaidBlock({
   const sourceVisible = showSource || state.status === 'failed'
 
   return (
+    // `w-fit` shrink-wraps the card to the SVG. A full-width muted slab around a
+    // 300px flowchart was most of what read as "padding" in chat.
     <div
       ref={rootRef}
-      className="relative my-5 min-w-0 max-w-full overflow-hidden rounded-lg border border-border bg-muted"
+      className="relative my-3 w-fit min-w-0 max-w-full overflow-hidden rounded-lg border border-border bg-muted"
     >
-      <div className="flex items-center justify-between gap-2 pl-3 pr-1.5 pt-1.5">
+      <div className="flex items-center justify-between gap-2 pl-2 pr-1 pt-1">
         <span className="font-mono text-xs text-muted-foreground">mermaid</span>
         <div className="flex items-center gap-0.5">
           {isRendered && (
@@ -214,7 +216,7 @@ export const MermaidBlock = memo(function MermaidBlock({
       </div>
 
       {state.status === 'failed' && (
-        <div className="px-3 pt-1 text-xs text-destructive">
+        <div className="px-2 pt-1 text-xs text-destructive">
           <div>Could not render this diagram</div>
           {/* Monospace + preserved whitespace so mermaid's `----^` caret still
               lines up under the offending token. */}
@@ -225,25 +227,25 @@ export const MermaidBlock = memo(function MermaidBlock({
       )}
 
       {isRendered && !sourceVisible && (
-        <div className="overflow-x-auto px-3 pb-3 pt-1">
+        <div className="overflow-x-auto px-1.5 pb-1.5">
           <button
             type="button"
             aria-label="Open diagram fullscreen"
             onClick={() => setViewerOpen(true)}
-            className="block w-full cursor-zoom-in [&_svg]:mx-auto [&_svg]:h-auto [&_svg]:max-w-full"
+            className="block cursor-zoom-in [&_svg]:block [&_svg]:h-auto [&_svg]:w-auto [&_svg]:max-w-full"
             dangerouslySetInnerHTML={{ __html: state.result.svg }}
           />
         </div>
       )}
 
       {state.status === 'pending' && (
-        <div className="flex min-h-16 items-center px-3 pb-3 pt-1 text-xs text-muted-foreground">
+        <div className="flex min-h-12 items-center px-2 pb-2 pt-1 text-xs text-muted-foreground">
           Rendering diagram…
         </div>
       )}
 
       {sourceVisible && (
-        <pre className="max-w-full overflow-x-auto px-3 pb-3 pt-1 text-sm">
+        <pre className="max-w-full overflow-x-auto px-2 pb-2 pt-1 text-sm">
           <code className="language-mermaid">{source}</code>
         </pre>
       )}

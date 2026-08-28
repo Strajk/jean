@@ -40,6 +40,17 @@ describe('mermaid-render', () => {
       expect(result.svg).not.toContain('@import')
     })
 
+    it('keeps inline flowchart canvas padding tight', async () => {
+      const result = await renderDiagram('flowchart TD\n  A --> B', 'test-id')
+      const size = parseSvgSize(result.svg)
+
+      expect(size).not.toBeNull()
+      // beautiful-mermaid's default canvas padding is 40px; we pass 8 so a
+      // two-node TD flowchart stays compact between chat paragraphs.
+      expect(size!.height).toBeLessThan(160)
+      expect(size!.width).toBeLessThan(120)
+    })
+
     it('routes a type beautiful-mermaid cannot render to the mermaid fallback', async () => {
       // gantt/pie/gitGraph/mindmap/journey and friends are rejected by
       // beautiful-mermaid with `Invalid mermaid header`, so they must fall through

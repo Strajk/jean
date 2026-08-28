@@ -585,6 +585,15 @@ describe('Markdown', () => {
       expect(screen.queryByLabelText('Copy code')).toBeNull()
     })
 
+    it('shrink-wraps the diagram card to the SVG', async () => {
+      render(<Markdown>{DIAGRAM}</Markdown>)
+
+      const copy = await screen.findByLabelText('Copy diagram source')
+      const card = copy.closest('.w-fit')
+      expect(card).not.toBeNull()
+      expect(card).toHaveClass('max-w-full')
+    })
+
     it('keeps mermaid as a plain code block while streaming', () => {
       // Streaming markdown is auto-closed for display, so a half-emitted diagram
       // parses as complete every frame — rendering it would flicker.
