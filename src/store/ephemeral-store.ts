@@ -14,9 +14,10 @@
 //     survive an app restart until discarded.
 //   - The panel is TIED TO ONE SESSION: it shows the active session's run only.
 //
-// To revert: delete this file, the `useEphemeralPersistence` hook, the
-// `EphemeralPanel` component, the `EphemeralButton`, and the small additions in
-// `ChatToolbar`, `ChatWindow`, and `App`.
+// To revert: delete this file, the `ephemeral-presets/` directory, the
+// `useEphemeralPersistence` hook, the `EphemeralPanel` component, the
+// `EphemeralButton`, and the small additions in `ChatToolbar`, `ChatWindow`,
+// and `App`.
 
 import { create } from 'zustand'
 import { devtools } from 'zustand/middleware'
@@ -231,69 +232,12 @@ export const useEphemeralStore = create<EphemeralState>()(
   )
 )
 
-/**
- * Curated preset prompts, surfaced when the composer is empty and the user
- * clicks the ⚡ button. These lean into what ephemeral runs are uniquely good
- * at: blunt critique, alternative approaches, and meta-questions you'd rather
- * NOT commit to the linear thread — reasoned over the conversation so far.
- * `label` is the menu row; `prompt` is what gets sent to Grok.
- */
-export interface EphemeralPreset {
-  label: string
-  hint: string
-  prompt: string
-}
-
-export const EPHEMERAL_PRESETS: EphemeralPreset[] = [
-  {
-    label: 'Over-ambitious dev',
-    hint: 'Deep analysis + next steps, no effort limits',
-    prompt:
-      'You are an over-ambitious developer. Deeply analyze the problem and suggest improvements and next steps, ignoring effort constraints.',
-  },
-  {
-    label: 'Red team',
-    hint: 'Argue the strongest case against this approach',
-    prompt:
-      'You are a skeptical senior reviewer who thinks this approach is wrong. Argue the strongest case against what is being built here. What will bite us in 3 months?',
-  },
-  {
-    label: 'Pre-mortem',
-    hint: "It's 6 months later and this failed — why?",
-    prompt:
-      'It is 6 months later and this feature failed or caused an incident. Write the post-mortem: what most likely went wrong and why.',
-  },
-  {
-    label: 'Blind spots',
-    hint: 'Unstated assumptions we haven’t questioned',
-    prompt:
-      'Based on the whole conversation, what are the unstated assumptions and blind spots? What have we not questioned that we should?',
-  },
-  {
-    label: '3 other approaches',
-    hint: 'Fundamentally different directions',
-    prompt:
-      'Ignore the direction we have taken. Propose 3 fundamentally different approaches to this problem, with the key trade-off of each in one line. Do not pick a favorite.',
-  },
-  {
-    label: 'YAGNI pass',
-    hint: 'What is over-engineered or premature?',
-    prompt:
-      'What in this plan is over-engineered or premature? What is the smallest version that delivers 80% of the value?',
-  },
-  {
-    label: 'Edge cases',
-    hint: 'Failure modes we have not addressed',
-    prompt:
-      'List the edge cases, race conditions, and failure modes this discussion has NOT addressed yet. Rank them by likelihood times damage.',
-  },
-  {
-    label: 'Where are we?',
-    hint: 'Decided vs. still-open, in 5 bullets',
-    prompt:
-      'Summarize what this conversation has actually decided versus what is still open. Where are we, in 5 bullets?',
-  },
-]
+// Preset prompts live as individual markdown files in `./ephemeral-presets/`
+// (one file per preset) so multi-paragraph prompts are pleasant to edit. Kept
+// re-exported here because that's where consumers have always imported them
+// from.
+export type { EphemeralPreset } from './ephemeral-presets'
+export { EPHEMERAL_PRESETS } from './ephemeral-presets'
 
 /**
  * Fire a disposable one-shot ephemeral prompt for a session. Flips the store to
