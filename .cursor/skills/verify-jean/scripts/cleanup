@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# Tear down the jean-server this skill started. Leaves artifacts/ in place.
+set -euo pipefail
+# shellcheck source=common.sh
+source "$(cd "$(dirname "$0")" && pwd)/common.sh"
+
+if [[ ! -f "$ENV_FILE" && ! -f "$PID_FILE" ]]; then
+  echo "verify-jean cleanup: nothing to stop"
+  exit 0
+fi
+
+if [[ -f "$ENV_FILE" ]]; then
+  # shellcheck disable=SC1090
+  source "$ENV_FILE"
+fi
+
+pid="${VERIFY_PID:-}"
+if [[ -z "$pid" && -f "$PID_FILE" ]]; then
+  pid="$(cat "$PID_FILE")"
+fi
+
+if [[ -n "${VERIFY_DATA_DIR:-}" ]]; then
+  assert_isolated_data_dir "$VERIFY_DATA_DIR" || {
+    echo "verify-jean cleanup: refusing to delete a non-isolated data dir" >&2
+    exit 1
+  }
+fi
+
+if [[ -n "$pid" ]] && run_pid_alive "$pid"; then
+  echo "verify-jean cleanup: sending TERM to pid $pid"
+  kill "$pid" 2>/dev/null || true
+  for _ in $(seq 1 20); do
+    run_pid_alive "$pid" || break
+    sleep 0.25
+  done
+  if run_pid_alive "$pid"; then
+    echo "verify-jean cleanup: sending KILL to pid $pid"
+    kill -9 "$pid" 2>/dev/null || true
+  fi
+fi
+
+if [[ -n "${VERIFY_DATA_DIR:-}" && -d "$VERIFY_DATA_DIR" ]]; then
+  echo "verify-jean cleanup: removing $VERIFY_DATA_DIR"
+  rm -rf "$VERIFY_DATA_DIR"
+fi
+
+rm -f "$PID_FILE" "$ENV_FILE"
+# Keep the log for the last run's diagnosis; overwrite on next launch.
+echo "verify-jean cleanup: instance stopped. artifacts remain in $ARTIFACTS_DIR"

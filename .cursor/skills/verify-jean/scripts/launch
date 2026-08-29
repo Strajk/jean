@@ -1,0 +1,114 @@
+#!/usr/bin/env bash
+# Start an isolated jean-server for verification. Never touches the user's Jean.app data.
+set -euo pipefail
+# shellcheck source=common.sh
+source "$(cd "$(dirname "$0")" && pwd)/common.sh"
+
+mkdir -p "$RUN_DIR" "$ARTIFACTS_DIR"
+
+if [[ -f "$PID_FILE" ]]; then
+  existing="$(cat "$PID_FILE")"
+  if run_pid_alive "$existing"; then
+    load_run_env
+    echo "verify-jean: already running pid=$VERIFY_PID url=$VERIFY_URL"
+    echo "verify-jean: run scripts/doctor, then drive. scripts/cleanup when done."
+    exit 0
+  fi
+  rm -f "$PID_FILE" "$ENV_FILE"
+fi
+
+if [[ ! -f "$REPO_ROOT/dist/index.html" ]]; then
+  echo "verify-jean: building frontend (dist/index.html missing)"
+  (cd "$REPO_ROOT" && bun run build)
+fi
+
+if [[ ! -f "$REPO_ROOT/dist/index.html" ]]; then
+  echo "verify-jean: bun run build did not produce dist/index.html" >&2
+  exit 1
+fi
+
+RUN_ID="$(date +%Y%m%d-%H%M%S)-$$"
+TMP_BASE="${TMPDIR:-/tmp}"
+TMP_BASE="${TMP_BASE%/}"
+DATA_DIR="$TMP_BASE/jean-verify-$RUN_ID"
+assert_isolated_data_dir "$DATA_DIR"
+mkdir -p "$DATA_DIR"
+
+PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()')"
+TOKEN="jean-verify-$RUN_ID"
+
+export JEAN_DATA_DIR="$DATA_DIR"
+export JEAN_HOST="127.0.0.1"
+export JEAN_PORT="$PORT"
+export JEAN_TOKEN="$TOKEN"
+# Keep the process on the machine PATH so CLI-status checks see real installs.
+# Do not set JEAN_DATA_DIR to the user's com.jean.desktop directory.
+
+echo "verify-jean: building jean-server (first compile can take several minutes)"
+(cd "$REPO_ROOT" && cargo build --manifest-path src-server/Cargo.toml)
+BIN="$REPO_ROOT/src-server/target/debug/jean-server"
+if [[ ! -x "$BIN" ]]; then
+  echo "verify-jean: missing binary $BIN" >&2
+  exit 1
+fi
+
+echo "verify-jean: starting jean-server on 127.0.0.1:$PORT data=$DATA_DIR"
+: >"$LOG_FILE"
+rm -f "$PID_FILE"
+# New session: Cursor/shell SIGTERM on the launch process group must not kill the server.
+python3 "$SKILL_DIR/scripts/daemonize" "$PID_FILE" "$LOG_FILE" "$BIN"
+for _ in $(seq 1 50); do
+  [[ -s "$PID_FILE" ]] && break
+  sleep 0.1
+done
+if [[ ! -s "$PID_FILE" ]]; then
+  echo "verify-jean: daemonize did not write $PID_FILE" >&2
+  tail -n 40 "$LOG_FILE" >&2 || true
+  exit 1
+fi
+PID="$(cat "$PID_FILE")"
+
+URL="http://127.0.0.1:${PORT}/?token=${TOKEN}"
+cat >"$ENV_FILE" <<EOF
+VERIFY_PID=$PID
+VERIFY_PORT=$PORT
+VERIFY_TOKEN=$TOKEN
+VERIFY_URL=$URL
+VERIFY_DATA_DIR=$DATA_DIR
+VERIFY_RUN_ID=$RUN_ID
+VERIFY_LOG=$LOG_FILE
+VERIFY_REPO=$REPO_ROOT
+EOF
+
+ready=0
+# First cargo compile of jean-server can take several minutes.
+for _ in $(seq 1 600); do
+  if ! run_pid_alive "$PID"; then
+    echo "verify-jean: jean-server exited during startup. Last log lines:" >&2
+    tail -n 80 "$LOG_FILE" >&2
+    rm -f "$PID_FILE" "$ENV_FILE"
+    exit 1
+  fi
+  if grep -q "Jean server listening on" "$LOG_FILE" 2>/dev/null; then
+    if curl -sf "http://127.0.0.1:${PORT}/healthz" | grep -q '"ok"'; then
+      ready=1
+      break
+    fi
+  fi
+  sleep 1
+done
+
+if [[ "$ready" -ne 1 ]]; then
+  echo "verify-jean: timed out waiting for jean-server. Last log lines:" >&2
+  tail -n 80 "$LOG_FILE" >&2
+  kill "$PID" 2>/dev/null || true
+  rm -f "$PID_FILE" "$ENV_FILE"
+  exit 1
+fi
+
+echo "verify-jean: ready"
+echo "  pid:  $PID"
+echo "  url:  $URL"
+echo "  data: $DATA_DIR"
+echo "  log:  $LOG_FILE"
+echo "verify-jean: next: scripts/doctor"
