@@ -95,22 +95,19 @@ function setupHook({
     sessionId,
     ready,
     msgs,
-    sending,
   }: {
     sessionId: string
     ready: boolean
     msgs: ChatMessage[]
     sending: boolean
   }) {
-    const { isAtBottom, scrollViewportRef, handleScroll } = useScrollManagement(
-      {
+    const { isAtBottom, scrollViewportRef, handleScroll, scrollToBottom } =
+      useScrollManagement({
         messages: msgs,
         virtualizedListRef,
         activeSessionId: sessionId,
         contentReady: ready,
-        isSending: sending,
-      }
-    )
+      })
 
     return (
       <div
@@ -124,6 +121,11 @@ function setupHook({
         onScroll={handleScroll}
       >
         <span data-testid="is-at-bottom">{String(isAtBottom)}</span>
+        <button
+          type="button"
+          data-testid="scroll-to-bottom"
+          onClick={() => scrollToBottom()}
+        />
         <div data-testid="content">
           <div data-plan-display data-testid="plan" />
         </div>
@@ -146,6 +148,9 @@ function setupHook({
     ...renderResult,
     viewport,
     plan,
+    scrollToBottom: () => {
+      fireEvent.click(renderResult.getByTestId('scroll-to-bottom'))
+    },
     setScrollHeight: (nextScrollHeight: number) => {
       currentScrollHeight = nextScrollHeight
       defineReadonlyNumber(viewport, 'scrollHeight', nextScrollHeight)
@@ -226,12 +231,12 @@ describe('useScrollManagement streaming auto-scroll', () => {
     })
   })
 
-  it('keeps desktop plan pinning during streaming', async () => {
+  it('follows the tail during streaming even when a plan is visible', async () => {
     const { viewport } = setupHook()
 
     await triggerResize()
 
-    expect(viewport.scrollTop).toBe(600)
+    expect(viewport.scrollTop).toBe(2000)
   })
 
   it('follows the streaming tail on mobile even when a plan is visible', async () => {
@@ -268,6 +273,49 @@ describe('useScrollManagement streaming auto-scroll', () => {
     expect(viewport.scrollTop).toBe(1500)
   })
 
+  it('does not complete an in-flight smooth scrollToBottom after the user scrolls up', () => {
+    vi.useFakeTimers()
+    const { viewport, getByTestId, scrollToBottom } = setupHook({
+      isSending: true,
+    })
+
+    act(() => {
+      scrollToBottom()
+    })
+
+    viewport.scrollTop = 1200
+    act(() => {
+      viewport.dispatchEvent(new WheelEvent('wheel', { deltaY: -100 }))
+    })
+    expect(getByTestId('is-at-bottom')).toHaveTextContent('false')
+    expect(viewport.scrollTop).toBe(1200)
+
+    act(() => {
+      vi.advanceTimersByTime(400)
+    })
+
+    expect(viewport.scrollTop).toBe(1200)
+    expect(getByTestId('is-at-bottom')).toHaveTextContent('false')
+    vi.useRealTimers()
+  })
+
+  it('does not pin to tail when streaming ends after the user scrolled up', async () => {
+    const { viewport, getByTestId, rerenderSession } = setupHook({
+      isSending: true,
+    })
+    viewport.scrollTop = 1200
+    act(() => {
+      viewport.dispatchEvent(new WheelEvent('wheel', { deltaY: -100 }))
+    })
+    expect(getByTestId('is-at-bottom')).toHaveTextContent('false')
+
+    rerenderSession({ sending: false })
+    await triggerResize()
+
+    expect(viewport.scrollTop).toBe(1200)
+    expect(getByTestId('is-at-bottom')).toHaveTextContent('false')
+  })
+
   it('does not resume following when short content later grows after the user scrolled up', async () => {
     isMobile = true
     const { viewport, getByTestId, setScrollHeight } = setupHook({
@@ -279,8 +327,13 @@ describe('useScrollManagement streaming auto-scroll', () => {
     })
     expect(getByTestId('is-at-bottom')).toHaveTextContent('false')
 
+    // Agent finish / virtualization can briefly leave the viewport
+    // without overflow. Hide the Bottom button while everything is
+    // visible, but do not re-arm follow.
     setScrollHeight(350)
     await triggerResize()
+    expect(getByTestId('is-at-bottom')).toHaveTextContent('true')
+
     setScrollHeight(2400)
     viewport.scrollTop = 1200
     await triggerResize()
@@ -588,7 +641,6 @@ describe('useScrollManagement session scroll retention (issue #594)', () => {
     })
 
     expect(viewport.scrollTop).toBe(0)
-    expect(getByTestId('is-at-bottom')).toHaveTextContent('false')
 
     // VirtualizedMessageList then applies session-b's saved visibleCount.
     setScrollHeight(2000)
@@ -598,34 +650,33 @@ describe('useScrollManagement session scroll retention (issue #594)', () => {
     expect(getByTestId('is-at-bottom')).toHaveTextContent('false')
   })
 
-  it('gives up on an unreachable restore and re-enables tail-following', async () => {
-    // Saved offset can never be reached (history cleared / compacted).
-    // Deferred restore must not latch pendingRestore forever and leave the
-    // floating Bottom button + streaming auto-scroll stuck off.
+  it('gives up on an unreachable restore without re-arming follow', async () => {
     saveSessionScrollState('session-a', {
       scrollTop: 5000,
       isFollowingTail: false,
       visibleCount: 80,
     })
 
-    const { getByTestId } = setupHook({
+    const { viewport, getByTestId, setScrollHeight } = setupHook({
       isSending: false,
       activeSessionId: 'session-a',
       contentReady: true,
       messages: makeMessages(3),
-      // clientHeight is 400 in the harness — no overflow, target unreachable.
       scrollHeight: 400,
     })
 
-    expect(getByTestId('is-at-bottom')).toHaveTextContent('false')
+    expect(getByTestId('is-at-bottom')).toHaveTextContent('true')
 
-    // Burn the deferred-restore budget via ResizeObserver (and any stall
-    // retries that fire between ticks). Cap is 20 attempts.
     for (let i = 0; i < 25; i++) {
       await triggerResize()
     }
 
-    expect(getByTestId('is-at-bottom')).toHaveTextContent('true')
+    setScrollHeight(2000)
+    viewport.scrollTop = 100
+    await triggerResize()
+
+    expect(viewport.scrollTop).toBe(100)
+    expect(getByTestId('is-at-bottom')).toHaveTextContent('false')
   })
 
   it('defaults new sessions to the bottom', () => {

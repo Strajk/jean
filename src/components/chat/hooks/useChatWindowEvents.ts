@@ -13,13 +13,7 @@ import { useUIStore } from '@/store/ui-store'
 import { useTerminalStore } from '@/store/terminal-store'
 import { cancelChatMessage } from '@/services/chat'
 import { logger } from '@/lib/logger'
-import type {
-  ContentBlock,
-  QueuedMessage,
-  Session,
-  SessionDigest,
-  StewardSuggestions,
-} from '@/types/chat'
+import type { Session, SessionDigest, StewardSuggestions } from '@/types/chat'
 import type { DiffRequest } from '@/types/git-diff'
 
 interface UseChatWindowEventsParams {
@@ -39,12 +33,6 @@ interface UseChatWindowEventsParams {
   setDiffRequest: (
     req: DiffRequest | null | ((prev: DiffRequest | null) => DiffRequest | null)
   ) => void
-  // Auto-scroll
-  isAtBottom: boolean
-  scrollToBottom: (instant?: boolean) => void
-  currentStreamingContentBlocks: ContentBlock[]
-  isSending: boolean
-  currentQueuedMessages: QueuedMessage[]
   // Debug/preferences
   preferences: { debug_mode_enabled?: boolean } | undefined
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -93,11 +81,6 @@ export function useChatWindowEvents({
   session,
   gitStatus,
   setDiffRequest,
-  isAtBottom,
-  scrollToBottom,
-  currentStreamingContentBlocks,
-  isSending,
-  currentQueuedMessages,
   preferences,
   patchPreferences,
   handleSaveContext,
@@ -157,27 +140,6 @@ export function useChatWindowEvents({
       }
     }
   }, [activeWorktreeId, focusChatInput, isMobile])
-
-  // Scroll to bottom on worktree switch
-  useEffect(() => {
-    scrollToBottom(true)
-  }, [activeWorktreeId, scrollToBottom])
-
-  // Auto-scroll on new messages/streaming
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- isAtBottom and scrollToBottom are intentionally
-  // read but not deps: isAtBottom changing shouldn't re-trigger scroll, and scrollToBottom is stable.
-  // streamingContent is excluded because it changes every ~50ms during streaming, causing cascading
-  // smooth scroll animations. Content block length changes are sufficient to track streaming progress.
-  useEffect(() => {
-    if (isAtBottom) {
-      scrollToBottom()
-    }
-  }, [
-    session?.messages.length,
-    currentStreamingContentBlocks.length,
-    isSending,
-    currentQueuedMessages.length,
-  ])
 
   // CMD+L / toolbar selection: Focus chat input
   useEffect(() => {

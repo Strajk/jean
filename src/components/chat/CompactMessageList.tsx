@@ -121,8 +121,6 @@ interface CompactMessageListProps {
   isFindingFixed: (sessionId: string, key: string) => boolean
   onCopyToInput?: (message: ChatMessage) => void
   hideApproveButtons?: boolean
-  shouldScrollToBottom?: boolean
-  onScrollToBottomHandled?: () => void
   completedDurationMs?: number | null
   hasOlderOnDisk?: boolean
   isLoadingOlder?: boolean
@@ -813,8 +811,6 @@ export const CompactMessageList = memo(
         isFindingFixed,
         onCopyToInput,
         hideApproveButtons,
-        shouldScrollToBottom,
-        onScrollToBottomHandled,
         completedDurationMs,
         hasOlderOnDisk = false,
         isLoadingOlder = false,
@@ -1141,28 +1137,6 @@ export const CompactMessageList = memo(
         container.addEventListener('scroll', handleScroll, { passive: true })
         return () => container.removeEventListener('scroll', handleScroll)
       }, [scrollContainerRef, hasOlderOnDisk, hasHiddenPrompts, loadOlder])
-
-      // Scroll-to-bottom on new message arrival.
-      const prevMessageCountRef = useRef(messages.length)
-      useEffect(() => {
-        if (
-          shouldScrollToBottom &&
-          pendingPrependMessagesLengthRef.current === null &&
-          messages.length > prevMessageCountRef.current
-        ) {
-          const lastEl = messageRefs.current.get(lastIndex)
-          if (lastEl) {
-            lastEl.scrollIntoView({ behavior: 'instant', block: 'end' })
-            onScrollToBottomHandled?.()
-          }
-        }
-        prevMessageCountRef.current = messages.length
-      }, [
-        messages.length,
-        lastIndex,
-        shouldScrollToBottom,
-        onScrollToBottomHandled,
-      ])
 
       useImperativeHandle(ref, () => ({
         scrollToIndex: (

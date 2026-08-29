@@ -124,10 +124,6 @@ interface VirtualizedMessageListProps {
   onCopyToInput?: (message: ChatMessage) => void
   /** Hide approve buttons (e.g. for Codex which has no native approval flow) */
   hideApproveButtons?: boolean
-  /** Whether we should scroll to bottom (new message arrived while at bottom) */
-  shouldScrollToBottom?: boolean
-  /** Callback when scroll-to-bottom is handled */
-  onScrollToBottomHandled?: () => void
   /** Duration of last completed run (ms) — shown on last assistant message */
   completedDurationMs?: number | null
   /** True when older runs exist on disk that haven't been loaded yet */
@@ -180,8 +176,6 @@ export const VirtualizedMessageList = memo(
         isFindingFixed,
         onCopyToInput,
         hideApproveButtons,
-        shouldScrollToBottom,
-        onScrollToBottomHandled,
         completedDurationMs,
         hasOlderOnDisk = false,
         isLoadingOlder = false,
@@ -409,23 +403,6 @@ export const VirtualizedMessageList = memo(
           end: messages.length - 1,
         }),
       }))
-
-      // Handle scroll-to-bottom when new messages arrive
-      const prevMessageCountRef = useRef(messages.length)
-      useEffect(() => {
-        if (
-          shouldScrollToBottom &&
-          pendingPrependMessagesLengthRef.current === null &&
-          messages.length > prevMessageCountRef.current
-        ) {
-          const lastEl = messageRefs.current.get(messages.length - 1)
-          if (lastEl) {
-            lastEl.scrollIntoView({ behavior: 'instant', block: 'end' })
-            onScrollToBottomHandled?.()
-          }
-        }
-        prevMessageCountRef.current = messages.length
-      }, [messages.length, shouldScrollToBottom, onScrollToBottomHandled])
 
       if (messages.length === 0) return null
 

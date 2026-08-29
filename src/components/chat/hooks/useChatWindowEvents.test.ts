@@ -76,11 +76,6 @@ describe('useChatWindowEvents worktree approval shortcuts', () => {
       session: null,
       gitStatus: null,
       setDiffRequest: vi.fn(),
-      isAtBottom: true,
-      scrollToBottom: vi.fn(),
-      currentStreamingContentBlocks: [],
-      isSending: false,
-      currentQueuedMessages: [],
       preferences: undefined,
       patchPreferences: {
         mutate: vi.fn(),
@@ -130,7 +125,6 @@ describe('useChatWindowEvents worktree approval shortcuts', () => {
     const beginKeyboardScroll = vi.fn()
     const endKeyboardScroll = vi.fn()
     renderUseChatWindowEvents({
-      isAtBottom: false,
       scrollViewportRef: { current: viewport },
       beginKeyboardScroll,
       endKeyboardScroll,
@@ -163,7 +157,6 @@ describe('useChatWindowEvents worktree approval shortcuts', () => {
     const beginKeyboardScroll = vi.fn()
     const endKeyboardScroll = vi.fn()
     renderUseChatWindowEvents({
-      isAtBottom: false,
       scrollViewportRef: { current: viewport },
       beginKeyboardScroll,
       endKeyboardScroll,
@@ -468,11 +461,6 @@ describe('useChatWindowEvents worktree approval shortcuts', () => {
       session,
       gitStatus: null,
       setDiffRequest: vi.fn(),
-      isAtBottom: true,
-      scrollToBottom: vi.fn(),
-      currentStreamingContentBlocks: [],
-      isSending: false,
-      currentQueuedMessages: [],
       preferences: undefined,
       patchPreferences: { mutate: vi.fn() },
       handleSaveContext: vi.fn(),

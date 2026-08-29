@@ -1360,7 +1360,6 @@ export function ChatWindow({
     endKeyboardScroll,
     scrollToFindings,
     handleScroll,
-    handleScrollToBottomHandled,
   } = useScrollManagement({
     messages: session?.messages,
     virtualizedListRef,
@@ -1369,7 +1368,6 @@ export function ChatWindow({
     activeSessionId: deferredSessionId,
     contentReady:
       !isLoading && !isSessionsLoading && !isSessionSwitching && !!session,
-    isSending,
   })
 
   // Text highlights (persistent annotations via CSS Custom Highlight API)
@@ -2875,11 +2873,6 @@ export function ChatWindow({
     session,
     gitStatus,
     setDiffRequest,
-    isAtBottom,
-    scrollToBottom,
-    currentStreamingContentBlocks,
-    isSending,
-    currentQueuedMessages,
     preferences,
     patchPreferences,
     handleSaveContext,
@@ -3408,10 +3401,6 @@ export function ChatWindow({
                                     areQuestionsSkipped={areQuestionsSkipped}
                                     isFindingFixed={isFindingFixed}
                                     onCopyToInput={handleCopyToInput}
-                                    shouldScrollToBottom={isAtBottom}
-                                    onScrollToBottomHandled={
-                                      handleScrollToBottomHandled
-                                    }
                                     completedDurationMs={completedDurationMs}
                                     hasOlderOnDisk={!zenMode && hasOlderOnDisk}
                                     isLoadingOlder={loadOlderMessages.isPending}
@@ -3489,10 +3478,6 @@ export function ChatWindow({
                                     areQuestionsSkipped={areQuestionsSkipped}
                                     isFindingFixed={isFindingFixed}
                                     onCopyToInput={handleCopyToInput}
-                                    shouldScrollToBottom={isAtBottom}
-                                    onScrollToBottomHandled={
-                                      handleScrollToBottomHandled
-                                    }
                                     completedDurationMs={completedDurationMs}
                                     hasOlderOnDisk={hasOlderOnDisk}
                                     isLoadingOlder={loadOlderMessages.isPending}
