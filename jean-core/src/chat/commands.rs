@@ -479,13 +479,36 @@ fn resolve_send_model(
         .or_else(|| normalize_optional_string(backend_default_model))
 }
 
-/// Resolve execution mode for a send: explicit override → session selection.
+/// Resolve execution mode for a send.
+///
+/// Precedence:
+/// 1. Explicit `executionMode` on the send (UI toolbar / MCP one-shot)
+/// 2. Session `selected_execution_mode` (persisted toolbar choice)
+/// 3. Last run that stamped a mode (UI sends write this even when (2) is unset)
+///
+/// Claude treats a missing mode as plan (`unwrap_or("plan")`). Scheduled
+/// sends omit the explicit arg, so without (3) a yolo session whose
+/// `selected_execution_mode` never persisted silently runs in plan.
 fn resolve_send_execution_mode(
     explicit_mode: Option<String>,
     session_selected_mode: Option<String>,
+    last_known_run_mode: Option<String>,
 ) -> Option<String> {
     normalize_optional_string(explicit_mode)
         .or_else(|| normalize_optional_string(session_selected_mode))
+        .or_else(|| normalize_optional_string(last_known_run_mode))
+}
+
+/// Persist a recovered mode onto the session only for omitted-mode sends.
+/// An explicit one-shot (UI/MCP override) must not become the session default.
+fn should_persist_resolved_execution_mode(
+    explicit_mode: Option<&str>,
+    session_selected_mode: Option<&str>,
+    resolved_mode: Option<&str>,
+) -> bool {
+    normalize_optional_string(explicit_mode.map(str::to_string)).is_none()
+        && normalize_optional_string(session_selected_mode.map(str::to_string)).is_none()
+        && normalize_optional_string(resolved_mode.map(str::to_string)).is_some()
 }
 
 fn build_kimi_system_prompt(
@@ -3314,6 +3337,7 @@ pub async fn send_chat_message(
     let session_backend = session.backend;
     let session_selected_model = session.selected_model.clone();
     let session_selected_execution_mode = session.selected_execution_mode.clone();
+    let session_last_run_execution_mode = session.last_run_execution_mode.clone();
     let session_selected_thinking_level = session.selected_thinking_level.clone();
     let session_selected_effort_level = session.selected_effort_level.clone();
     let session_selected_provider = session.selected_provider.clone();
@@ -3326,8 +3350,49 @@ pub async fn send_chat_message(
     // are respected when `model` / `executionMode` are not passed on the send.
     // Explicit non-empty values remain one-shot overrides.
     let mut model = resolve_send_model(model, session_selected_model, None);
-    let execution_mode =
-        resolve_send_execution_mode(execution_mode, session_selected_execution_mode);
+    // Last-run stamp can be None (a previous background send already missed
+    // the mode). Walk older runs so we still recover yolo/build.
+    let last_known_run_mode =
+        normalize_optional_string(session_last_run_execution_mode).or_else(|| {
+            match load_metadata(&app, &session_id) {
+                Ok(Some(metadata)) => metadata.last_known_run_execution_mode(),
+                Ok(None) => None,
+                Err(error) => {
+                    log::warn!(
+                        "Failed to load metadata for execution-mode fallback session={session_id}: {error}"
+                    );
+                    None
+                }
+            }
+        });
+    let explicit_execution_mode = execution_mode.clone();
+    let execution_mode = resolve_send_execution_mode(
+        execution_mode,
+        session_selected_execution_mode.clone(),
+        last_known_run_mode,
+    );
+    // Recovered last-run mode is the session's actual default. Do not persist
+    // an explicit one-shot override (MCP/UI) onto selected_execution_mode.
+    if should_persist_resolved_execution_mode(
+        explicit_execution_mode.as_deref(),
+        session_selected_execution_mode.as_deref(),
+        execution_mode.as_deref(),
+    ) {
+        if let Some(mode) = execution_mode.clone() {
+            if let Err(error) = with_sessions_mut(&app, &worktree_path, &worktree_id, |sessions| {
+                if let Some(session) = sessions.find_session_mut(&session_id) {
+                    if session.selected_execution_mode.is_none() {
+                        session.selected_execution_mode = Some(mode);
+                    }
+                }
+                Ok(())
+            }) {
+                log::warn!(
+                    "Failed to persist recovered execution mode for session={session_id}: {error}"
+                );
+            }
+        }
+    }
     let thinking_level = thinking_level.or(session_selected_thinking_level);
     let effort_level = effort_level.or(session_selected_effort_level);
     // selected_provider may be a sentinel (__anthropic__/__default__) rather than
@@ -12079,17 +12144,68 @@ mod tests {
     #[test]
     fn resolve_send_execution_mode_falls_back_to_session() {
         assert_eq!(
-            resolve_send_execution_mode(Some("yolo".to_string()), Some("plan".to_string())),
+            resolve_send_execution_mode(
+                Some("yolo".to_string()),
+                Some("plan".to_string()),
+                Some("build".to_string())
+            ),
             Some("yolo".to_string())
         );
         assert_eq!(
-            resolve_send_execution_mode(None, Some("build".to_string())),
+            resolve_send_execution_mode(None, Some("build".to_string()), Some("yolo".to_string())),
             Some("build".to_string())
         );
         assert_eq!(
-            resolve_send_execution_mode(Some("".to_string()), Some("plan".to_string())),
+            resolve_send_execution_mode(
+                Some("".to_string()),
+                Some("plan".to_string()),
+                Some("yolo".to_string())
+            ),
             Some("plan".to_string())
         );
+    }
+
+    #[test]
+    fn resolve_send_execution_mode_falls_back_to_last_run_when_unset() {
+        // Scheduled/MCP send: no explicit mode, selected_execution_mode never
+        // persisted, but the last UI turn ran in yolo.
+        assert_eq!(
+            resolve_send_execution_mode(None, None, Some("yolo".to_string())),
+            Some("yolo".to_string())
+        );
+        assert_eq!(resolve_send_execution_mode(None, None, None), None);
+    }
+
+    #[test]
+    fn persist_resolved_mode_only_when_send_omitted_mode() {
+        assert!(should_persist_resolved_execution_mode(
+            None,
+            None,
+            Some("yolo")
+        ));
+        // Explicit MCP/UI one-shot must not become the session default.
+        assert!(!should_persist_resolved_execution_mode(
+            Some("plan"),
+            None,
+            Some("plan")
+        ));
+        assert!(!should_persist_resolved_execution_mode(
+            Some("yolo"),
+            None,
+            Some("yolo")
+        ));
+        assert!(!should_persist_resolved_execution_mode(
+            None,
+            Some("build"),
+            Some("yolo")
+        ));
+        assert!(!should_persist_resolved_execution_mode(None, None, None));
+        // Blank explicit is treated as omitted, same as the resolver.
+        assert!(should_persist_resolved_execution_mode(
+            Some(""),
+            None,
+            Some("yolo")
+        ));
     }
 
     #[test]

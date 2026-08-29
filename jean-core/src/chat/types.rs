@@ -2131,6 +2131,22 @@ impl SessionMetadata {
         self.runs.iter_mut().find(|r| r.run_id == run_id)
     }
 
+    /// Newest run that actually stamped an execution mode.
+    ///
+    /// UI sends pass the toolbar mode on every turn, but `selected_execution_mode`
+    /// is a separate persistence path and can stay unset. Background sends that
+    /// omit `executionMode` (scheduled messages, MCP) must not fall through to
+    /// Claude's `unwrap_or("plan")` while the last real turns were yolo/build.
+    pub fn last_known_run_execution_mode(&self) -> Option<String> {
+        self.runs.iter().rev().find_map(|run| {
+            run.execution_mode
+                .as_ref()
+                .map(|mode| mode.trim())
+                .filter(|mode| !mode.is_empty())
+                .map(|mode| mode.to_string())
+        })
+    }
+
     /// Get the latest Claude session ID from runs
     #[allow(dead_code)]
     pub fn latest_claude_session_id(&self) -> Option<&str> {
@@ -2716,6 +2732,48 @@ mod tests {
         assert!(restored.waiting_for_input);
         assert_eq!(restored.waiting_for_input_type.as_deref(), Some("plan"));
         assert!(!restored.is_reviewing);
+    }
+
+    #[test]
+    fn last_known_run_execution_mode_skips_blank_latest_run() {
+        let mut metadata = SessionMetadata::new(
+            "sess-sched".to_string(),
+            "wt-1".to_string(),
+            "Scheduled".to_string(),
+            0,
+        );
+        let run = |id: &str, mode: Option<&str>| RunEntry {
+            run_id: id.to_string(),
+            user_message_id: format!("msg-{id}"),
+            user_message: "prompt".to_string(),
+            model: None,
+            execution_mode: mode.map(str::to_string),
+            thinking_level: None,
+            effort_level: None,
+            backend: None,
+            custom_profile_name: None,
+            started_at: 1,
+            ended_at: Some(2),
+            status: RunStatus::Completed,
+            assistant_message_id: None,
+            cancelled: false,
+            recovered: false,
+            claude_session_id: None,
+            pid: None,
+            usage: None,
+            codex_thread_id: None,
+            codex_turn_id: None,
+            cursor_chat_id: None,
+            grok_session_id: None,
+            kimi_session_id: None,
+            antigravity_session_id: None,
+            checkpoint_id: None,
+        };
+        metadata.runs = vec![run("yolo", Some("yolo")), run("blank", None)];
+        assert_eq!(
+            metadata.last_known_run_execution_mode().as_deref(),
+            Some("yolo")
+        );
     }
 
     #[test]
