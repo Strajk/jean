@@ -8,7 +8,8 @@ import type {
 import { MessageItem } from './MessageItem'
 import { getProviderChangeBeforeMessage } from './message-settings-labels'
 import { ProviderChangeSeparator } from './ProviderChangeSeparator'
-import { getAssistantDurationMs } from './time-utils'
+import { DayDivider } from './DayDivider'
+import { getAssistantDurationMs, shouldInsertDayDivider } from './time-utils'
 
 interface MessageListProps {
   messages: ChatMessage[]
@@ -137,9 +138,14 @@ export const MessageList = memo(function MessageList({
           completedDurationMs
         )
         const providerChange = providerChangeMap.get(index) ?? null
+        const showDayDivider = shouldInsertDayDivider(
+          messages[index - 1]?.timestamp,
+          message.timestamp
+        )
 
         return (
           <div key={message.id}>
+            {showDayDivider && <DayDivider timestamp={message.timestamp} />}
             {providerChange && (
               <ProviderChangeSeparator change={providerChange} />
             )}

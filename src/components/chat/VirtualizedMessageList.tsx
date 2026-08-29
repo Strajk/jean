@@ -20,7 +20,8 @@ import type {
 import { MessageItem } from './MessageItem'
 import { getProviderChangeBeforeMessage } from './message-settings-labels'
 import { ProviderChangeSeparator } from './ProviderChangeSeparator'
-import { getAssistantDurationMs } from './time-utils'
+import { DayDivider } from './DayDivider'
+import { getAssistantDurationMs, shouldInsertDayDivider } from './time-utils'
 import {
   capturePrependScrollAnchor,
   restorePrependScrollAnchor,
@@ -457,6 +458,10 @@ export const VirtualizedMessageList = memo(
               completedDurationMs
             )
             const providerChange = providerChangeMap.get(globalIndex) ?? null
+            const showDayDivider = shouldInsertDayDivider(
+              messages[globalIndex - 1]?.timestamp,
+              message.timestamp
+            )
 
             return (
               <div
@@ -470,6 +475,7 @@ export const VirtualizedMessageList = memo(
                   globalIndex === messages.length - 1 && isSending ? '' : 'pb-4'
                 }
               >
+                {showDayDivider && <DayDivider timestamp={message.timestamp} />}
                 {providerChange && (
                   <ProviderChangeSeparator change={providerChange} />
                 )}

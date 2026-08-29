@@ -50,7 +50,11 @@ import { SteeredPromptGroup } from './SteeredPromptGroup'
 import { ErrorBoundary } from '@/components/ui/ErrorBoundary'
 import { AssistantTextPart } from './assistant-text-part'
 import { logger } from '@/lib/logger'
-import { formatDuration } from './time-utils'
+import {
+  formatDuration,
+  formatMessageTimestamp,
+  messageTimestampMs,
+} from './time-utils'
 import {
   parseReviewFindings,
   hasReviewFindings,
@@ -514,6 +518,18 @@ export const MessageItem = memo(function MessageItem({
     message.role === 'assistant' && durationMs != null && durationMs > 0
       ? formatDuration(durationMs)
       : null
+  const timestampMs = messageTimestampMs(message.timestamp)
+  const timestampText = formatMessageTimestamp(message.timestamp)
+  const timestampLabel =
+    timestampText && timestampMs != null ? (
+      <span
+        data-message-timestamp=""
+        className="px-0.5 text-[11px] leading-4 text-muted-foreground/40 tabular-nums"
+        title={new Date(timestampMs).toLocaleString()}
+      >
+        {timestampText}
+      </span>
+    ) : null
   // [STRAJK FORK] The duration now lives in the single assistant footer row
   // together with fork + copy (see below) instead of hanging on its own line
   // under the last text block. Upstream renders `durationBadge` from half a
@@ -1142,8 +1158,12 @@ export const MessageItem = memo(function MessageItem({
           leaving the message they're reading; it's disabled while the mutation
           is in flight to prevent double-clicks creating two identical forks. */}
       {message.role === 'assistant' &&
-        (durationText || showContent || assistantResponse) && (
+        (timestampLabel ||
+          durationText ||
+          showContent ||
+          assistantResponse) && (
           <div className="mt-1 flex min-h-4 items-center gap-1">
+            {timestampLabel}
             {durationText && (
               <span className="px-0.5 text-xs leading-4 text-muted-foreground/40 tabular-nums font-mono">
                 {durationText}
@@ -1261,68 +1281,77 @@ export const MessageItem = memo(function MessageItem({
               </div>
             )}
           </div>
-          {/* Actions under the prompt (restore only after finished turns with file edits) */}
-          {!zenMode && (
+          {/* Timestamp + actions under the prompt (restore only after
+              finished turns with file edits). Time stays visible in zen;
+              the action buttons do not. */}
+          {(timestampLabel || !zenMode) && (
             <div className="flex shrink-0 items-center gap-1 pr-0.5">
-              {showTurnRestore && (
-                <CheckpointTurnRestoreButton
-                  userMessageId={message.id}
-                  worktreeId={worktreeId}
-                  hasFileEdits
-                  variant="userBubble"
-                  className="mt-0"
-                />
-              )}
-              {onCopyToInput && (
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <button
-                      type="button"
-                      aria-label="Copy message to input"
-                      onClick={handleCopyToInput}
-                      className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-1 text-[11px] cursor-pointer transition-colors text-muted-foreground/80 hover:bg-muted/50 hover:text-foreground focus-visible:text-foreground [@media(pointer:fine)]:text-muted-foreground/0 [@media(pointer:fine)]:group-hover:text-muted-foreground/70"
-                    >
-                      <Copy className="h-3.5 w-3.5 shrink-0" />
-                      <span>Copy</span>
-                    </button>
-                  </TooltipTrigger>
-                  <TooltipContent>Copy to clipboard</TooltipContent>
-                </Tooltip>
-              )}
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <button
-                    type="button"
-                    aria-label="Review wording"
-                    onClick={handleReviewWording}
-                    className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-1 text-[11px] cursor-pointer transition-colors text-muted-foreground/80 hover:bg-muted/50 hover:text-foreground focus-visible:text-foreground [@media(pointer:fine)]:text-muted-foreground/0 [@media(pointer:fine)]:group-hover:text-muted-foreground/70"
-                  >
-                    <Sparkles className="h-3.5 w-3.5 shrink-0" />
-                    <span>Wording</span>
-                  </button>
-                </TooltipTrigger>
-                <TooltipContent>Review wording</TooltipContent>
-              </Tooltip>
-              {canEdit && !isEditing && (
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <button
-                      type="button"
-                      aria-label="Edit message"
-                      onClick={handleStartEdit}
-                      className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-1 text-[11px] cursor-pointer transition-colors text-muted-foreground/80 hover:bg-muted/50 hover:text-foreground focus-visible:text-foreground [@media(pointer:fine)]:text-muted-foreground/0 [@media(pointer:fine)]:group-hover:text-muted-foreground/70"
-                    >
-                      <Pencil className="h-3.5 w-3.5 shrink-0" />
-                      <span>Edit</span>
-                    </button>
-                  </TooltipTrigger>
-                  <TooltipContent>Edit message (display only)</TooltipContent>
-                </Tooltip>
-              )}
-              {isEdited && !isEditing && (
-                <span className="px-0.5 text-[11px] leading-4 text-muted-foreground/50">
-                  Edited
-                </span>
+              {timestampLabel}
+              {!zenMode && (
+                <>
+                  {showTurnRestore && (
+                    <CheckpointTurnRestoreButton
+                      userMessageId={message.id}
+                      worktreeId={worktreeId}
+                      hasFileEdits
+                      variant="userBubble"
+                      className="mt-0"
+                    />
+                  )}
+                  {onCopyToInput && (
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <button
+                          type="button"
+                          aria-label="Copy message to input"
+                          onClick={handleCopyToInput}
+                          className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-1 text-[11px] cursor-pointer transition-colors text-muted-foreground/80 hover:bg-muted/50 hover:text-foreground focus-visible:text-foreground [@media(pointer:fine)]:text-muted-foreground/0 [@media(pointer:fine)]:group-hover:text-muted-foreground/70"
+                        >
+                          <Copy className="h-3.5 w-3.5 shrink-0" />
+                          <span>Copy</span>
+                        </button>
+                      </TooltipTrigger>
+                      <TooltipContent>Copy to clipboard</TooltipContent>
+                    </Tooltip>
+                  )}
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <button
+                        type="button"
+                        aria-label="Review wording"
+                        onClick={handleReviewWording}
+                        className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-1 text-[11px] cursor-pointer transition-colors text-muted-foreground/80 hover:bg-muted/50 hover:text-foreground focus-visible:text-foreground [@media(pointer:fine)]:text-muted-foreground/0 [@media(pointer:fine)]:group-hover:text-muted-foreground/70"
+                      >
+                        <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                        <span>Wording</span>
+                      </button>
+                    </TooltipTrigger>
+                    <TooltipContent>Review wording</TooltipContent>
+                  </Tooltip>
+                  {canEdit && !isEditing && (
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <button
+                          type="button"
+                          aria-label="Edit message"
+                          onClick={handleStartEdit}
+                          className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-1 text-[11px] cursor-pointer transition-colors text-muted-foreground/80 hover:bg-muted/50 hover:text-foreground focus-visible:text-foreground [@media(pointer:fine)]:text-muted-foreground/0 [@media(pointer:fine)]:group-hover:text-muted-foreground/70"
+                        >
+                          <Pencil className="h-3.5 w-3.5 shrink-0" />
+                          <span>Edit</span>
+                        </button>
+                      </TooltipTrigger>
+                      <TooltipContent>
+                        Edit message (display only)
+                      </TooltipContent>
+                    </Tooltip>
+                  )}
+                  {isEdited && !isEditing && (
+                    <span className="px-0.5 text-[11px] leading-4 text-muted-foreground/50">
+                      Edited
+                    </span>
+                  )}
+                </>
               )}
             </div>
           )}

@@ -555,4 +555,29 @@ describe('CompactMessageList', () => {
       })
     )
   })
+
+  it('inserts a day divider when compact items cross midnight', () => {
+    const now = new Date()
+    const today = Math.floor(now.getTime() / 1000)
+    const yesterdayDate = new Date(now)
+    yesterdayDate.setDate(yesterdayDate.getDate() - 1)
+    yesterdayDate.setHours(15, 0, 0, 0)
+    const yesterday = Math.floor(yesterdayDate.getTime() / 1000)
+
+    renderCompact([
+      message('user-1', 'user', yesterday, 'from yesterday'),
+      message('assistant-1', 'assistant', yesterday + 10, 'old reply', {
+        content_blocks: [{ type: 'text', text: 'old reply' }],
+      }),
+      message('user-2', 'user', today, 'from today'),
+      message('assistant-2', 'assistant', today + 10, 'new reply', {
+        content_blocks: [{ type: 'text', text: 'new reply' }],
+      }),
+    ])
+
+    const dividers = screen.getAllByTestId('day-divider')
+    expect(dividers).toHaveLength(2)
+    expect(dividers[0]).toHaveTextContent('Yesterday')
+    expect(dividers[1]).toHaveTextContent('Today')
+  })
 })

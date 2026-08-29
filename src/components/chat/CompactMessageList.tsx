@@ -35,11 +35,18 @@ import {
 import { MessageItem } from './MessageItem'
 import { getProviderChangeBeforeMessage } from './message-settings-labels'
 import { ProviderChangeSeparator } from './ProviderChangeSeparator'
+import { DayDivider } from './DayDivider'
 import { EditedFilesDisplay } from './EditedFilesDisplay'
 import { AskUserQuestion } from './AskUserQuestion'
 import { SteeredPromptGroup } from './SteeredPromptGroup'
 import { buildTimeline, coalesceContentBlocks } from './tool-call-utils'
-import { formatDuration, getAssistantDurationMs } from './time-utils'
+import {
+  formatDuration,
+  formatMessageTimestamp,
+  getAssistantDurationMs,
+  localDayKey,
+  shouldInsertDayDivider,
+} from './time-utils'
 import {
   findImportantShellCommands,
   getCollapsedShellDisplay,
@@ -142,6 +149,26 @@ type RenderItem =
       messageId: string
       globalIndex: number
     }
+
+function renderItemKey(item: RenderItem): string {
+  if (item.kind === 'message' || item.kind === 'question') {
+    return item.message.id
+  }
+  return item.key
+}
+
+function timestampForRenderItem(
+  item: RenderItem,
+  messages: ChatMessage[]
+): number {
+  if (item.kind === 'message' || item.kind === 'question') {
+    return item.message.timestamp
+  }
+  if (item.kind === 'compact') {
+    return item.messages[0]?.message.timestamp ?? 0
+  }
+  return messages[item.globalIndex]?.timestamp ?? 0
+}
 
 /**
  * Returns true if an assistant message should always render in full
@@ -481,6 +508,9 @@ function CompactActivityRow({
     }
     return null
   }, [group, durationFor])
+  const groupTimestampText = formatMessageTimestamp(
+    group[group.length - 1]?.message.timestamp ?? 0
+  )
 
   const renderGroup = useMemo(() => {
     if (!recapShownExternally && !followUpsShownExternally) return group
@@ -563,8 +593,15 @@ function CompactActivityRow({
           </div>
         </CollapsibleContent>
       </div>
-      {(groupDurationMs != null || hasCancelledMessage) && (
+      {(groupTimestampText ||
+        groupDurationMs != null ||
+        hasCancelledMessage) && (
         <div className="mt-1 flex min-h-4 items-center gap-2 text-xs leading-4 text-muted-foreground/40">
+          {groupTimestampText && (
+            <span data-message-timestamp="" className="tabular-nums">
+              {groupTimestampText}
+            </span>
+          )}
           {groupDurationMs != null && (
             <span className="tabular-nums font-mono">
               {formatDuration(groupDurationMs)}
@@ -660,6 +697,7 @@ function CompactQuestionMessage({
     }
     return Boolean(stripped.content && stripped.content.trim() !== '')
   }, [stripped])
+  const timestampText = formatMessageTimestamp(message.timestamp)
 
   return (
     <>
@@ -707,9 +745,18 @@ function CompactQuestionMessage({
           />
         )
       })}
-      {durationMs != null && durationMs > 0 && (
-        <span className="mt-1 block min-h-4 text-xs leading-4 text-muted-foreground/40 tabular-nums font-mono">
-          {formatDuration(durationMs)}
+      {(timestampText || (durationMs != null && durationMs > 0)) && (
+        <span className="mt-1 flex min-h-4 items-center gap-2 text-xs leading-4 text-muted-foreground/40">
+          {timestampText && (
+            <span data-message-timestamp="" className="tabular-nums">
+              {timestampText}
+            </span>
+          )}
+          {durationMs != null && durationMs > 0 && (
+            <span className="tabular-nums font-mono">
+              {formatDuration(durationMs)}
+            </span>
+          )}
         </span>
       )}
     </>
@@ -909,6 +956,14 @@ export const CompactMessageList = memo(
         }
 
         messages.forEach((message, globalIndex) => {
+          const prev = messages[globalIndex - 1]
+          if (
+            prev &&
+            shouldInsertDayDivider(prev.timestamp, message.timestamp)
+          ) {
+            flush()
+          }
+
           if (message.role === 'user') {
             flush()
             items.push({ kind: 'message', message, globalIndex })
@@ -940,6 +995,19 @@ export const CompactMessageList = memo(
         flush()
         return items
       }, [messages, lastIndex, hasFollowUpMap])
+
+      const dayDividerTimestamps = useMemo(() => {
+        const map = new Map<string, number>()
+        let previousTimestamp: number | undefined
+        for (const item of renderItems) {
+          const timestamp = timestampForRenderItem(item, messages)
+          if (shouldInsertDayDivider(previousTimestamp, timestamp)) {
+            map.set(renderItemKey(item), timestamp)
+          }
+          if (localDayKey(timestamp)) previousTimestamp = timestamp
+        }
+        return map
+      }, [renderItems, messages])
 
       const renderMessageItem = useCallback(
         (
@@ -1147,6 +1215,12 @@ export const CompactMessageList = memo(
           )}
 
           {renderItems.map(item => {
+            const dayTimestamp = dayDividerTimestamps.get(renderItemKey(item))
+            const dayDivider =
+              dayTimestamp != null ? (
+                <DayDivider timestamp={dayTimestamp} />
+              ) : null
+
             if (item.kind === 'message') {
               const hasFollowUpMessage =
                 item.message.role === 'assistant' &&
@@ -1165,6 +1239,7 @@ export const CompactMessageList = memo(
                     item.globalIndex === lastIndex && isSending ? '' : 'pb-4'
                   }
                 >
+                  {dayDivider}
                   {providerChange && (
                     <ProviderChangeSeparator change={providerChange} />
                   )}
@@ -1191,6 +1266,7 @@ export const CompactMessageList = memo(
                   }}
                   className="pb-4"
                 >
+                  {dayDivider}
                   <CompactQuestionMessage
                     message={item.message}
                     globalIndex={item.globalIndex}
@@ -1215,6 +1291,7 @@ export const CompactMessageList = memo(
             if (item.kind === 'steered') {
               return (
                 <div key={item.key} className="pb-4">
+                  {dayDivider}
                   <SteeredPromptGroup
                     texts={item.texts}
                     worktreePath={worktreePath}
@@ -1264,6 +1341,7 @@ export const CompactMessageList = memo(
                       : 'pb-4'
                   }
                 >
+                  {dayDivider}
                   {renderMessageItem(singleMessage, {
                     hasFollowUpMessage,
                     durationMs: durationFor(
@@ -1296,6 +1374,7 @@ export const CompactMessageList = memo(
               : []
             return (
               <div key={item.key}>
+                {dayDivider}
                 <CompactActivityRow
                   group={item.messages}
                   total={totalMessages}

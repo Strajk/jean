@@ -90,6 +90,57 @@ describe('MessageList durations', () => {
   })
 })
 
+describe('MessageList day dividers', () => {
+  const unixSeconds = (date: Date) => Math.floor(date.getTime() / 1000)
+
+  it('labels the first day as Today and inserts a divider when the day changes', () => {
+    const now = new Date()
+    const today = unixSeconds(now)
+    const yesterdayDate = new Date(now)
+    yesterdayDate.setDate(yesterdayDate.getDate() - 1)
+    yesterdayDate.setHours(15, 0, 0, 0)
+    const yesterday = unixSeconds(yesterdayDate)
+
+    render(
+      <MessageList
+        {...baseProps}
+        totalMessages={4}
+        messages={[
+          message('user-1', 'user', yesterday, 'from yesterday'),
+          message('assistant-1', 'assistant', yesterday + 10, 'old reply'),
+          message('user-2', 'user', today, 'from today'),
+          message('assistant-2', 'assistant', today + 10, 'new reply'),
+        ]}
+      />
+    )
+
+    const dividers = screen.getAllByTestId('day-divider')
+    expect(dividers).toHaveLength(2)
+    expect(dividers[0]).toHaveTextContent('Yesterday')
+    expect(dividers[1]).toHaveTextContent('Today')
+  })
+
+  it('does not insert a second divider for messages on the same day', () => {
+    const today = Math.floor(Date.now() / 1000)
+    render(
+      <MessageList
+        {...baseProps}
+        totalMessages={4}
+        messages={[
+          message('user-1', 'user', today, 'first'),
+          message('assistant-1', 'assistant', today + 10, 'reply 1'),
+          message('user-2', 'user', today + 20, 'second'),
+          message('assistant-2', 'assistant', today + 30, 'reply 2'),
+        ]}
+      />
+    )
+
+    const dividers = screen.getAllByTestId('day-divider')
+    expect(dividers).toHaveLength(1)
+    expect(dividers[0]).toHaveTextContent('Today')
+  })
+})
+
 describe('MessageList provider change separator', () => {
   it('renders a separator when consecutive user prompts use different backends', () => {
     render(

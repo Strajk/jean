@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@/test/test-utils'
 import userEvent from '@testing-library/user-event'
 import { MessageItem } from './MessageItem'
+import { formatMessageTimestamp } from './time-utils'
 import type {
   ChatMessage,
   ReviewFinding,
@@ -162,6 +163,49 @@ describe('MessageItem', () => {
     expect(items).toHaveLength(2)
     expect(items[0]).toHaveTextContent('one')
     expect(items[1]).toHaveTextContent('two')
+  })
+
+  it('shows only the time under messages from today', () => {
+    const timestamp = Math.floor(Date.now() / 1000)
+    const { container } = render(
+      <MessageItem
+        {...baseProps}
+        message={{
+          id: 'user-1',
+          session_id: 'session-1',
+          role: 'user',
+          content: 'hello today',
+          timestamp,
+          tool_calls: [],
+        }}
+      />
+    )
+
+    const label = container.querySelector('[data-message-timestamp]')
+    expect(label).toHaveTextContent(formatMessageTimestamp(timestamp) ?? '')
+    expect(label?.textContent).not.toMatch(/[A-Za-z]{3} \d/)
+  })
+
+  it('includes the date under messages from another day', () => {
+    const timestamp = Math.floor(Date.parse('2024-01-15T15:04:00') / 1000)
+    const { container } = render(
+      <MessageItem
+        {...baseProps}
+        message={{
+          id: 'user-1',
+          session_id: 'session-1',
+          role: 'user',
+          content: 'hello last year',
+          timestamp,
+          tool_calls: [],
+        }}
+      />
+    )
+
+    const label = container.querySelector('[data-message-timestamp]')
+    expect(label).toHaveTextContent(formatMessageTimestamp(timestamp) ?? '')
+    expect(label?.textContent).toMatch(/Jan/)
+    expect(label?.textContent).toMatch(/2024/)
   })
 
   it('hides prompt metadata and message actions in zen mode', () => {
