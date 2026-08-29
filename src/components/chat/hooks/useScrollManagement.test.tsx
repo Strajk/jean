@@ -268,6 +268,27 @@ describe('useScrollManagement streaming auto-scroll', () => {
     expect(viewport.scrollTop).toBe(1500)
   })
 
+  it('does not resume following when short content later grows after the user scrolled up', async () => {
+    isMobile = true
+    const { viewport, getByTestId, setScrollHeight } = setupHook({
+      isSending: true,
+    })
+    viewport.scrollTop = 1200
+    act(() => {
+      viewport.dispatchEvent(new WheelEvent('wheel', { deltaY: -100 }))
+    })
+    expect(getByTestId('is-at-bottom')).toHaveTextContent('false')
+
+    setScrollHeight(350)
+    await triggerResize()
+    setScrollHeight(2400)
+    viewport.scrollTop = 1200
+    await triggerResize()
+
+    expect(viewport.scrollTop).toBe(1200)
+    expect(getByTestId('is-at-bottom')).toHaveTextContent('false')
+  })
+
   it('resumes streaming auto-scroll after the user returns to bottom', async () => {
     isMobile = true
     const { viewport } = setupHook()
