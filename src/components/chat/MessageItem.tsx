@@ -1248,29 +1248,11 @@ export const MessageItem = memo(function MessageItem({
           data-message-id={message.id}
           data-message-role={message.role}
         >
-          <div
-            data-message-bubble=""
-            className={cn(
-              'border rounded-lg px-3 py-2 min-w-0 max-w-full break-words [overflow-wrap:anywhere]',
-              // dark: classes always undo the inversion under dark theme,
-              // so light theme is the only state where the swap is visible
-              invertUserMessages
-                ? 'bg-foreground text-background border-foreground dark:bg-muted/20 dark:text-foreground dark:border-border'
-                : 'bg-muted/20 text-foreground border-border'
-            )}
-          >
-            {messageBoxContent}
+          <div className="relative max-w-full min-w-0">
+            {/* Overlay the prompt settings in the existing gap above the
+                bubble so the bubble and row spacing stay unchanged. */}
             {!zenMode && message.model && (
-              <div
-                className={cn(
-                  'mt-1.5',
-                  // Badges use text-muted-foreground/50 which is invisible on
-                  // the inverted dark fill in light theme — force a light tint
-                  // for descendants, then dark: lets them keep original look.
-                  invertUserMessages &&
-                    '[&_*]:!text-background/60 dark:[&_*]:!text-muted-foreground/50'
-                )}
-              >
+              <div className="pointer-events-none absolute right-0 bottom-full pb-0.5">
                 <MessageSettingsBadges
                   model={message.model}
                   executionMode={message.execution_mode}
@@ -1280,6 +1262,19 @@ export const MessageItem = memo(function MessageItem({
                 />
               </div>
             )}
+            <div
+              data-message-bubble=""
+              className={cn(
+                'border rounded-lg px-3 py-2 min-w-0 max-w-full break-words [overflow-wrap:anywhere]',
+                // dark: classes always undo the inversion under dark theme,
+                // so light theme is the only state where the swap is visible
+                invertUserMessages
+                  ? 'bg-foreground text-background border-foreground dark:bg-muted/20 dark:text-foreground dark:border-border'
+                  : 'bg-muted/20 text-foreground border-border'
+              )}
+            >
+              {messageBoxContent}
+            </div>
           </div>
           {/* Timestamp + actions under the prompt (restore only after
               finished turns with file edits). Time stays visible in zen;
@@ -1320,7 +1315,7 @@ export const MessageItem = memo(function MessageItem({
                         type="button"
                         aria-label="Review wording"
                         onClick={handleReviewWording}
-                        className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-1 text-[11px] cursor-pointer transition-colors text-muted-foreground/80 hover:bg-muted/50 hover:text-foreground focus-visible:text-foreground [@media(pointer:fine)]:text-muted-foreground/0 [@media(pointer:fine)]:group-hover:text-muted-foreground/70"
+                        className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-1 text-[11px] cursor-pointer transition-colors text-muted-foreground/80 hover:bg-muted/50 hover:text-foreground [@media(pointer:fine)]:text-muted-foreground/0 [@media(pointer:fine)]:group-hover:text-muted-foreground/70"
                       >
                         <Sparkles className="h-3.5 w-3.5 shrink-0" />
                         <span>Wording</span>
@@ -1335,7 +1330,7 @@ export const MessageItem = memo(function MessageItem({
                           type="button"
                           aria-label="Edit message"
                           onClick={handleStartEdit}
-                          className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-1 text-[11px] cursor-pointer transition-colors text-muted-foreground/80 hover:bg-muted/50 hover:text-foreground focus-visible:text-foreground [@media(pointer:fine)]:text-muted-foreground/0 [@media(pointer:fine)]:group-hover:text-muted-foreground/70"
+                          className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-1 text-[11px] cursor-pointer transition-colors text-muted-foreground/80 hover:bg-muted/50 hover:text-foreground [@media(pointer:fine)]:text-muted-foreground/0 [@media(pointer:fine)]:group-hover:text-muted-foreground/70"
                         >
                           <Pencil className="h-3.5 w-3.5 shrink-0" />
                           <span>Edit</span>

@@ -165,6 +165,38 @@ describe('MessageItem', () => {
     expect(items[1]).toHaveTextContent('two')
   })
 
+  it('renders prompt settings above the user bubble, outside it', () => {
+    const { container } = render(
+      <MessageItem
+        {...baseProps}
+        message={{
+          id: 'user-1',
+          session_id: 'session-1',
+          role: 'user',
+          content: 'please fix foo',
+          timestamp: 1,
+          tool_calls: [],
+          model: 'claude-sonnet-5',
+          execution_mode: 'yolo',
+          effort_level: 'high',
+        }}
+      />
+    )
+
+    const bubble = container.querySelector('[data-message-bubble]')
+    expect(bubble).toHaveTextContent('please fix foo')
+    expect(bubble).not.toHaveTextContent('Claude')
+    expect(bubble).not.toHaveTextContent('Yolo')
+
+    const settings = container.querySelector('[data-message-settings]')
+    expect(settings).toBeVisible()
+    expect(settings).toHaveTextContent('Claude · Sonnet 5')
+    expect(settings).toHaveTextContent('Yolo')
+    expect(settings).toHaveTextContent('High')
+    expect(settings?.parentElement).toHaveClass('absolute')
+    expect(settings?.parentElement).toHaveClass('bottom-full')
+  })
+
   it('shows only the time under messages from today', () => {
     const timestamp = Math.floor(Date.now() / 1000)
     const { container } = render(
